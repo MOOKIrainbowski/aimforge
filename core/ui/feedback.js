@@ -1,5 +1,7 @@
 import { getAudioContext, getReverbBus, isSoundEnabled, scheduleNoise, scheduleTone, setSoundEnabled, vary } from "../audio/engine.js";
 import { playGunshot } from "../audio/gunshot.js";
+import { FOLEY_SAMPLES, UI_SAMPLES, playSample } from "../audio/samples.js";
+import { initMenuMusic } from "../audio/music.js";
 
 // Shot and UI feedback: a brief crosshair flash plus synthesized audio. The
 // WebAudio graph, its primitives and the gunshot synthesizer itself live in
@@ -16,6 +18,20 @@ function ui(fn) {
   const ctx = getAudioContext();
   if (!ctx) return;
   fn(ctx, ctx.currentTime);
+}
+
+// Every UI/foley cue tries its recorded clip first. The synth voice passed to
+// sampleOr() is the fallback while the clip loads (or if it fails to decode),
+// so an interaction never produces silence just because a fetch is in flight.
+function sampled(path, gain, options = {}) {
+  if (!isSoundEnabled()) return false;
+  return playSample(path, { gain, rate: vary(0.03), ...options });
+}
+
+function sampleOr(path, gain, options, synth) {
+  if (sampled(path, gain, options)) return true;
+  ui(synth);
+  return false;
 }
 
 function beep(freq, durationMs, peakGain, type = "sine") {
@@ -67,13 +83,16 @@ const KILL_VARIANTS = [
 let killVariantIndex = 0;
 
 export function playKillSound(streak = 0) {
-  ui((ctx, now) => {
-    const variant = KILL_VARIANTS[killVariantIndex % KILL_VARIANTS.length];
-    killVariantIndex++;
-    // Capped so a long streak brightens the tone without turning it shrill.
-    const streakLift = 1 + Math.min(streak, 12) * 0.018;
-    variant(ctx, now, streakLift * vary(0.02), 0.17 * vary(0.1));
-  });
+  const variant = KILL_VARIANTS[killVariantIndex % KILL_VARIANTS.length];
+  killVariantIndex++;
+  // Capped so a long streak brightens the tone without turning it shrill.
+  const streakLift = 1 + Math.min(streak, 12) * 0.018;
+  sampleOr(
+    UI_SAMPLES.hit,
+    0.2 * vary(0.1),
+    { rate: streakLift * vary(0.04), send: getReverbBus() ? 0.25 : 0 },
+    (ctx, now) => variant(ctx, now, streakLift * vary(0.02), 0.17 * vary(0.1))
+  );
 }
 
 // A headshot replaces the rotating kill sound rather than layering over it:
@@ -81,15 +100,20 @@ export function playKillSound(streak = 0) {
 // fixed voice on purpose — it has to be recognisable the first time, which
 // is the opposite of the variation the ordinary kill sounds want.
 export function playHeadshotSound(streak = 0) {
-  ui((ctx, now) => {
-    const p = (1 + Math.min(streak, 12) * 0.018) * vary(0.015);
-    // A bright metallic ring over a hard tick: the tick places it as an
-    // impact, the ring is what carries over a burst of fire.
-    scheduleNoise(ctx, now, 26, 0.13, { type: "bandpass", freq: 3200 * p, q: 2.2 });
-    scheduleTone(ctx, now, 1480 * p, 70, 0.16, { type: "square" });
-    scheduleTone(ctx, now + 0.035, 2220 * p, 200, 0.1, { type: "triangle" });
-    scheduleTone(ctx, now + 0.035, 2960 * p, 160, 0.045, { type: "sine" });
-  });
+  const p = (1 + Math.min(streak, 12) * 0.018) * vary(0.015);
+  sampleOr(
+    UI_SAMPLES.headshot,
+    0.28,
+    { rate: p, send: getReverbBus() ? 0.3 : 0 },
+    (ctx, now) => {
+      // A bright metallic ring over a hard tick: the tick places it as an
+      // impact, the ring is what carries over a burst of fire.
+      scheduleNoise(ctx, now, 26, 0.13, { type: "bandpass", freq: 3200 * p, q: 2.2 });
+      scheduleTone(ctx, now, 1480 * p, 70, 0.16, { type: "square" });
+      scheduleTone(ctx, now + 0.035, 2220 * p, 200, 0.1, { type: "triangle" });
+      scheduleTone(ctx, now + 0.035, 2960 * p, 160, 0.045, { type: "sine" });
+    }
+  );
 }
 
 export function playMissSound() {
@@ -109,18 +133,19 @@ export function playMissSound() {
 // A target's exposure window ran out unhit (currently only Reaction mode —
 // Gridshot/Switching targets only ever leave play via a hit).
 export function playTargetExpireSound() {
-  sweep(500 * vary(0.04), 280, 110, 0.09);
+  sampleOr(UI_SAMPLES.expire, 0.11, {}, () => sweep(500 * vary(0.04), 280, 110, 0.09));
 }
 
 // The manual action between shots on a bolt/pump weapon: the mechanism
 // unlocking and travelling back, then slamming home. Two clacks with real
 // space between them, because that wait is the mechanic.
 export function playCycleSound() {
-  ui((ctx, now) => {
-    const send = getReverbBus() ? 0.4 : 0;
-    scheduleNoise(ctx, now, 26, 0.1, { type: "bandpass", freq: 1900 * vary(0.1), q: 3.2, send });
-    scheduleNoise(ctx, now + 0.045, 40, 0.07, { type: "bandpass", freq: 1150 * vary(0.1), q: 2.4, send });
-    scheduleNoise(ctx, now + 0.115, 55, 0.12, { type: "bandpass", freq: 780 * vary(0.08), q: 1.8, send });
+  const send = getReverbBus() ? 0.35 : 0;
+  sampleOr(FOLEY_SAMPLES.cycle, 0.17, { send }, (ctx, now) => {
+    const verb = getReverbBus() ? 0.4 : 0;
+    scheduleNoise(ctx, now, 26, 0.1, { type: "bandpass", freq: 1900 * vary(0.1), q: 3.2, send: verb });
+    scheduleNoise(ctx, now + 0.045, 40, 0.07, { type: "bandpass", freq: 1150 * vary(0.1), q: 2.4, send: verb });
+    scheduleNoise(ctx, now + 0.115, 55, 0.12, { type: "bandpass", freq: 780 * vary(0.08), q: 1.8, send: verb });
     scheduleTone(ctx, now + 0.115, 190, 70, 0.06, { freqEnd: 90 });
   });
 }
@@ -128,38 +153,51 @@ export function playCycleSound() {
 // Magazine change, spread across the reload's real duration: the old
 // magazine released and dropped, the new one seated, the action closing.
 export function playReloadSound(durationMs) {
-  ui((ctx, now) => {
-    const d = durationMs / 1000;
-    const send = getReverbBus() ? 0.35 : 0;
+  const d = durationMs / 1000;
+  const send = getReverbBus() ? 0.35 : 0;
+  const at = isSoundEnabled() ? getAudioContext()?.currentTime ?? 0 : 0;
+  // One event per physical action, spread across the reload's real duration.
+  // Each clip has a synthesized twin for the frames before it decodes.
+  sampleOr(FOLEY_SAMPLES.magOut, 0.17, { when: at + d * 0.05, send }, (ctx, now) => {
     scheduleNoise(ctx, now + d * 0.05, 30, 0.08, { type: "bandpass", freq: 1450, q: 2.6, send });
+  });
+  sampleOr(FOLEY_SAMPLES.shell, 0.12, { when: at + d * 0.28 }, (ctx, now) => {
     scheduleNoise(ctx, now + d * 0.28, 70, 0.05, { type: "lowpass", freq: 620, freqEnd: 180, send });
+  });
+  sampleOr(FOLEY_SAMPLES.magIn, 0.2, { when: at + d * 0.62, send }, (ctx, now) => {
     scheduleNoise(ctx, now + d * 0.62, 45, 0.11, { type: "bandpass", freq: 900, q: 2.0, send });
     scheduleTone(ctx, now + d * 0.62, 160, 60, 0.06, { freqEnd: 80 });
+  });
+  // The action closing is the cue that the magazine is actually seated.
+  sampleOr(FOLEY_SAMPLES.belt, 0.1, { when: at + d * 0.88 }, (ctx, now) => {
     scheduleNoise(ctx, now + d * 0.88, 35, 0.1, { type: "bandpass", freq: 1750, q: 3.0, send });
   });
 }
 
 // Trigger pulled with an empty magazine.
 export function playDryFireSound() {
-  ui((ctx, now) => {
+  sampleOr(FOLEY_SAMPLES.dry, 0.13, {}, (ctx, now) => {
     scheduleNoise(ctx, now, 22, 0.09, { type: "bandpass", freq: 2400 * vary(0.08), q: 3.4 });
   });
 }
 
 // A drill finished and the summary screen is about to show.
 export function playCompletionSound() {
-  chime([660, 880, 1320], 90, 130, 0.14, "triangle");
+  sampleOr(UI_SAMPLES.complete, 0.2, {}, () => chime([660, 880, 1320], 90, 130, 0.14, "triangle"));
 }
 
 // Leaving a session/screen back to the home menu.
 export function playMenuSound() {
-  sweep(380, 160, 160, 0.09);
+  sampleOr(UI_SAMPLES.back, 0.14, {}, () => sweep(380, 160, 160, 0.09));
 }
 
 // Generic light tick for button presses in general — see
-// initGlobalClickSounds() below.
+// initGlobalClickSounds() below. A softer two-note confirm every third press
+// keeps a settings-heavy session from sounding like one repeated click.
+let clickVariantIndex = 0;
 export function playClickSound() {
-  beep(500 * vary(0.03), 35, 0.06);
+  const path = clickVariantIndex++ % 3 === 0 ? UI_SAMPLES.confirm : UI_SAMPLES.click;
+  sampleOr(path, 0.12, {}, () => beep(500 * vary(0.03), 35, 0.06));
 }
 
 // One delegated listener covers every button on the page instead of wiring
@@ -167,6 +205,9 @@ export function playClickSound() {
 // specific sound (e.g. Quit to Menu also firing playMenuSound()) just layer
 // the light click under it — a common, deliberate pattern for UI feedback.
 export function initGlobalClickSounds(root = document) {
+  // Called from main.js at boot, which makes this the one wiring point the
+  // menu bed and its settings toggle can hang off without touching main.js.
+  initMenuMusic();
   root.addEventListener("click", (e) => {
     if (e.target.closest("button")) playClickSound();
   });

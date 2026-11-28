@@ -1,4 +1,5 @@
 import { getAudioContext, getMasterBus, getReverbBus, isSoundEnabled, saturationCurve, scheduleNoise, scheduleTone, vary } from "./engine.js";
+import { playWeaponSample } from "./samples.js";
 
 // One gunshot, layered from each weapon's own `sound` block in weapons.js.
 //
@@ -80,6 +81,28 @@ export function playGunshot(weapon) {
   // (which smears the transient and sounds like two guns, not one).
   const p = vary(0.045);
   const level = vary(0.07);
+
+  // Recorded transient first. The sample carries the attack, body and action;
+  // only the room's tail is still synthesized, so a decoded shot keeps the
+  // same space as the original synth voice without two competing reports.
+  // A missing or not-yet-loaded clip falls through to the full synth below.
+  if (playWeaponSample(weapon, {
+    dest: bus,
+    gain: s.gain * level * 0.9,
+    send: verb ? s.reverb * 0.4 : 0,
+  })) {
+    if (s.tail) {
+      scheduleNoise(ctx, now + 0.014, s.tail.ms * vary(0.12), s.tail.gain * level * 0.4, {
+        type: "lowpass",
+        freq: s.tail.hz * p,
+        freqEnd: s.tail.hzEnd,
+        q: 0.4,
+        dest: bus,
+        send: verb ? s.reverb : 0,
+      });
+    }
+    return;
+  }
 
   if (s.click) {
     scheduleNoise(ctx, now, s.click.ms, s.click.gain * level, {
