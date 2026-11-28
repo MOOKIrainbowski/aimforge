@@ -117,6 +117,21 @@ function check(label, condition, detail) {
         if (ray.intersectObject(vm.currentMesh, true).length % 2 === 1) inside++;
       }
       const handsShare = handVerts.filter(({ p }) => onScreen(p)).length / Math.max(1, handVerts.length);
+      // Joint angles (T9 human feedback; T9-r1 S-1): wrist bend from the
+      // forearm's rest line, elbow interior angle.
+      const joints = {};
+      for (const s of ["L", "R"]) {
+        const b = hands.bones[s];
+        const sh = b.upper.getWorldPosition(new THREE.Vector3());
+        const el = b.fore.getWorldPosition(new THREE.Vector3());
+        const wr = b.hand.getWorldPosition(new THREE.Vector3());
+        const handQ = b.hand.getWorldQuaternion(new THREE.Quaternion());
+        const rest = b.restFore.clone().applyQuaternion(handQ);
+        joints[s] = {
+          wrist: THREE.MathUtils.radToDeg(wr.clone().sub(el).normalize().angleTo(rest)),
+          elbow: THREE.MathUtils.radToDeg(sh.clone().sub(el).angleTo(wr.clone().sub(el))),
+        };
+      }
       const sL = project(B("upper_armL").getWorldPosition(new THREE.Vector3()));
       const sR = project(B("upper_armR").getWorldPosition(new THREE.Vector3()));
       // ADS: a scoped weapon (adsFov ≤ 20, the sniper) shows the lens, 44vmin
@@ -146,7 +161,7 @@ function check(label, condition, detail) {
       vm.update(0);
       return {
         visible: hands.root.visible, hit: [g.R.hit, g.L.hit], palmGap, wristGap,
-        insideShare: inside / Math.max(1, handVerts.length), handsShare, sL, sR, inLens, radius,
+        insideShare: inside / Math.max(1, handVerts.length), handsShare, sL, sR, inLens, radius, joints,
         reloadMove: before.distanceTo(during) / vm.weapon.viewLength,
       };
     }, id);
@@ -154,6 +169,9 @@ function check(label, condition, detail) {
     check(`${id}: both palm rays hit the gun`, r.visible && r.hit[0] && r.hit[1], fmt(r.hit));
     check(`${id}: palms sit on their contacts`, r.palmGap.R < 0.01 && r.palmGap.L < 0.01, fmt(r.palmGap));
     check(`${id}: wrists joined to the forearms`, r.wristGap.R < 0.05 && r.wristGap.L < 0.05, fmt(r.wristGap));
+    const j = r.joints;
+    check(`${id}: wrists bend ≤ 30° and elbows open ≥ 104°`,
+      Math.max(j.L.wrist, j.R.wrist) <= 30 && Math.min(j.L.elbow, j.R.elbow) >= 104, fmt(j));
     check(`${id}: hand vertices inside the gun under 12%`, r.insideShare < 0.12, `${(r.insideShare * 100).toFixed(1)}%`);
     check(`${id}: hands drawn on screen at hip`, r.handsShare >= 0.2, `${(r.handsShare * 100).toFixed(0)}% of hand vertices in frame`);
     check(`${id}: ADS — no visible arm vertex inside the ${r.radius === 0.44 ? "scope lens" : "crosshair zone"} (r ${r.radius})`, r.inLens === 0, `${r.inLens} vertices`);
