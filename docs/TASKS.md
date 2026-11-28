@@ -13,7 +13,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
   lead:     { term: t1k, kind: claude-code }
   reviewer: { term: t1n, kind: opencode, note: "codex t1m hit its usage limit 2026-11-28 (until 2026-12-15); opencode (different model from lead) reviews, one task at a time between its worker tasks" }
   worker-a: { term: t1n, kind: opencode, note: "only worker; also acts as reviewer" }
-  research: { term: t1q, kind: antigravity, note: "UNUSABLE: account eligibility (age) check failed; R1 done by lead" }
+  research: { term: t1q, kind: antigravity, note: "human re-logged in 2026-11-28 (other account, Starter quota); usable; also reviews (Gemini = different vendor)" }
 ```
 
 ## Tasks
@@ -36,6 +36,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | F1 | IN_REVIEW | review sent to antigravity t1q (human fixed its login)
 2026-11-28 | F1,F2 | →IN_REVIEW | codex out of credits mid-F1 review (no report); F2 sent to opencode t1n as reviewer, F1 queued next
 2026-11-28 | F2 | TODO→IMPL_DONE | 5 commits on feat/f2-weapon-foundation (branched from F1 branch); lint 85/85, test 25/25; files += core/main.js
 2026-11-28 | D1 | IN_PROGRESS→IMPL_DONE | docs/design on feat/d1-design-handoff; mockup artifact https://claude.ai/artifact/6nUaFNUKpWFEwA7T7hAqNw ; waiting H2 design approval
