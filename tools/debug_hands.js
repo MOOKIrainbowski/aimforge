@@ -64,25 +64,50 @@ function check(label, condition, detail) {
       // On the gun: world distance from the hand bone to the weapon's bounds, relative to its size.
       const box = new THREE.Box3().setFromObject(vm.currentMesh);
       const onGun = box.distanceToPoint(world(handName)) / box.getSize(new THREE.Vector3()).length();
-      const inFrame = (n) => !n.behind && Math.abs(n.x) <= 1.02 && n.y >= -1.02 && n.y <= 1;
-      const hipN = ndc(handName);
-      const hipSeen = inFrame(hipN);
+      // What is actually drawn: a sample of the skinned vertices, posed and
+      // projected. Share of them inside the frame (in front of the camera).
+      const skinned = [];
+      vm.hands.root.traverse((o) => o.isSkinnedMesh && skinned.push(o));
+      const drawnShare = () => {
+        camera.updateMatrixWorld(true);
+        let seen = 0, total = 0;
+        const v = new THREE.Vector3();
+        for (const mesh of skinned) {
+          mesh.skeleton.update();
+          mesh.updateMatrixWorld(true);
+          const count = mesh.geometry.attributes.position.count;
+          for (let i = 0; i < count; i += 25) {
+            mesh.getVertexPosition(i, v);
+            v.applyMatrix4(mesh.matrixWorld);
+            total++;
+            const inFront = v.clone().applyMatrix4(camera.matrixWorldInverse).z < 0;
+            v.project(camera);
+            if (inFront && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1) seen++;
+          }
+        }
+        return total ? seen / total : 0;
+      };
+      const hipShare = drawnShare();
       const sL = ndc("upper_armL"), sR = ndc("upper_armR");
       vm.setAimed(true);
       for (let i = 0; i < 30; i++) vm.update(1 / 30);
       camera.updateMatrixWorld(true);
-      const adsSeen = inFrame(ndc(handName));
+      const adsShare = drawnShare();
       vm.setAimed(false);
       for (let i = 0; i < 30; i++) vm.update(1 / 30);
       const before = world("handL");
       vm.setReloadProgress(0.5);
       const during = world("handL");
       vm.setReloadProgress(null);
-      return { cls: vm.weapon.class, visible: vm.hands.root.visible, onGun, hipN, hipSeen, adsSeen, sL, sR, reloadMove: before.distanceTo(during) };
+      return { cls: vm.weapon.class, visible: vm.hands.root.visible, onGun, hipShare, adsShare, sL, sR, reloadMove: before.distanceTo(during) };
     }, id);
     const pistol = r.cls === "pistol";
     check(`${id}: ${pistol ? "grip" : "support"} hand is on the gun`, r.visible && r.onGun < 0.07, `gap ${(r.onGun * 100).toFixed(1)}% of the gun's size`);
-    check(`${id}: and on screen at hip or in ADS`, r.hipSeen || r.adsSeen, `hip ${r.hipSeen} (${r.hipN.x.toFixed(2)},${r.hipN.y.toFixed(2)}${r.hipN.behind ? ",behind" : ""}) ads ${r.adsSeen}`);
+    // Acceptance (T4 row, amended 2026-11-28): every weapon shows its hands at hip; long guns also in ADS.
+    // Handguns leave the frame in ADS by design: the aimed pose centres the slide under the scope lens.
+    check(`${id}: hands drawn on screen at hip`, r.hipShare >= 0.03, `${(r.hipShare * 100).toFixed(1)}% of arm vertices in frame`);
+    if (!pistol) check(`${id}: and in ADS`, r.adsShare >= 0.03, `${(r.adsShare * 100).toFixed(1)}% of arm vertices in frame`);
+    else console.log(`  (${id}: handgun, ADS share ${(r.adsShare * 100).toFixed(1)}% — not required)`);
     const out = (s) => s.behind || s.y < -0.6 || Math.abs(s.x) > 1;
     check(`${id}: shoulders stay out of the frame`, out(r.sL) && out(r.sR), JSON.stringify({ L: r.sL, R: r.sR }, (k, v) => (typeof v === "number" ? +v.toFixed(2) : v)));
     check(`${id}: a reload takes the support hand off the gun`, r.reloadMove > 0.02, r.reloadMove.toFixed(3));
