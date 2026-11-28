@@ -42,12 +42,22 @@ const FILES = Object.freeze({
   music: "music/menu.ogg",
 });
 
+// The SMG recordings are each a full-auto string (hits ~85 ms apart, ~1.3 s
+// long), not one shot. Played whole per round they drift out of step with
+// the gun's own 950 rpm and read as late (human report 2026-11-28, T13). Only
+// the first round is used: this many ms from its onset, faded out at the end.
+const SINGLE_SHOT_MS = Object.freeze({ smg: 80 });
+const FADE_MS = 15;
+
 export const GUN_SAMPLES = FILES.guns;
 export const FOLEY_SAMPLES = FILES.foley;
 export const UI_SAMPLES = FILES.ui;
 export const MUSIC_SAMPLE = FILES.music;
 
 const buffers = new Map();
+// Seconds of leading silence per decoded clip; playback starts there so the
+// report lands on the trigger rather than 10-35 ms after it.
+const onsets = new Map();
 const pending = new Map();
 const errors = new Map();
 const playCounts = new Map();
@@ -73,6 +83,7 @@ export function loadSample(path) {
       const bytes = await response.arrayBuffer();
       const buffer = await ctx.decodeAudioData(bytes);
       buffers.set(url, buffer);
+      onsets.set(url, findOnset(buffer));
       errors.delete(url);
       return buffer;
     } catch (err) {
@@ -85,6 +96,24 @@ export function loadSample(path) {
   })();
   pending.set(url, task);
   return task;
+}
+
+// First sample above 10% of the clip's peak, less 1 ms so the attack's own
+// rise is kept.
+// Every channel counts: a stereo clip may carry the attack on one side only.
+function findOnset(buffer) {
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
+  let peak = 0;
+  for (const data of channels) for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+  const threshold = peak * 0.1;
+  for (let i = 0; i < buffer.length; i++) {
+    if (channels.some((data) => Math.abs(data[i]) > threshold)) return Math.max(0, i / buffer.sampleRate - 0.001);
+  }
+  return 0;
+}
+
+export function getSampleOnset(path) {
+  return onsets.get(urlFor(path)) ?? 0;
 }
 
 export function preloadAudio(paths) {
@@ -112,7 +141,7 @@ export function playSample(path, options = {}) {
     return false;
   }
   const {
-    dest = null, gain = 1, rate = 1, send = 0, when = null, offset = 0, duration = null,
+    dest = null, gain = 1, rate = 1, send = 0, when = null, offset = 0, duration = null, trimSilence = false,
   } = options;
   const source = ctx.createBufferSource();
   source.buffer = buffer;
@@ -130,8 +159,16 @@ export function playSample(path, options = {}) {
     }
   }
   const start = when ?? ctx.currentTime;
-  if (duration != null) source.start(start, offset, duration);
-  else source.start(start, offset);
+  const from = offset + (trimSilence ? getSampleOnset(path) : 0);
+  if (duration != null) {
+    // A cut clip gets a short fade so it does not end on a click. The fade is
+    // in output time, so it follows the playback rate.
+    const end = start + duration / source.playbackRate.value;
+    const fade = Math.min(FADE_MS / 1000, (end - start) / 2);
+    level.gain.setValueAtTime(gain, end - fade);
+    level.gain.linearRampToValueAtTime(0, end);
+    source.start(start, from, duration);
+  } else source.start(start, from);
   playCounts.set(path, (playCounts.get(path) ?? 0) + 1);
   return true;
 }
@@ -145,7 +182,13 @@ export function playWeaponSample(weapon, options = {}) {
   // The shoulder-fired weapons get a wider jitter than the pistols; the LMG's
   // base rate is already lowered in the encoded clip.
   const spread = weapon?.class === "lmg" || weapon?.class === "shotgun" ? 0.055 : 0.035;
-  return playSample(path, { ...options, rate: vary(spread) * (options.rate ?? 1) });
+  const single = SINGLE_SHOT_MS[id];
+  return playSample(path, {
+    ...options,
+    rate: vary(spread) * (options.rate ?? 1),
+    trimSilence: true,
+    duration: single ? single / 1000 : options.duration ?? null,
+  });
 }
 
 export function getPlayCount(path) {
