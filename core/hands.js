@@ -69,7 +69,7 @@ const WRIST_MAX = THREE.MathUtils.degToRad(28);
 // Where each forearm comes FROM, seen from the wrist, in the gun's frame
 // (x right, y up, +z toward the shooter). T15.
 const FOREARM_FROM = {
-  trigger: new THREE.Vector3(0.45, -0.75, 0.5), // below and beside the stock
+  trigger: new THREE.Vector3(0.55, -0.4, 0.75), // behind, out to the right, a little below (elbow out)
   side: new THREE.Vector3(-0.45, -0.85, 0.3), // pistol support: below-left
   under: new THREE.Vector3(-0.55, -0.8, 0.25), // handguard support: below-left, a little behind
 };
