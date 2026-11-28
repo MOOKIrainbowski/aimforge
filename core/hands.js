@@ -69,7 +69,8 @@ const WRIST_MAX = THREE.MathUtils.degToRad(28);
 // Where each forearm comes FROM, seen from the wrist, in the gun's frame
 // (x right, y up, +z toward the shooter). T15.
 const FOREARM_FROM = {
-  trigger: new THREE.Vector3(0.55, -0.4, 0.75), // behind, out to the right, a little below (elbow out)
+  trigger: new THREE.Vector3(0.55, -0.4, 0.75), // long guns: behind, out to the right, a little below (elbow out)
+  handgun: new THREE.Vector3(0.3, -0.8, 0.5), // two-handed handgun hold: the strong arm rises from below
   side: new THREE.Vector3(-0.45, -0.85, 0.3), // pistol support: below-left
   under: new THREE.Vector3(-0.55, -0.8, 0.25), // handguard support: below-left, a little behind
 };
@@ -329,7 +330,8 @@ export class Hands {
       const hit = Boolean(contact);
       contact ??= anchor.clone();
       contact.addScaledVector(normal, -PALM_GAP - (g.gap ?? 0));
-      this.grip[s] = { kind: g.kind, contact, normal, fingers, curl: CURLS[g.curl ?? g.kind] ?? CURLS.open, hit };
+      const kind = g.kind === "trigger" && this.weapon.class === "pistol" ? "handgun" : g.kind;
+      this.grip[s] = { kind, contact, normal, fingers, curl: CURLS[g.curl ?? g.kind] ?? CURLS.open, hit };
     }
     // Fingers close on the gun itself (human report 2026-11-28: the support
     // hand looked like the gun was resting on it, not held).
