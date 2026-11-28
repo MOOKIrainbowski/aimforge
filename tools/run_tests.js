@@ -62,7 +62,7 @@ function run(name) {
       if (code !== 0) reasons.push(`exit ${code}`);
       if (/\[FAIL\]/.test(out)) reasons.push("[FAIL] check");
       // Harnesses print "Page errors: N" or "Total page errors: N", some more than once.
-      if (/page errors: 0*[1-9]/i.test(out)) reasons.push("page errors");
+      if (/page errors: 0*[1-9]/i.test(out) || /\[pageerror\]/i.test(out)) reasons.push("page errors");
       resolve({ name, reasons, out });
     });
   });
@@ -70,7 +70,12 @@ function run(name) {
 
 (async () => {
   const only = process.argv.slice(2);
-  const names = only.length ? SUITE.filter((n) => only.includes(n)) : SUITE;
+  const unknown = only.filter((n) => !SUITE.includes(n));
+  if (unknown.length) {
+    console.log(`Unknown test(s): ${unknown.join(", ")}`);
+    process.exit(1);
+  }
+  const names = only.length ? only : SUITE;
   const server = await serve();
   const failed = [];
   for (const name of names) {
