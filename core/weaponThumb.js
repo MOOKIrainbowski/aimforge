@@ -142,7 +142,10 @@ export function getWeaponThumbnail(id, skin = getSelectedSkin(id)) {
       // been through it there is nothing left to draw, so give the context
       // back rather than holding it for the rest of the session.
       pending--;
-      if (pending === 0 && WEAPON_ORDER.every((weaponId) => cache.has(`${weaponId}:default`))) teardown();
+      // Any finish counts: a player may wear a skin on every weapon, and then
+      // no default thumbnail is ever drawn (T12-r4-code S-1).
+      const keys = [...cache.keys()];
+      if (pending === 0 && WEAPON_ORDER.every((weaponId) => keys.some((k) => k.startsWith(`${weaponId}:`)))) teardown();
     });
 
   cache.set(key, promise);

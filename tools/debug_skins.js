@@ -365,7 +365,9 @@ function check(label, condition, detail) {
     check(`${r.id}: silhouette mask differs by at least 15%`, r.maskDiff >= 0.15, `${(r.maskDiff * 100).toFixed(1)}%`);
     check(`${r.id}: preserves distinct material slots and a palette`, r.colors >= 3 && r.slots >= 2, `${r.colors} colors, ${r.slots} slots`);
     if (r.pattern !== "solid") check(`${r.id}: applies its procedural material pattern`, r.patternMaps > 0, `${r.patternMaps} mapped materials`);
-    if (["rifle_ember", "smg_neon", "pistol2_venom", "smg2_wasp"].includes(r.id)) check(`${r.id}: has its emissive accent`, r.emissive);
+    // r.id is the weapon id (T12-r4-code MF-1: comparing skin ids never ran this).
+    const EMISSIVE = { rifle: "rifle_ember", smg: "smg_neon", pistol2: "pistol2_venom", smg2: "smg2_wasp" };
+    if (EMISSIVE[r.id]) check(`${EMISSIVE[r.id]}: has its emissive accent`, r.emissive);
     if (r.id === "smg2") {
       check("smg2_wasp: keeps the curved magazine profile", r.waspMagCurved, r.waspMagDetails);
       check("smg2_wasp: stripes the magazine and receiver yellow/black", r.waspYellowBands);
