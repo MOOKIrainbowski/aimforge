@@ -45,7 +45,7 @@ const ARM_SCALE = 3.0;
 // The shoulders sit below the hip-held gun: the arms come up to it, never
 // down onto it.
 // The left shoulder is forward: a shooter stands bladed to the gun.
-const SHOULDER = { R: new THREE.Vector3(0.4, -0.95, 0.05), L: new THREE.Vector3(-0.3, -0.95, -0.3) };
+const SHOULDER = { R: new THREE.Vector3(0.45, -1.4, 0.1), L: new THREE.Vector3(-0.35, -1.4, -0.1) };
 // (T15) A held gun keeps the elbows bent: each shoulder sits this fraction of
 // the arm's full reach from its wrist (≈ 110° at the elbow), in the direction
 // of its nominal camera-space spot. A fixed shoulder left the support arm
@@ -62,7 +62,7 @@ const WRIST_MAX = THREE.MathUtils.degToRad(28);
 // Where each forearm comes FROM, seen from the wrist, in the gun's frame
 // (x right, y up, +z toward the shooter). T15.
 const FOREARM_FROM = {
-  trigger: new THREE.Vector3(0.55, -0.4, 0.75), // long guns: behind, out to the right, a little below (elbow out)
+  trigger: new THREE.Vector3(0.7, -0.45, 0.6), // long guns: behind, out to the right, a little below (elbow out)
   handgun: new THREE.Vector3(0.3, -0.8, 0.5), // two-handed handgun hold: the strong arm rises from below
   side: new THREE.Vector3(-0.45, -0.85, 0.3), // pistol support: below-left
   under: new THREE.Vector3(-0.55, -0.8, 0.25), // handguard support: below-left, a little behind
@@ -70,6 +70,12 @@ const FOREARM_FROM = {
 // And the elbow is never folded tighter than this (interior angle): a held
 // gun keeps the arm open; the shoulder swings back instead.
 const ELBOW_MIN = THREE.MathUtils.degToRad(105);
+// Hand seating at fit (T15): back a hand off its contact in SEAT_STEP steps
+// (gun frame units, ≈ 1 cm on a rifle) while more than SEAT_INSIDE of its skin
+// is inside the gun.
+const SEAT_INSIDE = 0.08;
+const SEAT_STEP = 0.004;
+const SEAT_STEPS = 10;
 // Air left between palm and gun so the skin does not z-fight the surface.
 const PALM_GAP = 0.012;
 
@@ -331,7 +337,48 @@ export class Hands {
     // Fingers close on the gun itself (human report 2026-11-28: the support
     // hand looked like the gun was resting on it, not held).
     this._wrapFingers(gunMesh);
+    // Seat each hand (T15): if more than SEAT_INSIDE of its skin is inside the
+    // gun after the fingers closed, back the palm off along its normal a step
+    // and close the fingers again — a hand resting on the grip, not sunk into it.
+    for (const s of ["R", "L"]) {
+      const g = this.grip[s];
+      if (!g) continue;
+      for (let i = 0; i < SEAT_STEPS && this._insideShare(gunMesh, s) > SEAT_INSIDE; i++) {
+        g.contact.addScaledVector(g.normal, -SEAT_STEP);
+        g.curl = CURLS[grips[s === "R" ? "right" : "left"].curl ?? grips[s === "R" ? "right" : "left"].kind] ?? CURLS.open;
+        this._wrapFingers(gunMesh);
+      }
+    }
     for (const [m, side] of sides) m.side = side;
+  }
+
+  // Share of this hand's skin (vertices mostly on hand/finger bones) that is
+  // inside the gun: odd count of crossings along +x (materials double-sided
+  // by the caller).
+  _insideShare(gunMesh, s) {
+    this.pose(1);
+    const mesh = this.mesh;
+    mesh.skeleton.update();
+    mesh.updateMatrixWorld(true);
+    const bones = mesh.skeleton.bones;
+    const own = (i) => /^(hand|palm_|f_|thumb)/.test(bones[i].name) && bones[i].name.endsWith(s) && !/control/.test(bones[i].name);
+    const si = mesh.geometry.attributes.skinIndex;
+    const sw = mesh.geometry.attributes.skinWeight;
+    const ray = new THREE.Raycaster();
+    const v = new THREE.Vector3();
+    const dir = new THREE.Vector3(1, 0, 0);
+    let total = 0;
+    let inside = 0;
+    for (let i = 0; i < si.count; i += 5) {
+      let w = 0;
+      for (let k = 0; k < 4; k++) if (own(si.getComponent(i, k))) w += sw.getComponent(i, k);
+      if (w < 0.5) continue;
+      total++;
+      mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+      ray.set(v, dir);
+      if (ray.intersectObject(gunMesh, true).length % 2 === 1) inside++;
+    }
+    return total ? inside / total : 0;
   }
 
   // Curls each finger joint, base to tip, until its segment touches the gun:
@@ -381,7 +428,9 @@ export class Hands {
           };
           const max = s === "R" && f === "index" ? TRIGGER_MAX[i] : MAX[i];
           // Already inside the gun at rest: open the joint until it is clear.
-          while (angles[i] - STEP >= -1.0 && touches()) {
+          // Fingers may straighten only slightly; a thumb can swing well out of the
+          // palm (abduction), which looks natural (T15).
+          while (angles[i] - STEP >= (f === "thumb" ? -1.0 : -0.35) && touches()) {
             angles[i] -= STEP;
             bone.quaternion.copy(base[i]).multiply(_q.setFromAxisAngle(X, angles[i]));
           }
