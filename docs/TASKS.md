@@ -21,10 +21,10 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 | ID | title | owner | state | branch | worktree | port | files (globs, no overlap) | acceptance | depends_on | review_round | notes |
 |----|-------|-------|-------|--------|----------|------|---------------------------|------------|------------|--------------|-------|
-| F1 | Test/lint harness; PORT-aware tools; fix 6 broken debug tools | lead | IN_REVIEW | feat/f1-test-harness | C:\Users\hanse\OneDrive\Desktop\aimforge-f1 | 8124 | package.json, package-lock.json, tools/run_tests.js, tools/lint.js, tools/debug_*.js, tools/tune_weapons.js (PORT line only) | `npm run lint` and `npm test` green on main; tools read PORT env (default 8123); the 6 tools from conversation.md pass | - | 1 | handoff docs/handoff/F1.md; lint 83/83, test 25/25; awaiting reviewer (needs herdr) |
+| F1 | Test/lint harness; PORT-aware tools; fix 6 broken debug tools | lead | MERGED | feat/f1-test-harness | C:\Users\hanse\OneDrive\Desktop\aimforge-f1 | 8124 | package.json, package-lock.json, tools/run_tests.js, tools/lint.js, tools/debug_*.js, tools/tune_weapons.js (PORT line only) | `npm run lint` and `npm test` green on main; tools read PORT env (default 8123); the 6 tools from conversation.md pass | - | 1 | handoff docs/handoff/F1.md; lint 83/83, test 25/25; awaiting reviewer (needs herdr) |
 | R1 | Research: 2025-26 game/SaaS UI-UX trends (landing, app home, HUD) | lead | MERGED | - | repo_root | - | docs/research/ui-trends.md | report per research.md template, >=10 cited sources, concrete patterns to adopt/avoid | - | 0 | |
 | R2 | Research: CC0 gun models, rigged FPS arms, gun/foley recordings, music | worker-a | BLOCKED | - | repo_root | - | docs/research/assets.md | each candidate: URL, licence verified on page, format, size, quality verdict; pick list per weapon | - | 0 | |
-| D1 | Design handoff: tokens, type, motion, components, landing + home wireframes | lead | IN_PROGRESS | feat/d1-design-handoff | C:\Users\hanse\OneDrive\Desktop\aimforge-d1 | - | docs/design/** | DESIGN.md complete; HTML mockup published as artifact; human approves direction (H2) | R1 | 0 | |
+| D1 | Design handoff: tokens, type, motion, components, landing + home wireframes | lead | IN_REVIEW | feat/d1-design-handoff | C:\Users\hanse\OneDrive\Desktop\aimforge-d1 | - | docs/design/** | DESIGN.md complete; HTML mockup published as artifact; human approves direction (H2) | R1 | 0 | |
 | F2 | Weapon foundation: class/burst/spinUp/grip/skin schema, 4 new weapons, split weaponModel.js, CREDITS | lead | ASSIGNED | feat/f2-weapon-foundation | C:\Users\hanse\OneDrive\Desktop\aimforge-f2 | 8125 | core/weapons.js, core/weaponRuntime.js, core/weaponModel.js, core/weaponAssets.js, core/viewmodel.js, core/main.js, core/i18n.js, vendor/CREDITS.md, tools/tune_weapons.js, tools/debug_weapons.js | 12 weapons load and fire; burst + spin-up proven in debug_weapons; tune_weapons asserts identities; no behaviour change for old 8 | F1, R2 | 0 | |
 | F3 | Shared UI strings (KO/EN) for landing + home per D1 | lead | IN_PROGRESS | feat/f3-ui-strings | C:\Users\hanse\OneDrive\Desktop\aimforge-f3 | - | core/i18n.js | all D1 copy keys exist in both languages; no orphan keys used by T1/T2 | D1, F2 | 0 | |
 | T1 | Landing page rebuild | worker-a | TODO | feat/t1-landing | C:\Users\hanse\OneDrive\Desktop\aimforge-t1 | 8126 | index.html, favicon.svg, assets/landing/**, tools/debug_landing.js | matches D1; Lighthouse perf >=85 desktop; text volume <=40% of current; KO/EN + theme work; 0 console errors at 375/1440px | D1, F3 | 0 | |
@@ -37,6 +37,8 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | T5 | IN_PROGRESS→IN_REVIEW | worker-b STATUS DONE; scope ok; 50 clips 2.15 MiB; review → antigravity
+2026-11-28 | T3 | →MERGED | T3-r2 approve; main lint 87/87, test 26/26
 2026-11-28 | T3 | IN_REVIEW→CHANGES_REQUESTED→IN_REVIEW | T3-r1 MF-1 (applySkin on clones) fixed; round 2 → antigravity
 2026-11-28 | T3 | IN_PROGRESS→IN_REVIEW | 4 commits on feat/t3-models; lint 87/87, test 26/26; files list extended by lead; review → antigravity t1q
 2026-11-28 | T5 | ASSIGNED→IN_PROGRESS | owner worker-b = new opencode t1r in aimforge-t5
