@@ -13,7 +13,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
   lead:     { term: t1k, kind: claude-code }
   reviewer: { term: t1n, kind: opencode, note: "codex t1m hit its usage limit 2026-11-28 (until 2026-12-15); opencode (different model from lead) reviews, one task at a time between its worker tasks" }
   worker-a: { term: t1n, kind: opencode, note: "only worker; also acts as reviewer" }
-  worker-b: { term: t1r, kind: opencode, cwd: C:UsershanseOneDriveDesktopaimforge-t5, note: "started by lead via hc run --name worker-b" }
+  worker-b: { term: t1r, kind: opencode, cwd: "C:/Users/hanse/OneDrive/Desktop/aimforge-t5", note: "started by lead via hc run --name worker-b" }
   research: { term: t1q, kind: antigravity, note: "human re-logged in 2026-11-28 (other account, Starter quota); usable; also reviews (Gemini = different vendor)" }
 ```
 
