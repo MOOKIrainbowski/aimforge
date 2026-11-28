@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { loadWeaponModel } from "./weaponModel.js";
 import { WEAPON_ORDER, getWeapon } from "./weapons.js";
+import { getSelectedSkin } from "./skins.js";
 
 // Renders each weapon's own .glb to a small transparent PNG for the select
 // screen's cards.
@@ -32,6 +33,7 @@ let renderer = null;
 let scene = null;
 let camera = null;
 let holder = null;
+let pending = 0;
 
 function setup() {
   if (renderer) return;
@@ -96,9 +98,9 @@ function frame(object) {
   camera.lookAt(center);
 }
 
-async function render(id) {
+async function render(id, skin) {
   const weapon = getWeapon(id);
-  const model = await loadWeaponModel(weapon.id);
+  const model = await loadWeaponModel(weapon.id, skin);
   if (!model) return null;
 
   setup();
@@ -123,12 +125,14 @@ async function render(id) {
 // One weapon's thumbnail as a data: URL, or null if its model is missing —
 // callers treat that the same way the viewmodel does, by carrying on without
 // a picture rather than failing the screen.
-export function getWeaponThumbnail(id) {
+export function getWeaponThumbnail(id, skin = getSelectedSkin(id)) {
   const weapon = getWeapon(id);
-  const cached = cache.get(weapon.id);
+  const key = `${weapon.id}:${skin?.id ?? "default"}`;
+  const cached = cache.get(key);
   if (cached) return cached;
 
-  const promise = render(weapon.id)
+  pending++;
+  const promise = render(weapon.id, skin)
     .catch((err) => {
       console.warn(`AimonSite: could not render thumbnail for "${weapon.id}"`, err);
       return null;
@@ -137,11 +141,13 @@ export function getWeaponThumbnail(id) {
       // The renderer exists only to fill this cache. Once every weapon has
       // been through it there is nothing left to draw, so give the context
       // back rather than holding it for the rest of the session.
-      if (WEAPON_ORDER.every((weaponId) => cache.has(weaponId))) {
-        Promise.all(WEAPON_ORDER.map((weaponId) => cache.get(weaponId))).then(teardown);
-      }
+      pending--;
+      // Any finish counts: a player may wear a skin on every weapon, and then
+      // no default thumbnail is ever drawn (T12-r4-code S-1).
+      const keys = [...cache.keys()];
+      if (pending === 0 && WEAPON_ORDER.every((weaponId) => keys.some((k) => k.startsWith(`${weaponId}:`)))) teardown();
     });
 
-  cache.set(weapon.id, promise);
+  cache.set(key, promise);
   return promise;
 }
