@@ -21,6 +21,7 @@ patterns are generated at runtime by `core/weaponPbr.js`; the brass casing is ge
 | `smg2.glb` | Hornet | Quaternius "Smg" — https://poly.pizza/m/HIlxGx1pPH | CC0 |
 | `rifle2.glb` | Warden | Quaternius "Sniper Rifle" — https://poly.pizza/m/TKaBjAEofL | CC0 |
 | `lmg.glb` | Anvil | Quaternius "Rifle" — https://poly.pizza/m/KjHL5JJrxU, kitbashed in Blender 5.3 by `tools/blender/build_models.py` (belt box, shroud, bipod) | CC0 |
+| `rifle-v2.glb`, `carbine-v2.glb`, `smg-v2.glb`, `sniper-v2.glb`, `shotgun-v2.glb`, `breacher-v2.glb`, `pistol-v2.glb`, `revolver-v2.glb`, `pistol2-v2.glb`, `smg2-v2.glb`, `rifle2-v2.glb`, `lmg-v2.glb` | same ids/sources as above | split into named reload parts by `tools/blender/build_models.py -- parts` (Blender 5.3); pivots/bounds in `vendor/models/parts.json`. New file names keep the immutable /vendor/ cache from serving v1. | CC0 |
 
 The previous CC-BY revolver, breacher and casing (Zsky / Poly by Google) were removed in T3; the CC0 replacements carry new file names so the year-long immutable cache on /vendor/ cannot serve the old files.
 

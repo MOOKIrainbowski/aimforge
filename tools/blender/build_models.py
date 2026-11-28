@@ -1,19 +1,51 @@
-# Blender (5.3) headless pipeline for T3 weapon models.
-#   blender --background --python tools/blender/build_models.py -- <src_dir> <out_dir>
-# For every source .glb (CC0 Quaternius models from poly.pizza, see vendor/CREDITS.md):
-#   - measures which horizontal axis the barrel runs along and which end is the muzzle
-#     (the muzzle end is the thinner one), and prints the `modelYaw` weapons.js needs;
-#   - re-exports it to <out_dir>/<weapon id>.glb.
-# `lmg` is kitbashed from the Quaternius "Rifle": a belt box under the receiver, a
-# heavier barrel shroud and a folded bipod, so the new LMG class reads as its own gun.
+# Blender (5.3) headless pipeline for AimonSite weapon models.
+#   blender --background --python tools/blender/build_models.py -- t3 <src_dir> <out_dir>
+#   blender --background --python tools/blender/build_models.py -- parts <src_dir> <out_dir>
+# The old two-argument form is still T3, so the original Revolver/breacher kitbash
+# can be reproduced unchanged. T11's `parts` mode reads the CURRENT vendor/models
+# files and writes <id>-v2.glb plus parts.json (never overwriting v1: /vendor/ is
+# immutable-cached). A part is an Empty node at its pivot with the split mesh as a
+# child: the mesh keeps its original local coordinates, so weaponPbr.js' box UVs
+# and the rest pose stay identical to v1 while rotating the Empty animates the part.
 import bpy, sys, os, json, math
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
-src, out = sys.argv[sys.argv.index("--") + 1:][:2]
-# weapon id -> source file (downloaded names)
+args = sys.argv[sys.argv.index("--") + 1:]
+mode = "t3"
+if args and args[0] in ("t3", "parts"):
+    mode = args.pop(0)
+src, out = args[:2]
+
+# weapon id -> source file (downloaded names), used by the T3 rebuild
 SOURCES = {
     "revolver": "revolver.glb", "breacher": "breacher.glb", "pistol2": "pistol2.glb",
     "smg2": "smg2.glb", "rifle2": "sn2.glb", "lmg": "rifle2.glb",
+}
+# T11 reads what is actually vendored today (the CC0 replacements carry -cc0).
+PARTS_SOURCES = {
+    "rifle": "rifle.glb", "carbine": "carbine.glb", "smg": "smg.glb", "sniper": "sniper.glb",
+    "shotgun": "shotgun.glb", "breacher": "breacher-cc0.glb", "pistol": "pistol.glb",
+    "revolver": "revolver-cc0.glb", "pistol2": "pistol2.glb", "smg2": "smg2.glb",
+    "rifle2": "rifle2.glb", "lmg": "lmg.glb",
+}
+# Canonical box: (t0,t1,h0,h1,s0,s1) where t runs stock->muzzle, h bottom->top and
+# s across the side. Face centres inside the box become the named part; the rest of
+# the mesh is untouched. Boxes are deliberately generous around each moving piece:
+# these are hard-edged low-poly meshes with many loose quads, so a position test is
+# more stable than trying to infer loose-part connectivity per weapon.
+PARTS_BOXES = {
+    "rifle": {"mag": (.46, .58, 0, .55, 0, 1)},
+    "carbine": {"mag": (.40, .54, 0, .52, 0, 1)},
+    "smg": {"mag": (.58, .72, 0, .62, 0, 1)},
+    "smg2": {"mag": (.45, .60, 0, .62, 0, 1)},
+    "rifle2": {"mag": (.27, .38, .15, .55, 0, 1)},
+    "sniper": {"mag": (.28, .38, .25, .60, 0, 1), "bolt": (.45, .60, .55, .85, 0, .55)},
+    "shotgun": {"pump": (.35, .55, .30, .75, 0, 1)},
+    "breacher": {"barrels": (.60, 1.0, .65, 1.0, 0, 1)},
+    "pistol": {"mag": (.12, .32, 0, .55, 0, 1), "slide": (.30, .98, .68, 1.0, 0, 1)},
+    "pistol2": {"mag": (.15, .35, 0, .60, 0, 1), "slide": (.25, .98, .72, 1.0, 0, 1)},
+    "revolver": {"cylinder": (.20, .48, .50, .88, 0, 1)},
+    "lmg": {"cover": (.30, .60, .72, 1.0, 0, 1)},  # belt box is already its own object
 }
 
 def reset():
@@ -22,8 +54,8 @@ def reset():
 def meshes():
     return [o for o in bpy.context.scene.objects if o.type == "MESH"]
 
-def world_verts():
-    for o in meshes():
+def world_verts(objs=None):
+    for o in (objs if objs is not None else meshes()):
         m = o.matrix_world
         for v in o.data.vertices:
             yield m @ v.co
@@ -45,7 +77,114 @@ def measure():
         yaw = 90 if muzzle_positive else -90
     else:
         yaw = 0 if muzzle_positive else 180  # Blender +Y is glTF -Z
-    return {"lo": list(lo), "hi": list(hi), "axis": "x" if axis == 0 else "y", "muzzlePositive": muzzle_positive, "modelYaw": yaw}
+    return {"lo": list(lo), "hi": list(hi), "axis": "x" if axis == 0 else "y",
+            "muzzlePositive": muzzle_positive, "modelYaw": yaw}
+
+def frame(info):
+    """Conversions between Blender world, the canonical weapon frame and the
+    normalised three.js frame (length 1, centred, muzzle toward -Z)."""
+    lo, hi = Vector(info["lo"]), Vector(info["hi"])
+    size = hi - lo
+    a = 0 if info["axis"] == "x" else 1
+    side = 1 - a
+    yaw = Matrix.Rotation(math.radians(info["modelYaw"]), 4, "Z")
+
+    def canonical(v):
+        t = (v[a] - lo[a]) / size[a]
+        if not info["muzzlePositive"]:
+            t = 1 - t
+        return (t, (v.z - lo[2]) / size[2], (v[side] - lo[side]) / size[side])
+
+    def from_canonical(t, h, s):
+        v = [0.0, 0.0, lo.z + h * size.z]
+        v[a] = lo[a] + (t if info["muzzlePositive"] else 1 - t) * size[a]
+        v[side] = lo[side] + s * size[side]
+        return Vector(v)
+
+    def raw(v):
+        r = yaw @ Vector(v)
+        return Vector((r.x, r.z, -r.y))
+
+    return {"canonical": canonical, "from_canonical": from_canonical, "raw": raw}
+
+def normaliser(info, all_v):
+    """Mirrors core/weaponAssets.js: yaw, scale so the long axis is 1, then centre."""
+    raw = frame(info)["raw"]
+    pts = [raw(v) for v in all_v]
+    lo = Vector((min(v.x for v in pts), min(v.y for v in pts), min(v.z for v in pts)))
+    hi = Vector((max(v.x for v in pts), max(v.y for v in pts), max(v.z for v in pts)))
+    scale = 1 / (hi.z - lo.z)
+    center = (lo + hi) / 2
+    return lambda v: tuple(round(x, 6) for x in (raw(v) - center) * scale)
+
+def pivot_of(part, cpts, fr):
+    ts = [c[0] for c in cpts]; hs = [c[1] for c in cpts]; ss = [c[2] for c in cpts]
+    t0, t1, h0, h1, s0, s1 = min(ts), max(ts), min(hs), max(hs), min(ss), max(ss)
+    mt, mh, ms = (t0 + t1) / 2, (h0 + h1) / 2, (s0 + s1) / 2
+    # Pivots follow PLAN.md §6: mag well top, slide centre, bolt rear axis,
+    # pump centre, barrel hinge, crane axis, belt-box top, cover rear hinge.
+    rules = {
+        "mag": (mt, h1, ms), "slide": (mt, mh, ms), "bolt": (t0, mh, ms),
+        "pump": (mt, mh, ms), "barrels": (t0, h0, ms),
+        "cylinder": (mt, h0, s0), "box": (mt, h1, ms), "cover": (t0, h1, ms),
+    }
+    return fr["from_canonical"](*rules[part])
+
+def attach_pivot(name, pivot, part_objs):
+    empty = bpy.data.objects.new(name, None)
+    bpy.context.collection.objects.link(empty)
+    empty.location = pivot
+    bpy.context.view_layer.update()
+    for i, o in enumerate(part_objs):
+        o.parent = empty
+        o.matrix_parent_inverse = empty.matrix_world.inverted()
+        o.name = name if len(part_objs) == 1 else f"{name}_mesh_{i + 1}"
+        if len(part_objs) == 1:
+            o.name = name + "_mesh"
+    bpy.context.view_layer.update()
+    return empty
+
+def split_part(part, box, fr, exclude):
+    """Separate faces in `box` from every non-part mesh, then hang the new
+    meshes off a pivot Empty. Returns the pivot in Blender world coordinates."""
+    cands, cpts = {}, []
+    for o in meshes():
+        if o.name in exclude:
+            continue
+        idxs = []
+        for f in o.data.polygons:
+            c = fr["canonical"](o.matrix_world @ f.center)
+            if all(box[2 * k] <= c[k] <= box[2 * k + 1] for k in range(3)):
+                idxs.append(f.index)
+                for vi in f.vertices:
+                    cpts.append(fr["canonical"](o.matrix_world @ o.data.vertices[vi].co))
+        if idxs:
+            cands[o.name] = idxs
+    if not cpts:
+        raise RuntimeError(f"part {part}: no faces matched box {box}")
+    pivot = pivot_of(part, cpts, fr)
+    created = []
+    for o in meshes():
+        idxs = cands.get(o.name)
+        if not idxs:
+            continue
+        before = set(bpy.context.scene.objects)
+        bpy.ops.object.select_all(action="DESELECT")
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_mode(type="FACE")
+        bpy.ops.mesh.select_all(action="DESELECT")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        for i in idxs:
+            o.data.polygons[i].select = True
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.separate(type="SELECTED")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        created.extend(x for x in bpy.context.scene.objects if x not in before and x.type == "MESH")
+    attach_pivot(part, pivot, created)
+    exclude.update(o.name for o in created)
+    return pivot, cpts
 
 def material(name, rgb, metal, rough):
     mat = bpy.data.materials.new(name)
@@ -101,7 +240,7 @@ def kitbash_lmg(info):
     d = [0.0, 0.0, 0.0]; d[a] = 0.04 * L; d[1 - a] = 0.07 * L; d[2] = 0.14 * H
     add_box("bipod_mount", at(0.95, lo.z + 0.6 * H), d, dark)
 
-def run():
+def run_t3():
     os.makedirs(out, exist_ok=True)
     report = {}
     for wid, fname in SOURCES.items():
@@ -118,10 +257,53 @@ def run():
     vendor = os.path.join(os.path.dirname(__file__), "..", "..", "vendor", "models")
     calib = {}
     for f in sorted(os.listdir(vendor)):
-        if f.endswith(".glb") and f != "casing.glb":
+        if f.endswith(".glb") and not f.endswith("-v2.glb") and f != "casing.glb":
             reset()
             bpy.ops.import_scene.gltf(filepath=os.path.join(vendor, f))
             calib[f[:-4]] = measure()["modelYaw"]
     print("T3_CALIB " + json.dumps(calib))
 
-run()
+def bounds_norm(cpts, fr, norm):
+    pts = [norm(fr["from_canonical"](*c)) for c in cpts]
+    return {"min": [round(min(p[k] for p in pts), 6) for k in range(3)],
+            "max": [round(max(p[k] for p in pts), 6) for k in range(3)]}
+
+def run_parts():
+    os.makedirs(out, exist_ok=True)
+    manifest = {"frame": "length 1, muzzle -Z, centred on the model bounds", "parts": {}}
+    report = {}
+    for wid, fname in PARTS_SOURCES.items():
+        reset()
+        bpy.ops.import_scene.gltf(filepath=os.path.join(src, fname))
+        info = measure()
+        fr = frame(info)
+        all_v = list(world_verts())
+        norm = normaliser(info, all_v)
+        exclude, entries = set(), {}
+        if wid == "lmg":
+            # The kitbashed belt box is already a separate loose mesh; just give
+            # it a pivot Empty and rename its mesh so T9/T10 see `box`.
+            box_obj = bpy.data.objects.get("belt_box")
+            if box_obj is None:
+                raise RuntimeError("lmg: belt_box mesh missing")
+            cpts = [fr["canonical"](box_obj.matrix_world @ v.co) for v in box_obj.data.vertices]
+            pivot = pivot_of("box", cpts, fr)
+            box_obj.name = "box_mesh"
+            attach_pivot("box", pivot, [box_obj])
+            exclude.add("box_mesh")
+            entries["box"] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
+        for part, box in PARTS_BOXES.get(wid, {}).items():
+            pivot, cpts = split_part(part, box, fr, exclude)
+            entries[part] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
+        manifest["parts"][wid] = entries
+        bpy.ops.export_scene.gltf(filepath=os.path.join(out, wid + "-v2.glb"), export_format="GLB", export_apply=True)
+        report[wid] = {"parts": sorted(entries), "modelYaw": info["modelYaw"]}
+    with open(os.path.join(out, "parts.json"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+        f.write("\n")
+    print("T11_REPORT " + json.dumps(report))
+
+if mode == "parts":
+    run_parts()
+else:
+    run_t3()
