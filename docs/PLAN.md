@@ -1,6 +1,6 @@
 # PLAN — "Viewmodel v2" update (2026-11-28, second batch)
 
-Status: DONE 2026-11-29 (F4, F5, T9–T14 merged on main; waiting for H3 push/deploy). APPROVED at H1 on 2026-11-28. Skin models: lead first compares CC0 models found online with what we can
+Status: DONE and deployed 2026-11-29 (F4, F5, T9–T14; https://aimonsite.vercel.app). APPROVED at H1 on 2026-11-28. Skin models: lead first compares CC0 models found online with what we can
 kitbash; use the online ones only if clearly better, otherwise build them (human, H1).
 
 ## 1. Human requirements (7) and what the code shows

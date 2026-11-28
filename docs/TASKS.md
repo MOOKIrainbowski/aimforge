@@ -48,6 +48,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-29 | v2 | H3 deployed | human approved; pushed main 0bd9fcf (89 commits); Vercel production success; live /core/reloadAnim.js, rifle-v2.glb, skins/*.glb 200, v1 rifle.glb 404 as intended; live debug_hands, debug_reload, debug_skins, debug_home, debug_audio, debug_landing all pass
 2026-11-29 | T12,T14 | →MERGED/DONE | T12 r3 (wasp, oak) by codex, then codex quota ran out (1%); lead fixed r4-code MF (emissive check) + S-1 (thumb teardown) and the venom silhouette on v2 bases; worker-a cross-review r5/r6 approve. T14: backups/2026-11-29-t14-qa snapshot (new rule), v1 sources → tools/blender/src (vendor ships v2 only), debug_hands joint-angle asserts, skins reload check (12/12 parts move, grips hit), home skin preview OK; main lint 97/97, suite 33/33. Worktrees/branches t12 removed (empty aimforge-t12 dir still held by a codex shell). Next: H3 push/deploy
 2026-11-29 | T10,T11 | →MERGED | T11 r5 (pistol mag raked inside the grip) → reviewer2 r6 approve; T10 r2 (debug_models v1 names, handgun support grips) approve; main lint 97/97, suite 33/33; worktrees t10/t11 + branches removed. T12 r3 CR (smg2 wasp mag/palette, shotgun oak) → codex
 2026-11-29 | T11 | r4 CR | r3 fixed carbine/smg/smg2/pistol2/rifle (clean mags); generated mags misplaced: sniper above the gun, rifle2 inside the stock, pistol mag oversized + loose plate → worker-a
