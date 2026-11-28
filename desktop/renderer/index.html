@@ -6,6 +6,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AimonSite Desktop</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&display=swap" />
   <!-- Same stylesheet as the web build — one design system, no duplication. -->
   <link rel="stylesheet" href="../../app/style.css" />
   <script>
@@ -199,34 +200,43 @@
 
         <div class="mode-grid home-mode-grid">
           <button class="mode-card selected" data-mode="gridshot" type="button" aria-pressed="true">
-            <span class="mode-num">01</span>
-            <span class="mode-icon" aria-hidden="true">◎</span>
+            <canvas class="mode-vis" data-preview="gridshot" aria-hidden="true"></canvas>
             <span class="mode-name" data-i18n="mode.gridshot.name">Gridshot</span>
-            <span class="mode-desc" data-i18n="mode.gridshot.desc">Flick to one target at a time</span>
+            <span class="mode-desc" data-i18n="home.drill.gridshot.caption">Flick between three live targets.</span>
             <span class="mode-best" data-best-for="gridshot"></span>
           </button>
           <button class="mode-card" data-mode="tracking" type="button" aria-pressed="false">
-            <span class="mode-num">02</span>
-            <span class="mode-icon" aria-hidden="true">〜</span>
+            <canvas class="mode-vis" data-preview="tracking" aria-hidden="true"></canvas>
             <span class="mode-name" data-i18n="mode.tracking.name">Tracking</span>
-            <span class="mode-desc" data-i18n="mode.tracking.desc">Keep crosshair on a moving target</span>
+            <span class="mode-desc" data-i18n="home.drill.tracking.caption">Stay on a moving target.</span>
             <span class="mode-best" data-best-for="tracking"></span>
           </button>
           <button class="mode-card" data-mode="switching" type="button" aria-pressed="false">
-            <span class="mode-num">03</span>
-            <span class="mode-icon" aria-hidden="true">⤨</span>
+            <canvas class="mode-vis" data-preview="switching" aria-hidden="true"></canvas>
             <span class="mode-name" data-i18n="mode.switching.name">Target Switching</span>
-            <span class="mode-desc" data-i18n="mode.switching.desc">Clear waves of multiple targets</span>
+            <span class="mode-desc" data-i18n="home.drill.switching.caption">Clear targets in the fastest order.</span>
             <span class="mode-best" data-best-for="switching"></span>
           </button>
           <button class="mode-card" data-mode="reaction" type="button" aria-pressed="false">
-            <span class="mode-num">04</span>
-            <span class="mode-icon" aria-hidden="true">⚡</span>
+            <canvas class="mode-vis" data-preview="reaction" aria-hidden="true"></canvas>
             <span class="mode-name" data-i18n="mode.reaction.name">Reaction Time</span>
-            <span class="mode-desc" data-i18n="mode.reaction.desc">Hit targets before they vanish</span>
+            <span class="mode-desc" data-i18n="home.drill.reaction.caption">Fire the moment it turns.</span>
             <span class="mode-best" data-best-for="reaction"></span>
           </button>
         </div>
+
+        <aside id="home-loadout" class="home-loadout">
+          <span class="loadout-label" data-i18n="home.loadout.title">Loadout</span>
+          <div class="loadout-gun"><img id="loadout-thumb" alt="" width="320" height="180" /></div>
+          <div class="loadout-head">
+            <h2 id="loadout-name" class="loadout-name"></h2>
+            <span id="loadout-class" class="loadout-chip"></span>
+          </div>
+          <span id="loadout-specs" class="loadout-specs"></span>
+          <span class="loadout-label" data-i18n="home.loadout.skin">Skin</span>
+          <div id="loadout-skins" class="loadout-skins"></div>
+          <button id="loadout-change" class="secondary" type="button" data-i18n="home.loadout.change">Change weapon</button>
+        </aside>
 
         <div class="home-config">
           <div class="option-row">
@@ -285,9 +295,12 @@
             </button>
           </div>
 
-          <button id="home-start" class="start-button btn-primary" type="button" data-i18n="cta.enterRange">Enter the
-            Range</button>
         </div>
+      </div>
+      <!-- D1 §6: Start stays on screen; sticky to the bottom of the scrolling .home-main. -->
+      <div class="start-bar">
+        <button id="home-start" class="start-button btn-primary" type="button" data-i18n="cta.enterRange">Enter the
+          Range</button>
       </div>
     </div>
   </div>
@@ -342,8 +355,8 @@
       <h2 data-i18n="summary.title">Session Complete</h2>
       <div id="summary-stats"></div>
       <div class="summary-actions">
-        <button id="summary-retry" class="btn-primary" type="button" data-i18n="summary.retry">Retry</button>
-        <button id="summary-menu" class="secondary" type="button" data-i18n="summary.menu">Back to Menu</button>
+        <button id="summary-retry" class="btn-primary" type="button" data-i18n="summary.again">Again</button>
+        <button id="summary-menu" class="secondary" type="button" data-i18n="summary.home">Home</button>
       </div>
       <button id="summary-history" class="link-button" type="button" data-i18n="nav.history">View History</button>
     </div>

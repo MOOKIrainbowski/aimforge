@@ -26,9 +26,9 @@ const TARGET = join(root, "desktop", "renderer", "index.html");
 const RULES = [
   [
     "head: desktop title, stylesheet path, quality flag",
-    /  <title data-i18n="app\.title">[^<]*<\/title>\n(?:  <meta name="description"[\s\S]*?\/>\n)?  <link rel="icon"[^\n]*\n  <link rel="stylesheet" href="style\.css" \/>\n  <link rel="modulepreload"[^\n]*\n/,
+    /  <title data-i18n="app\.title">[^<]*<\/title>\n(?:  <meta name="description"[\s\S]*?\/>\n)?  <link rel="icon"[^\n]*\n((?:  <link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^\n]*\n)?)  <link rel="stylesheet" href="style\.css" \/>\n  <link rel="modulepreload"[^\n]*\n/,
     `  <title>AimonSite Desktop</title>
-  <!-- Same stylesheet as the web build — one design system, no duplication. -->
+$1  <!-- Same stylesheet as the web build — one design system, no duplication. -->
   <link rel="stylesheet" href="../../app/style.css" />
   <script>
     // Read by core/quality.js before anything else runs. Must be set
