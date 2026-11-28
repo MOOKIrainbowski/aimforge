@@ -1,17 +1,25 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-// First-person arms (T4). vendor/hands/arms.glb is the CC0 "fps arms" rig with
-// one held pose per weapon, solved in Blender by vendor/hands/build_hands.py
-// with the rig's own IK on that weapon's grip and handguard: `hold_<id>` and
-// `reload_<id>` (support hand off the gun). Here the two clips are only played
-// and blended — no posing happens at runtime, which is what kept the earlier
-// fitted rig from ever wrapping a grip.
+// First-person arms, v3 (T9). The CC0 "fps arms" rig (vendor/hands/arms.glb,
+// see its CREDITS.md) is posed at runtime every frame:
+//   - the shoulders hang from the camera, behind and below the eye, so they
+//     never enter the frame and the arms do not swing with the gun;
+//   - each hand is placed on the gun itself: a palm contact found by casting
+//     a ray at the weapon's mesh from the side the palm presses on (so a
+//     widened or re-skinned model is gripped where its surface really is);
+//   - the upper arm and forearm reach the wrist with an analytic two-bone IK,
+//     elbows pulled down and outward, which keeps them under the gun and out
+//     of the scope lens in ADS (human report 2026-11-28: the forearm covered
+//     the lens because v2 baked the arms onto the gun);
+//   - fingers curl from the rig's bind pose by per-grip presets.
+// The v2 Blender clips in the file are no longer played.
 //
-// The clips are authored in the viewmodel group's space with the weapon
-// `viewLength` long, so the root sits under the viewmodel's holder (scaled by
-// viewLength × FOV) at 1/viewLength: hands follow every recoil, ADS and reload
-// motion of the gun and keep one real-world size across weapons.
+// Rig facts, measured at bind: every bone's +Y runs along the bone (toward
+// the fingers on a hand), hand-local +Z is the palm side, a finger curls about
+// its local +X. Rig `R` is the shooter's right (trigger) hand once the root is
+// turned to face −Z. Lengths below are "rig units": world units at bind with
+// the armature's own 0.27 scale included.
 
 const MODEL_URL = new URL("../vendor/hands/arms.glb", import.meta.url).href;
 
@@ -29,6 +37,45 @@ export const ANIM_PROFILE_IDS = Object.keys(ANIM_PROFILES);
 
 const INSPECT_SEC = 1.6;
 
+// Rig size in the viewmodel's space. The guns are drawn `viewLength` units
+// long (a rifle is 1.62, ~1.8x life size), so the arms are scaled to match:
+// shoulder-to-wrist reach ~1.0, enough for a rifle's handguard.
+const ARM_SCALE = 2.6;
+// Camera-space shoulders (x and y follow the FOV compensation like the gun).
+// In this space the gun is drawn ~1.8x life size, so the shoulders sit below
+// the hip-held gun: the arms come up to it, never down onto it.
+// The left shoulder is forward: a shooter stands bladed to the gun.
+const SHOULDER = { R: new THREE.Vector3(0.4, -0.95, 0.05), L: new THREE.Vector3(-0.3, -0.95, -0.3) };
+// Where each elbow bends toward (camera space): down and out.
+const POLE = { R: new THREE.Vector3(1, -0.7, 0.1), L: new THREE.Vector3(-1, -0.7, 0.1) };
+// Out of reach, a shoulder slides toward the hand instead of the wrist
+// tearing off the forearm; it is out of frame, so the slide is never seen.
+const REACH = 0.985;
+// Air left between palm and gun so the skin does not z-fight the surface.
+const PALM_GAP = 0.004;
+
+// Grip placements (weapons.js `grips.<hand>.kind`). `normal` is the palm
+// normal in the gun's frame (x right, y up, −Z muzzle): the ray that finds the
+// surface travels along it, from outside the gun.
+const PLACE = {
+  trigger: { normal: [-1, 0, 0] }, // right palm on the grip's right side
+  side: { normal: [1, 0, 0] }, // left palm on a pistol grip's left side, over the right fingers
+  under: { normal: [0, 1, 0] }, // left palm up under a handguard / pump / mag well
+};
+
+// Finger curls in radians per joint [01, 02, 03] about local +X, relative to
+// bind. Thumb: the same about local +X (across the palm) plus `thumbOut` about
+// local +Z on its first joint (away from the palm plane).
+const CURLS = {
+  trigger: { index: [0.25, 0.55, 0.35], middle: [1.25, 1.45, 0.9], ring: [1.3, 1.5, 0.9], pinky: [1.35, 1.5, 0.9], thumb: [0.35, 0.45, 0.3], thumbOut: -0.35 },
+  side: { index: [0.95, 1.05, 0.6], middle: [1.05, 1.15, 0.7], ring: [1.1, 1.2, 0.7], pinky: [1.15, 1.2, 0.7], thumb: [0.1, 0.2, 0.15], thumbOut: -0.5 },
+  // Cupped, not wrapped: fingertips stop at the side of the handguard so they
+  // never rise past its top into the sight picture.
+  under: { index: [0.55, 0.65, 0.4], middle: [0.65, 0.75, 0.45], ring: [0.75, 0.8, 0.5], pinky: [0.8, 0.85, 0.5], thumb: [0.15, 0.25, 0.2], thumbOut: -0.55 },
+  open: { index: [0.25, 0.3, 0.2], middle: [0.3, 0.35, 0.2], ring: [0.35, 0.4, 0.25], pinky: [0.4, 0.45, 0.25], thumb: [0.1, 0.1, 0.1], thumbOut: -0.3 },
+};
+const FINGERS = ["index", "middle", "ring", "pinky"];
+
 let loadPromise = null;
 export function loadHands() {
   loadPromise ??= new GLTFLoader()
@@ -41,60 +88,202 @@ export function loadHands() {
   return loadPromise;
 }
 
+const _v = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
+const _m = new THREE.Matrix4();
+const X = new THREE.Vector3(1, 0, 0);
+const Y = new THREE.Vector3(0, 1, 0);
+const Z = new THREE.Vector3(0, 0, 1);
+
+// Rotates `bone` (in world terms) so its +Y points along `dir` (world), with
+// the smallest turn from where it points now.
+function aimBone(bone, dir) {
+  const world = bone.getWorldQuaternion(new THREE.Quaternion());
+  const yNow = _v.copy(Y).applyQuaternion(world);
+  world.premultiply(_q2.setFromUnitVectors(yNow, _v2.copy(dir).normalize()));
+  const parentInv = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+  bone.quaternion.copy(parentInv.multiply(world));
+  bone.updateMatrixWorld(true);
+}
+
+// Grip frame → hand world quaternion: hand +Z along the palm normal, +Y along
+// the fingers (orthogonalised), +X = Y × Z.
+function frameQuaternion(normal, fingers, out) {
+  const z = normal.clone().normalize();
+  const y = fingers.clone().addScaledVector(z, -fingers.dot(z)).normalize();
+  const x = new THREE.Vector3().crossVectors(y, z);
+  return out.setFromRotationMatrix(_m.makeBasis(x, y, z));
+}
+
 export class Hands {
-  constructor(parent) {
-    this.parent = parent;
-    this.root = null;
-    this.mixer = null;
-    this.clips = [];
-    this.hold = null;
-    this.reload = null;
+  constructor(camera) {
+    this.camera = camera;
+    this.root = null; // the gltf scene, a child of the camera
+    this.rig = null; // the armature root inside it (scaled)
     this.weapon = null;
     this.profile = "standard";
     this.params = ANIM_PROFILES.standard;
     this.inspectT = null;
+    this.reloadT = null;
+    this.grip = null; // per-weapon contacts in holder space, from fit()
+    this.hidden = false;
     this.ready = Promise.resolve();
   }
 
   setWeapon(weapon) {
     this.weapon = weapon;
-    this.ready = this._setWeapon(weapon);
+    this.grip = null;
+    this.ready = this._load();
     return this.ready;
   }
 
-  async _setWeapon(weapon) {
+  async _load() {
     const gltf = await loadHands();
-    if (!gltf || this.weapon !== weapon) return;
-    if (!this.root) {
-      this.root = gltf.scene;
-      this.root.name = "first-person-hands";
-      this.root.traverse((o) => {
-        if (!o.isMesh) return;
-        // Skinned bounds are the bind pose's, not the held one; never cull.
-        o.frustumCulled = false;
-        // The exported material has no PBR block, which glTF reads as fully
-        // metallic (black chrome under the viewmodel light). Matte skin instead.
-        o.material = new THREE.MeshStandardMaterial({ color: 0xc09078, roughness: 0.78, metalness: 0 });
-        o.castShadow = false;
-        o.receiveShadow = false;
-      });
-      this.parent.add(this.root);
-      this.mixer = new THREE.AnimationMixer(this.root);
-      this.clips = gltf.animations;
-    }
-    this.root.scale.setScalar(1 / weapon.viewLength);
+    if (!gltf || this.root) return;
+    const root = gltf.scene;
+    root.name = "first-person-hands";
+    root.rotation.y = Math.PI; // the rig faces +Z; the camera looks down −Z
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      this.mesh = o;
+      // Skinned bounds are the bind pose's, not the held one; never cull.
+      o.frustumCulled = false;
+      // The exported material has no PBR block, which glTF reads as fully
+      // metallic (black chrome under the viewmodel light). Matte skin instead.
+      o.material = new THREE.MeshStandardMaterial({ color: 0xc09078, roughness: 0.78, metalness: 0 });
+      o.castShadow = false;
+      o.receiveShadow = false;
+    });
+    this.rig = root.getObjectByName("caucasian_male_1");
+    this.baseScale = this.rig.scale.x;
+    // Measured detached from the camera, at bind, root at identity.
+    root.rotation.y = 0;
+    this.mesh.skeleton.pose();
+    root.updateMatrixWorld(true);
+    this._measure(root);
+    root.rotation.y = Math.PI;
+    root.visible = false;
+    this.camera.add(root);
+    this.root = root;
+  }
 
-    this.mixer.stopAllAction();
-    const find = (kind) => THREE.AnimationClip.findByName(this.clips, `${kind}_${weapon.id}`);
-    const hold = find("hold");
-    const reload = find("reload");
-    this.root.visible = Boolean(hold);
-    if (!hold) return;
-    this.hold = this.mixer.clipAction(hold).play();
-    this.reload = reload ? this.mixer.clipAction(reload).play() : null;
-    this.setReloadProgress(null);
-    this.setSkin(null);
-    this.inspectT = null;
+  // Bind-pose facts the solver needs, in rig units: bone lengths, the palm
+  // contact point in hand space, the forearm's twist reference, and each
+  // posed bone's bind transform to reset to every frame.
+  _measure(root) {
+    const B = (n) => root.getObjectByName(n);
+    const wp = (o) => o.getWorldPosition(new THREE.Vector3());
+    const wq = (o) => o.getWorldQuaternion(new THREE.Quaternion());
+    this.bones = {};
+    this.bind = new Map();
+    for (const s of ["L", "R"]) {
+      const b = {
+        clavicle: B(`clavicle${s}`),
+        upper: B(`upper_arm${s}`),
+        fore: B(`forearm${s}`),
+        hand: B(`hand${s}`),
+        control: B(`hand${s}control`),
+        fingers: {},
+      };
+      for (const f of FINGERS) b.fingers[f] = [1, 2, 3].map((i) => B(`f_${f}0${i}${s}`));
+      b.fingers.thumb = [1, 2, 3].map((i) => B(`thumb0${i}${s}`));
+      b.upperLen = wp(b.upper).distanceTo(wp(b.fore));
+      b.foreLen = wp(b.fore).distanceTo(wp(b.hand));
+      const handZ = Z.clone().applyQuaternion(wq(b.hand)).applyQuaternion(wq(b.fore).invert());
+      b.twist0 = Math.atan2(handZ.x, handZ.z);
+      b.palm = this._palmPoint(b.hand);
+      for (const o of [b.clavicle, b.upper, b.fore, b.hand, b.control, ...Object.values(b.fingers).flat()]) {
+        this.bind.set(o, { p: o.position.clone(), q: o.quaternion.clone() });
+      }
+      this.bones[s] = b;
+    }
+  }
+
+  // The palm-side skin surface halfway along the metacarpals, in hand space
+  // (rig units): the point that should touch the gun.
+  _palmPoint(hand) {
+    const mesh = this.mesh;
+    const index = mesh.skeleton.bones.indexOf(hand);
+    const inv = hand.matrixWorld.clone().invert();
+    const handScale = hand.getWorldScale(new THREE.Vector3()).x;
+    const skinIndex = mesh.geometry.attributes.skinIndex;
+    const skinWeight = mesh.geometry.attributes.skinWeight;
+    let best = -Infinity;
+    for (let i = 0; i < skinIndex.count; i++) {
+      let w = 0;
+      for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === index) w += skinWeight.getComponent(i, k);
+      if (w < 0.5) continue;
+      mesh.getVertexPosition(i, _v).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv).multiplyScalar(handScale);
+      if (_v.y > 0.025 && _v.y < 0.065 && Math.abs(_v.x) < 0.03) best = Math.max(best, _v.z);
+    }
+    return new THREE.Vector3(0, 0.045, Number.isFinite(best) ? best : 0.018);
+  }
+
+  // Finds each hand's contact on the equipped gun. `holder` is the viewmodel
+  // group the gun mesh hangs from; contacts are kept in its local space, which
+  // is the weapon's normalised frame (length 1, muzzle −Z).
+  fit(holder, gunMesh) {
+    this.holder = holder;
+    const grips = this.weapon?.grips;
+    this.grip = null;
+    if (!this.root || !gunMesh || !grips) return;
+    // Children too: a freshly cloned gun has no world matrix yet.
+    holder.updateWorldMatrix(true, true);
+    const toLocal = holder.matrixWorld.clone().invert();
+    const ray = new THREE.Raycaster();
+    // Double-sided while probing: a few source faces point inward.
+    const sides = [];
+    gunMesh.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of [o.material].flat()) {
+        sides.push([m, m.side]);
+        m.side = THREE.DoubleSide;
+      }
+    });
+    this.grip = {};
+    for (const [s, key] of [["R", "right"], ["L", "left"]]) {
+      const g = grips[key];
+      if (!g) continue;
+      const normal = new THREE.Vector3(...PLACE[g.kind].normal);
+      const anchor = new THREE.Vector3(g.x ?? 0, g.y, g.z);
+      // Long axis: forward along the barrel, raked down `rake` degrees, yawed
+      // toward +x `yaw` degrees and rolled `roll` degrees about the barrel.
+      const rake = THREE.MathUtils.degToRad(g.rake ?? 0);
+      const yaw = THREE.MathUtils.degToRad(g.yaw ?? 0);
+      const fingers = new THREE.Vector3(Math.sin(yaw) * Math.cos(rake), -Math.sin(rake), -Math.cos(yaw) * Math.cos(rake));
+      if (g.roll) normal.applyAxisAngle(Z, THREE.MathUtils.degToRad(-g.roll));
+      // Rays travel along x (the sides): the source models are closed on
+      // their sides but some leave a handguard's underside open, so a palm-up
+      // grip scans upward with side rays for the first height that is solid.
+      const cast = (y) => {
+        ray.set(new THREE.Vector3(1, y, anchor.z).applyMatrix4(holder.matrixWorld), new THREE.Vector3(-1, 0, 0).transformDirection(holder.matrixWorld));
+        return ray.intersectObject(gunMesh, true).map((h) => h.point.applyMatrix4(toLocal));
+      };
+      let contact = null;
+      if (g.kind === "under") {
+        for (let y = anchor.y - 0.08; y < anchor.y + 0.1 && !contact; y += 0.003) {
+          const hits = cast(y);
+          if (hits.length) contact = new THREE.Vector3((hits[0].x + hits[hits.length - 1].x) / 2, y, anchor.z);
+        }
+      } else {
+        // A side grip: the first surface from the palm's side, nudged up or
+        // down when the anchor falls in a gap (a thumbhole stock).
+        for (const dy of [0, 0.01, -0.01, 0.02, -0.02, 0.03, -0.03]) {
+          const hits = cast(anchor.y + dy);
+          if (!hits.length) continue;
+          const first = normal.x < 0 ? hits[0] : hits[hits.length - 1];
+          contact = first.clone();
+          break;
+        }
+      }
+      const hit = Boolean(contact);
+      contact ??= anchor.clone();
+      contact.addScaledVector(normal, -PALM_GAP - (g.gap ?? 0));
+      this.grip[s] = { contact, normal, fingers, curl: CURLS[g.curl ?? g.kind] ?? CURLS.open, hit };
+    }
+    for (const [m, side] of sides) m.side = side;
   }
 
   // The skin's profile, or the weapon's own when it wears its default finish.
@@ -104,13 +293,9 @@ export class Hands {
     this.params = ANIM_PROFILES[this.profile];
   }
 
-  // 0..1 through a reload, or null: the support hand leaves the gun and comes back.
+  // 0..1 through a reload, or null.
   setReloadProgress(t) {
-    if (!this.hold) return;
-    const w = t === null || !this.reload ? 0 : Math.sin(Math.min(1, Math.max(0, t)) * Math.PI);
-    this.hold.setEffectiveWeight(1 - w);
-    this.reload?.setEffectiveWeight(w);
-    this.mixer.update(0);
+    this.reloadT = t;
   }
 
   inspect() {
@@ -126,17 +311,94 @@ export class Hands {
   }
 
   setVisible(visible) {
-    if (this.root) this.root.visible = visible && Boolean(this.hold);
+    this.hidden = !visible;
+  }
+
+  // Poses both arms for this frame, after the viewmodel has placed the gun.
+  // `fovScale` is the viewmodel's FOV compensation. `override` optionally
+  // replaces a hand's target: { L: { contact, normal, fingers, curl } } in
+  // holder space (the reload choreography drives the support hand with it).
+  pose(fovScale, override = null) {
+    if (!this.root) return;
+    this.root.visible = Boolean(this.grip) && !this.hidden;
+    if (!this.root.visible) return;
+    this.camera.updateWorldMatrix(true, false);
+    this.holder.updateWorldMatrix(true, false);
+    const scale = ARM_SCALE * fovScale; // world units per rig unit
+    this.rig.scale.setScalar(this.baseScale * scale);
+    for (const [o, b] of this.bind) {
+      o.position.copy(b.p);
+      o.quaternion.copy(b.q);
+    }
+    this.root.updateMatrixWorld(true);
+    const holderQ = this.holder.getWorldQuaternion(new THREE.Quaternion());
+    const camInv = this.camera.matrixWorld;
+    for (const s of ["R", "L"]) {
+      const g = override?.[s] ?? this.grip[s];
+      if (!g) continue;
+      const b = this.bones[s];
+      const handQ = frameQuaternion(g.normal, g.fingers, new THREE.Quaternion()).premultiply(holderQ);
+      const contactW = g.contact.clone().applyMatrix4(this.holder.matrixWorld);
+      const wrist = contactW.sub(b.palm.clone().multiplyScalar(scale).applyQuaternion(handQ));
+
+      // Shoulder: camera space → world, slid toward the wrist when out of reach.
+      const sh = SHOULDER[s];
+      const shoulder = this.camera.localToWorld(new THREE.Vector3(sh.x * fovScale, sh.y * fovScale, sh.z));
+      const a = b.upperLen * scale;
+      const c = b.foreLen * scale;
+      const toWrist = wrist.clone().sub(shoulder);
+      const excess = toWrist.length() - (a + c) * REACH;
+      if (excess > 0) shoulder.addScaledVector(toWrist.normalize(), excess);
+      // Move the clavicle so the upper arm's head lands on the shoulder.
+      const head = b.upper.getWorldPosition(new THREE.Vector3());
+      const clavW = b.clavicle.getWorldPosition(new THREE.Vector3()).add(shoulder.clone().sub(head));
+      b.clavicle.position.copy(b.clavicle.parent.worldToLocal(clavW));
+      b.clavicle.updateMatrixWorld(true);
+
+      // Two-bone IK: the elbow on the circle where both bones meet, toward the pole.
+      const d = Math.min(wrist.distanceTo(shoulder), a + c - 1e-5);
+      const axis = wrist.clone().sub(shoulder).normalize();
+      const along = (a * a - c * c + d * d) / (2 * d);
+      const h = Math.sqrt(Math.max(0, a * a - along * along));
+      const pole = POLE[s].clone().transformDirection(camInv);
+      pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+      const elbow = shoulder.clone().addScaledVector(axis, along).addScaledVector(pole, h);
+      aimBone(b.upper, elbow.clone().sub(shoulder));
+      aimBone(b.fore, wrist.clone().sub(elbow));
+
+      // Forearm twist follows the hand's roll (60%; the wrist takes the rest),
+      // so the skin at the wrist does not wring.
+      const foreQ = b.fore.getWorldQuaternion(new THREE.Quaternion());
+      const handZ = Z.clone().applyQuaternion(handQ).applyQuaternion(foreQ.invert());
+      const twist = Math.atan2(handZ.x, handZ.z) - b.twist0;
+      b.fore.quaternion.multiply(_q.setFromAxisAngle(Y, Math.atan2(Math.sin(twist), Math.cos(twist)) * 0.6));
+      b.fore.updateMatrixWorld(true);
+
+      // Hand: set its control bone so the hand lands exactly on the target.
+      const handLocal = new THREE.Matrix4().compose(b.hand.position, b.hand.quaternion, b.hand.scale);
+      const target = new THREE.Matrix4().compose(wrist, handQ, b.hand.getWorldScale(new THREE.Vector3()));
+      const ctrlLocal = b.control.parent.matrixWorld.clone().invert().multiply(target.multiply(handLocal.invert()));
+      ctrlLocal.decompose(b.control.position, b.control.quaternion, _v);
+
+      // Fingers.
+      const curl = g.curl;
+      for (const f of FINGERS) b.fingers[f].forEach((bone, i) => bone.quaternion.multiply(_q.setFromAxisAngle(X, curl[f][i])));
+      b.fingers.thumb.forEach((bone, i) => bone.quaternion.multiply(_q.setFromAxisAngle(X, curl.thumb[i])));
+      b.fingers.thumb[0].quaternion.multiply(_q.setFromAxisAngle(Z, (s === "R" ? -1 : 1) * curl.thumbOut));
+    }
+    this.root.updateMatrixWorld(true);
   }
 
   // World positions of a few bones, for tools/debug_hands.js.
   getDebugState() {
     if (!this.root) return null;
     const out = {};
-    for (const name of ["hand.R", "hand.L", "upper_arm.R", "upper_arm.L"]) {
+    for (const name of ["hand.R", "hand.L", "upper_arm.R", "upper_arm.L", "forearm.R", "forearm.L"]) {
       const bone = this.root.getObjectByName(name.replace(".", ""));
       if (bone) out[name] = bone.getWorldPosition(new THREE.Vector3()).toArray();
     }
-    return { weapon: this.weapon?.id, profile: this.profile, bones: out };
+    return { weapon: this.weapon?.id, profile: this.profile, bones: out, grip: this.grip };
   }
 }
+
+export const CURL_PRESETS = CURLS;
