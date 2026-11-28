@@ -111,10 +111,14 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       return total / (a.length * 255);
     };
 
-    // Mirrors normalize() in core/weaponAssets.js, applied to the new file.
-    const loadV2 = async (id) => {
+    // Shared raw normaliser: the yaw/length/centre steps of core/weaponAssets.js
+    // normalize(), but WITHOUT F4's `viewWidth` outer group. parts.json and the
+    // v1/v2 rest-pose comparison are both in that pre-width frame, so both
+    // files must come through this one helper: comparing loadWeaponModel()'s
+    // widened v1 with a raw v2 failed after F4 landed (rifle 0.022, smg 0.006).
+    const loadNormalized = async (id, fileName) => {
       const weapon = WEAPONS[id];
-      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/vendor/models/${id}-v2.glb`);
+      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/vendor/models/${fileName}`);
       const root = gltf.scene;
       const oriented = new THREE.Group();
       oriented.rotation.y = weapon.modelYaw;
@@ -130,6 +134,64 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       oriented.updateMatrixWorld(true);
       applyPbr(oriented);
       return oriented;
+    };
+
+    // T11 MUST-FIX: a part may not be a bag of box-cut triangles. Group triangles
+    // across every mesh on each side into position-welded islands (glTF duplicates
+    // vertices at hard edges) and compare part vs body. The signature is the set
+    // of triangles, so a fragment duplicated on both sides is caught after export.
+    const posKey = (p) => `${p.x.toFixed(5)},${p.y.toFixed(5)},${p.z.toFixed(5)}`;
+    const islandsOf = (meshes) => {
+      const tris = [];
+      for (const mesh of meshes) {
+        const g = mesh.geometry;
+        const pos = g.getAttribute("position");
+        const index = g.getIndex();
+        const count = index ? index.count : pos.count;
+        mesh.updateMatrixWorld(true);
+        for (let t = 0; t + 2 < count; t += 3) {
+          const vs = [0, 1, 2].map((k) => {
+            const vi = index ? index.getX(t + k) : t + k;
+            return new THREE.Vector3().fromBufferAttribute(pos, vi).applyMatrix4(mesh.matrixWorld);
+          });
+          const area = new THREE.Vector3().subVectors(vs[1], vs[0])
+            .cross(new THREE.Vector3().subVectors(vs[2], vs[0])).length() / 2;
+          const keys = vs.map(posKey).sort();
+          tris.push({ key: keys.join("|"), keys, area, vs });
+        }
+      }
+      const parent = tris.map((_, i) => i);
+      const find = (i) => {
+        while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; }
+        return i;
+      };
+      const byKey = new Map();
+      tris.forEach((tr, i) => tr.keys.forEach((k) => {
+        if (!byKey.has(k)) byKey.set(k, []);
+        byKey.get(k).push(i);
+      }));
+      for (const ids of byKey.values()) {
+        for (let j = 1; j < ids.length; j++) {
+          const a = find(ids[0]), b = find(ids[j]);
+          if (a !== b) parent[a] = b;
+        }
+      }
+      const groups = new Map();
+      tris.forEach((tr, i) => {
+        const root = find(i);
+        if (!groups.has(root)) groups.set(root, []);
+        groups.get(root).push(tr);
+      });
+      return [...groups.values()].map((group) => {
+        const box = new THREE.Box3();
+        group.forEach((tr) => tr.vs.forEach((p) => box.expandByPoint(p)));
+        return {
+          sig: JSON.stringify(group.map((tr) => tr.key).sort()),
+          tris: group.length,
+          area: group.reduce((sum, tr) => sum + tr.area, 0),
+          center: box.getCenter(new THREE.Vector3()),
+        };
+      });
     };
 
     for (const [i, id] of WEAPON_ORDER.entries()) {
@@ -167,9 +229,16 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       }
       out.weapons[id] = { ms, pbr, before, skinned, restored, meshes: mats.length };
 
-      // T11: load the parted file and check the manifest against the scene.
+      // T11: both files go through the same raw normaliser so bounds/pixels
+      // describe the split itself, not F4's per-weapon view width.
+      const v1 = await loadNormalized(id, `${WEAPONS[id].model}.glb`);
+      const v1Meshes = [];
+      v1.traverse((c) => { if (c.isMesh) v1Meshes.push(c); });
+      // Tiny sight teeth are legitimate source islands. Only fragments created
+      // by the split (not present as a whole island in v1) count as shards.
+      const sourceIslands = new Set(islandsOf(v1Meshes).map((island) => island.sig));
       const v0 = performance.now();
-      const v2 = await loadV2(id);
+      const v2 = await loadNormalized(id, `${id}-v2.glb`);
       v2.updateMatrixWorld(true);
       const entries = partsManifest[id] || {};
       const parts = Object.entries(entries).map(([name, meta]) => {
@@ -182,16 +251,36 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
         if (node) node.traverse((c) => { if (c.isMesh) bounds.expandByObject(c); });
         const loErr = node ? bounds.min.distanceTo(new THREE.Vector3(...meta.bounds.min)) : Infinity;
         const hiErr = node ? bounds.max.distanceTo(new THREE.Vector3(...meta.bounds.max)) : Infinity;
-        return { name, found: Boolean(node), meshCount, pivotErr, boundsErr: Math.max(loErr, hiErr) };
+        const partMeshes = [], bodyMeshes = [];
+        v2.traverse((c) => {
+          if (!c.isMesh) return;
+          let at = c;
+          while (at && at !== node) at = at.parent;
+          (at === node ? partMeshes : bodyMeshes).push(c);
+        });
+        const partIslands = islandsOf(partMeshes);
+        const bodyIslands = islandsOf(bodyMeshes);
+        const partSigs = new Set(partIslands.map((island) => island.sig));
+        const shared = bodyIslands.filter((island) => partSigs.has(island.sig)).length;
+        const partArea = partIslands.reduce((sum, island) => sum + island.area, 0);
+        const region = new THREE.Box3(new THREE.Vector3(...meta.bounds.min),
+          new THREE.Vector3(...meta.bounds.max)).expandByScalar(0.01);
+        const shardInfo = [...partIslands.map((island) => ({ side: "part", island })),
+          ...bodyIslands.map((island) => ({ side: "body", island }))]
+          .filter(({ island }) => !sourceIslands.has(island.sig) && island.area < partArea * 0.01 &&
+            region.containsPoint(island.center))
+          .map(({ side, island }) => `${side}:${island.tris}t/${island.area.toFixed(5)}@${island.center.toArray().map((n) => n.toFixed(2)).join(",")}`);
+        const shards = shardInfo.length;
+        return { name, found: Boolean(node), meshCount, pivotErr, boundsErr: Math.max(loErr, hiErr), shared, shards, shardInfo };
       });
       const v2mats = [];
       v2.traverse((c) => c.isMesh && v2mats.push(c.material));
-      const box1 = new THREE.Box3().setFromObject(model.object);
+      const box1 = new THREE.Box3().setFromObject(v1);
       const box2 = new THREE.Box3().setFromObject(v2);
       const boxErr = Math.max(box1.min.distanceTo(box2.min), box1.max.distanceTo(box2.max));
       out.v2[id] = {
         ms: performance.now() - v0, parts, boxErr,
-        pixelDiff: diff(pixels(model.object), pixels(v2)),
+        pixelDiff: diff(pixels(v1), pixels(v2)),
         pbr: v2mats.length > 0 && v2mats.every((m) => m.isMeshStandardMaterial && m.roughnessMap && m.normalMap && m.envMap),
         meshes: v2mats.length,
       };
@@ -223,6 +312,9 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       check(`${id}: part "${part.name}" present with a mesh`, part.found && part.meshCount > 0, `${part.meshCount} mesh(es)`);
       check(`${id}: "${part.name}" node origin is its pivot`, part.pivotErr < PART_TOLERANCE, `error ${part.pivotErr.toFixed(5)}`);
       check(`${id}: "${part.name}" bounds match parts.json`, part.boundsErr < PART_TOLERANCE, `error ${part.boundsErr.toFixed(5)}`);
+      check(`${id}: "${part.name}" islands are not shared with the body`, part.shared === 0, `${part.shared} shared`);
+      check(`${id}: no <1% shard around "${part.name}" in part or body`, part.shards === 0,
+        `${part.shards} islands${part.shardInfo.length ? ` ${part.shardInfo.join(" ")}` : ""}`);
     }
   }
   const expectedParts = Object.values(manifest.parts).reduce((n, e) => n + Object.keys(e).length, 0);
