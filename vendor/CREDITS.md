@@ -15,14 +15,14 @@ patterns are generated at runtime by `core/weaponPbr.js`; the brass casing is ge
 | file | weapon | source model | licence |
 |------|--------|--------------|---------|
 | `rifle.glb`, `carbine.glb`, `smg.glb`, `sniper.glb`, `shotgun.glb`, `pistol.glb` | same ids | Quaternius (original set, via poly.pizza) | CC0 |
-| `revolver.glb` | revolver | Quaternius "Revolver" — https://poly.pizza/m/9C26wSpMS0 | CC0 |
-| `breacher.glb` | breacher | Quaternius "Shotgun Sawed Off" — https://poly.pizza/m/29FXKu7G91 | CC0 |
+| `revolver-cc0.glb` | revolver | Quaternius "Revolver" — https://poly.pizza/m/9C26wSpMS0 | CC0 |
+| `breacher-cc0.glb` | breacher | Quaternius "Shotgun Sawed Off" — https://poly.pizza/m/29FXKu7G91 | CC0 |
 | `pistol2.glb` | Viper | Quaternius "Pistol" — https://poly.pizza/m/J3i9KDQ3kt | CC0 |
 | `smg2.glb` | Hornet | Quaternius "Smg" — https://poly.pizza/m/HIlxGx1pPH | CC0 |
 | `rifle2.glb` | Warden | Quaternius "Sniper Rifle" — https://poly.pizza/m/TKaBjAEofL | CC0 |
 | `lmg.glb` | Anvil | Quaternius "Rifle" — https://poly.pizza/m/KjHL5JJrxU, kitbashed in Blender 5.3 by `tools/blender/build_models.py` (belt box, shroud, bipod) | CC0 |
 
-The previous CC-BY revolver, breacher and casing (Zsky / Poly by Google) were removed in T3.
+The previous CC-BY revolver, breacher and casing (Zsky / Poly by Google) were removed in T3; the CC0 replacements carry new file names so the year-long immutable cache on /vendor/ cannot serve the old files.
 
 ## Audio
 Listed in `vendor/audio/CREDITS.md` (T5).
