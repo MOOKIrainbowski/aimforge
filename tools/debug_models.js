@@ -29,16 +29,12 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
   console.log("\n1. Files");
   const dir = path.join(__dirname, "..", "vendor", "models");
   const all = fs.readdirSync(dir).filter((f) => f.endsWith(".glb"));
-  const v1Files = all.filter((f) => !f.endsWith("-v2.glb"));
-  const v2Files = all.filter((f) => f.endsWith("-v2.glb"));
-  // Both complete sets coexist during the v2 transition; each set has its own
-  // budget, and the folder may hold at most two sets until T9 drops v1 refs.
-  check("v1 model set within budget", sumBytes(v1Files, dir) <= MODEL_BUDGET_BYTES,
-    `${kb(sumBytes(v1Files, dir))} for ${v1Files.length} files`);
-  check("v2 model set within budget", sumBytes(v2Files, dir) <= MODEL_BUDGET_BYTES,
-    `${kb(sumBytes(v2Files, dir))} for ${v2Files.length} files`);
-  check("transition folder within two-set budget", sumBytes(all, dir) <= MODEL_BUDGET_BYTES * 2,
-    `${kb(sumBytes(all, dir))} for ${all.length} files`);
+  // T14: only the v2 set ships; the v1 sources moved to tools/blender/src/.
+  const srcDir = path.join(__dirname, "blender", "src");
+  const v1Files = fs.readdirSync(srcDir).filter((f) => f.endsWith(".glb"));
+  check("only v2 models ship in vendor/models", all.length === 12 && all.every((f) => f.endsWith("-v2.glb")), all.join(", "));
+  check("v1 sources kept for the Blender pipeline", v1Files.length === 12, `${v1Files.length} in tools/blender/src`);
+  check("v2 model set within budget", sumBytes(all, dir) <= MODEL_BUDGET_BYTES, `${kb(sumBytes(all, dir))} for ${all.length} files`);
   check("the CC-BY casing.glb is gone", !all.includes("casing.glb"));
   const credits = fs.readFileSync(path.join(__dirname, "..", "vendor", "CREDITS.md"), "utf8");
   check("every model file is credited", all.every((f) => credits.includes(f)),
@@ -120,7 +116,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
     // widened v1 with a raw v2 failed after F4 landed (rifle 0.022, smg 0.006).
     const loadNormalized = async (id, fileName) => {
       const weapon = WEAPONS[id];
-      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/vendor/models/${fileName}`);
+      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/${fileName.endsWith("-v2.glb") ? "vendor/models" : "tools/blender/src"}/${fileName}`);
       const root = gltf.scene;
       const oriented = new THREE.Group();
       oriented.rotation.y = weapon.modelYaw;

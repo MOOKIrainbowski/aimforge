@@ -2,8 +2,9 @@
 #   blender --background --python tools/blender/build_models.py -- t3 <src_dir> <out_dir>
 #   blender --background --python tools/blender/build_models.py -- parts <src_dir> <out_dir>
 # The old two-argument form is still T3, so the original Revolver/breacher kitbash
-# can be reproduced unchanged. T11's `parts` mode reads the CURRENT vendor/models
-# files and writes <id>-v2.glb plus parts.json (never overwriting v1: /vendor/ is
+# can be reproduced unchanged. T11's `parts` mode reads the v1 source files (moved
+# to tools/blender/src/ in T14 — the game only ships the v2 files) and writes
+# <id>-v2.glb plus parts.json into vendor/models (new names: /vendor/ is
 # immutable-cached). A part is an Empty node at its pivot with the split mesh as a
 # child: the mesh keeps its original local coordinates, so weaponPbr.js' box UVs
 # and the rest pose stay identical to v1 while rotating the Empty animates the part.

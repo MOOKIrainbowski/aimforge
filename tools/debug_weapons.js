@@ -566,10 +566,10 @@ async function setupHeadlessSession(page, weaponId, mode, { magazineLimit = true
     const { viewmodel: vm } = window.__aimonsiteDebug;
     const own = await loadWeaponModel("rifle");
     const missing = await loadWeaponModel("rifle", { id: "f5_missing", model: "skins/f5-does-not-exist" });
-    const present = await loadWeaponModel("rifle", { id: "f5_present", model: "carbine" });
+    const present = await loadWeaponModel("rifle", { id: "f5_present", model: "carbine-v2" });
     await vm.setWeapon("rifle", null);
     const before = vm.currentMesh.userData.skinModel ?? null;
-    await vm.setSkin({ id: "f5_present", model: "carbine" });
+    await vm.setSkin({ id: "f5_present", model: "carbine-v2" });
     const after = vm.currentMesh.userData.skinModel ?? null;
     await vm.setSkin(null);
     const back = vm.currentMesh.userData.skinModel ?? null;
@@ -578,7 +578,7 @@ async function setupHeadlessSession(page, weaponId, mode, { magazineLimit = true
   check("a missing skin model falls back to the weapon's own", skinHook.fallback === true);
   // F5-r1 MF-1: skin A then B before A's model arrives — B's profile and
   // finish must stand. A is a real model file delayed by the route below.
-  await page.route("**/vendor/models/carbine.glb", async (route) => {
+  await page.route("**/vendor/models/carbine-v2.glb", async (route) => {
     await new Promise((r) => setTimeout(r, 600));
     await route.continue();
   });
@@ -592,7 +592,7 @@ async function setupHeadlessSession(page, weaponId, mode, { magazineLimit = true
     const w = WEAPONS[id];
     const saved = w.skin;
     // A: a slow skin model with the "speed" profile; B: the default finish.
-    w.skin = { ...saved, id: "f5_race", model: "carbine", anim: "speed" };
+    w.skin = { ...saved, id: "f5_race", model: "carbine-v2", anim: "speed" };
     setSelectedSkin(id, "f5_race");
     await new Promise((r) => setTimeout(r, 30));
     setSelectedSkin(id, null);
@@ -601,7 +601,7 @@ async function setupHeadlessSession(page, weaponId, mode, { magazineLimit = true
     w.skin = saved;
     return out;
   });
-  await page.unroute("**/vendor/models/carbine.glb");
+  await page.unroute("**/vendor/models/carbine-v2.glb");
   check("a newer skin choice wins over a slower earlier one", race.profile === race.own && race.skinModel === null, JSON.stringify(race));
 
   check("a skin model is marked and swapped into the viewmodel", skinHook.marked === "f5_present" && skinHook.before === null && skinHook.after === "f5_present" && skinHook.back === null, JSON.stringify(skinHook));
