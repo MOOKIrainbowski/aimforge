@@ -3,3 +3,5 @@ desktop/node_modules/
 tools/*.png
 .vercel/
 *.log
+.env*
+!.env.example
