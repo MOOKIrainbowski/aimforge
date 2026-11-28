@@ -309,7 +309,9 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
 
       // T11: both files go through the same raw normaliser so bounds/pixels
       // describe the split itself, not F4's per-weapon view width.
-      const v1 = await loadNormalized(id, `${WEAPONS[id].model}.glb`);
+      // T10 points weapons.js at the -v2 files, so the v1 source is named here.
+      const v1File = { revolver: "revolver-cc0", breacher: "breacher-cc0" }[id] ?? id;
+      const v1 = await loadNormalized(id, `${v1File}.glb`);
       const v1Meshes = [];
       v1.traverse((c) => { if (c.isMesh) v1Meshes.push(c); });
       const v1Tris = trianglesOf(v1Meshes);
@@ -342,7 +344,6 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       v2.updateMatrixWorld(true);
       // Round 4 measures generated magazines in the game's view frame: F4's
       // `viewWidth` only scales x, so apply its factor to the v2 bounds here.
-      // (The cached loadWeaponModel() object is still v1 and has no `mag`.)
       const viewWidth = WEAPONS[id].viewWidth ?? 1;
       const inView = (box) => box && new THREE.Box3(
         new THREE.Vector3(box.min.x * viewWidth, box.min.y, box.min.z),
