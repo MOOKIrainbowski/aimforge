@@ -29,16 +29,12 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
   console.log("\n1. Files");
   const dir = path.join(__dirname, "..", "vendor", "models");
   const all = fs.readdirSync(dir).filter((f) => f.endsWith(".glb"));
-  const v1Files = all.filter((f) => !f.endsWith("-v2.glb"));
-  const v2Files = all.filter((f) => f.endsWith("-v2.glb"));
-  // Both complete sets coexist during the v2 transition; each set has its own
-  // budget, and the folder may hold at most two sets until T9 drops v1 refs.
-  check("v1 model set within budget", sumBytes(v1Files, dir) <= MODEL_BUDGET_BYTES,
-    `${kb(sumBytes(v1Files, dir))} for ${v1Files.length} files`);
-  check("v2 model set within budget", sumBytes(v2Files, dir) <= MODEL_BUDGET_BYTES,
-    `${kb(sumBytes(v2Files, dir))} for ${v2Files.length} files`);
-  check("transition folder within two-set budget", sumBytes(all, dir) <= MODEL_BUDGET_BYTES * 2,
-    `${kb(sumBytes(all, dir))} for ${all.length} files`);
+  // T14: only the v2 set ships; the v1 sources moved to tools/blender/src/.
+  const srcDir = path.join(__dirname, "blender", "src");
+  const v1Files = fs.readdirSync(srcDir).filter((f) => f.endsWith(".glb"));
+  check("only v2 models ship in vendor/models", all.length === 12 && all.every((f) => f.endsWith("-v2.glb")), all.join(", "));
+  check("v1 sources kept for the Blender pipeline", v1Files.length === 12, `${v1Files.length} in tools/blender/src`);
+  check("v2 model set within budget", sumBytes(all, dir) <= MODEL_BUDGET_BYTES, `${kb(sumBytes(all, dir))} for ${all.length} files`);
   check("the CC-BY casing.glb is gone", !all.includes("casing.glb"));
   const credits = fs.readFileSync(path.join(__dirname, "..", "vendor", "CREDITS.md"), "utf8");
   check("every model file is credited", all.every((f) => credits.includes(f)),
@@ -120,7 +116,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
     // widened v1 with a raw v2 failed after F4 landed (rifle 0.022, smg 0.006).
     const loadNormalized = async (id, fileName) => {
       const weapon = WEAPONS[id];
-      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/vendor/models/${fileName}`);
+      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/${fileName.endsWith("-v2.glb") ? "vendor/models" : "tools/blender/src"}/${fileName}`);
       const root = gltf.scene;
       const oriented = new THREE.Group();
       oriented.rotation.y = weapon.modelYaw;
@@ -309,7 +305,9 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
 
       // T11: both files go through the same raw normaliser so bounds/pixels
       // describe the split itself, not F4's per-weapon view width.
-      const v1 = await loadNormalized(id, `${WEAPONS[id].model}.glb`);
+      // T10 points weapons.js at the -v2 files, so the v1 source is named here.
+      const v1File = { revolver: "revolver-cc0", breacher: "breacher-cc0" }[id] ?? id;
+      const v1 = await loadNormalized(id, `${v1File}.glb`);
       const v1Meshes = [];
       v1.traverse((c) => { if (c.isMesh) v1Meshes.push(c); });
       const v1Tris = trianglesOf(v1Meshes);
@@ -342,7 +340,6 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       v2.updateMatrixWorld(true);
       // Round 4 measures generated magazines in the game's view frame: F4's
       // `viewWidth` only scales x, so apply its factor to the v2 bounds here.
-      // (The cached loadWeaponModel() object is still v1 and has no `mag`.)
       const viewWidth = WEAPONS[id].viewWidth ?? 1;
       const inView = (box) => box && new THREE.Box3(
         new THREE.Vector3(box.min.x * viewWidth, box.min.y, box.min.z),

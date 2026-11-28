@@ -57,6 +57,9 @@ function installAudioSpy() {
         rate: node.playbackRate.value,
         decoded: spy.decoded.has(node.buffer),
         duration: node.buffer ? node.buffer.duration : 0,
+        buffer: node.buffer,
+        offset: a[1] ?? 0,
+        playFor: a[2] ?? null,
       });
       return start(...a);
     };
@@ -142,6 +145,52 @@ function installAudioSpy() {
       rates.every((r) => r >= 0.94 && r <= 1.06),
     `range=${Math.min(...rates).toFixed(4)}..${Math.max(...rates).toFixed(4)} distinct=${new Set(rates.map((r) => r.toFixed(4))).size}`
   );
+
+  console.log("\n2b. Shots land on the trigger (T13: SMG reported a beat late)");
+  const timing = await page.evaluate(async (ids) => {
+    const base = new URL("../core/", location.href).href;
+    const { playShotSound } = await import(`${base}ui/feedback.js`);
+    const { getWeapon } = await import(`${base}weapons.js`);
+    const spy = window.__audioSpy;
+    // What is actually played, from the start offset: onset = first sample
+    // past 10% of the window's peak; hits = 10 ms bins jumping past 50% of
+    // peak after a quiet bin (the SMG recordings are five-round strings).
+    const measure = (r) => {
+      const d = r.buffer.getChannelData(0), sr = r.buffer.sampleRate;
+      const from = Math.round(r.offset * sr);
+      const to = r.playFor == null ? d.length : Math.min(d.length, from + Math.round(r.playFor * sr));
+      let peak = 0;
+      for (let i = from; i < to; i++) peak = Math.max(peak, Math.abs(d[i]));
+      let onset = to;
+      for (let i = from; i < to; i++) if (Math.abs(d[i]) > peak * 0.1) { onset = i; break; }
+      const bin = Math.round(sr * 0.01);
+      let hits = 0, quiet = true;
+      for (let b = from; b < to; b += bin) {
+        let m = 0;
+        for (let i = b; i < Math.min(to, b + bin); i++) m = Math.max(m, Math.abs(d[i]));
+        if (m > peak * 0.5 && quiet) hits++;
+        quiet = m < peak * 0.2;
+      }
+      return { onsetMs: ((onset - from) / sr) * 1000, playMs: ((to - from) / sr) * 1000, hits };
+    };
+    const out = {};
+    for (const id of ids) {
+      const before = spy.sources.length;
+      for (let i = 0; i < 3; i++) playShotSound(getWeapon(id));
+      const played = spy.sources.slice(before).filter((r) => r.decoded && r.duration < 2).map(measure);
+      out[id] = {
+        worstOnsetMs: Math.max(...played.map((x) => x.onsetMs)),
+        maxPlayMs: Math.max(...played.map((x) => x.playMs)),
+        maxHits: Math.max(...played.map((x) => x.hits)),
+      };
+    }
+    return out;
+  }, WEAPON_IDS);
+  for (const id of WEAPON_IDS) {
+    const r = timing[id];
+    check(`${id}: report starts within 5 ms of the trigger`, r.worstOnsetMs <= 5, `${r.worstOnsetMs.toFixed(1)} ms`);
+  }
+  check("smg: plays one round per shot, not the recorded string", timing.smg.maxHits === 1 && timing.smg.maxPlayMs <= 100, JSON.stringify(timing.smg));
 
   console.log("\n3. Synthesizers still voice a shot when files fail to decode");
   // A second, isolated page where every decodeAudioData call rejects. This is

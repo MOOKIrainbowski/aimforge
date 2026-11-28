@@ -16,6 +16,7 @@ import { loadCrosshairConfig, renderCrosshairInto } from "./crosshairConfig.js";
 import { initSensitivityCalculator, showSensitivityCalculator, hideSensitivityCalculator } from "./ui/sensitivityCalculator.js";
 import { initSettingsPanel, showSettingsPanel, hideSettingsPanel } from "./ui/settingsPanel.js";
 import { initWeaponSelect, showWeaponSelect, hideWeaponSelect } from "./ui/weaponSelect.js";
+import { reloadCues } from "./reloadAnim.js";
 import { getSelectedSkin } from "./skins.js";
 import { applySkin } from "./weaponAssets.js";
 import { preloadAudio, GUN_SAMPLES } from "./audio/samples.js";
@@ -119,9 +120,14 @@ let selectedWeaponId = isWeaponId(persistedSettings.weaponId) ? persistedSetting
 // T6: the selected finish and the weapon's recorded clips follow every swap.
 // F5: a skin with its own model (T12) swaps the viewmodel's mesh; the
 // material override only touches the weapon's own model.
+// A newer selection (or weapon) made while a skin model loads wins: the
+// stale call stops after its await (F5-r1 MF-1).
+let skinRequest = 0;
 async function applyEquippedSkin() {
+  const request = ++skinRequest;
   const skin = getSelectedSkin(selectedWeaponId);
   await viewmodel.setSkin(skin);
+  if (request !== skinRequest) return;
   if (viewmodel.currentMesh && !viewmodel.currentMesh.userData.skinModel) applySkin(viewmodel.currentMesh, skin);
   viewmodel.hands?.setSkin?.(skin);
 }
@@ -703,7 +709,7 @@ function tick(now) {
     const block = weaponRuntime.getBlockProgress(now);
     const blockKind = block?.kind ?? null;
     if (blockKind !== lastBlockKind) {
-      if (blockKind === "reload") playReloadSound(weapon.reloadMs);
+      if (blockKind === "reload") playReloadSound(weapon.reloadMs, reloadCues(weapon));
       else if (blockKind === "cycle") playCycleSound();
       lastBlockKind = blockKind;
     }

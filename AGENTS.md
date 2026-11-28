@@ -37,6 +37,14 @@ Project notes:
   directly: real pointer lock in headless Chromium clips the developer's mouse to a corner of the screen.
 - `/vendor/` is served immutable for a year (vercel.json): never replace a vendor file in place; give it a new name.
 - Third-party assets MUST be CC0 (or a licence that needs no permission); record source + licence in `vendor/CREDITS.md`.
+- **Workflow (human rule, 2026-11-29) — overrides the worktree steps in docs/agents/ORCHESTRATOR.md §4.2/§6:**
+  new features are developed directly in this folder (`repo_root`), not in sibling worktrees. Before a feature starts,
+  lead commits main and snapshots it inside the repo:
+  `mkdir -p backups/<YYYY-MM-DD>-<feature> && git archive HEAD | tar -x -C backups/<YYYY-MM-DD>-<feature>`
+  (`backups/` is git-ignored: never committed, never deployed). Then the existing code is modified in place. Agents
+  still edit only their task's `files` (no two tasks share a path), so several agents can work in this one folder;
+  lead commits each task on `main` after review. To roll back, copy files back from the snapshot (or use git).
+  Tasks started before this rule (T10, T11, T12) finish in their worktrees; those worktrees are then removed.
 
 ---
 
@@ -47,8 +55,8 @@ Exactly one agent per role name. Role names are also the herdr agent names.
 | role name   | tool              | herdr --kind (verify, see ORCHESTRATOR §1) | cwd                         | may write code | uses herdr |
 |-------------|-------------------|--------------------------------------------|-----------------------------|----------------|------------|
 | `lead`      | Claude Code (Opus)| (started by the human)                     | repo_root, or its own worktree | yes         | YES (only one) |
-| `worker-a`  | OpenCode          | `opencode`                                 | its assigned worktree       | yes            | NO |
-| `worker-b`  | OpenCode          | `opencode`                                 | its assigned worktree       | yes            | NO |
+| `worker-a`  | OpenCode          | `opencode`                                 | repo_root (own task files only) | yes            | NO |
+| `worker-b`  | OpenCode          | `opencode`                                 | repo_root (own task files only) | yes            | NO |
 | `reviewer`  | Codex CLI         | `codex`                                    | repo_root (read-mostly)     | NO (only `docs/reviews/**`, and tests when the task says so) | NO |
 | `research`  | Antigravity CLI (`agy`), or Codex if credits allow | `antigravity-cli` / `codex` | repo_root (read-only) | NO (only `docs/research/**`) | NO |
 

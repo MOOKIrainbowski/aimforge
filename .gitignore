@@ -5,3 +5,5 @@ tools/*.png
 *.log
 .env*
 !.env.example
+# Pre-feature code snapshots (human rule 2026-11-29); local only, never committed or deployed
+backups/

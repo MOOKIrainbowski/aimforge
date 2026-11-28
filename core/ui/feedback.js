@@ -150,28 +150,33 @@ export function playCycleSound() {
   });
 }
 
-// Magazine change, spread across the reload's real duration: the old
-// magazine released and dropped, the new one seated, the action closing.
-export function playReloadSound(durationMs) {
+// One reload foley event: its recorded clip and the synthesized twin for the
+// frames before the clip decodes.
+const RELOAD_CUES = {
+  magOut: [FOLEY_SAMPLES.magOut, 0.17, true, (ctx, at, send) => scheduleNoise(ctx, at, 30, 0.08, { type: "bandpass", freq: 1450, q: 2.6, send })],
+  shell: [FOLEY_SAMPLES.shell, 0.12, false, (ctx, at, send) => scheduleNoise(ctx, at, 70, 0.05, { type: "lowpass", freq: 620, freqEnd: 180, send })],
+  magIn: [FOLEY_SAMPLES.magIn, 0.2, true, (ctx, at, send) => {
+    scheduleNoise(ctx, at, 45, 0.11, { type: "bandpass", freq: 900, q: 2.0, send });
+    scheduleTone(ctx, at, 160, 60, 0.06, { freqEnd: 80 });
+  }],
+  belt: [FOLEY_SAMPLES.belt, 0.1, false, (ctx, at, send) => scheduleNoise(ctx, at, 35, 0.1, { type: "bandpass", freq: 1750, q: 3.0, send })],
+  cycle: [FOLEY_SAMPLES.cycle, 0.17, true, (ctx, at, send) => scheduleNoise(ctx, at, 40, 0.1, { type: "bandpass", freq: 1500, q: 2.4, send })],
+};
+const DEFAULT_RELOAD_CUES = [[0.05, "magOut"], [0.28, "shell"], [0.62, "magIn"], [0.88, "belt"]];
+
+// A reload's foley, spread across its real duration. `cues` ([t 0..1, name])
+// come from the weapon's choreography (core/reloadAnim.js, T10), so each sound
+// lands on the frame where the hand does that thing.
+export function playReloadSound(durationMs, cues = DEFAULT_RELOAD_CUES) {
   const d = durationMs / 1000;
   const send = getReverbBus() ? 0.35 : 0;
   const at = isSoundEnabled() ? getAudioContext()?.currentTime ?? 0 : 0;
-  // One event per physical action, spread across the reload's real duration.
-  // Each clip has a synthesized twin for the frames before it decodes.
-  sampleOr(FOLEY_SAMPLES.magOut, 0.17, { when: at + d * 0.05, send }, (ctx, now) => {
-    scheduleNoise(ctx, now + d * 0.05, 30, 0.08, { type: "bandpass", freq: 1450, q: 2.6, send });
-  });
-  sampleOr(FOLEY_SAMPLES.shell, 0.12, { when: at + d * 0.28 }, (ctx, now) => {
-    scheduleNoise(ctx, now + d * 0.28, 70, 0.05, { type: "lowpass", freq: 620, freqEnd: 180, send });
-  });
-  sampleOr(FOLEY_SAMPLES.magIn, 0.2, { when: at + d * 0.62, send }, (ctx, now) => {
-    scheduleNoise(ctx, now + d * 0.62, 45, 0.11, { type: "bandpass", freq: 900, q: 2.0, send });
-    scheduleTone(ctx, now + d * 0.62, 160, 60, 0.06, { freqEnd: 80 });
-  });
-  // The action closing is the cue that the magazine is actually seated.
-  sampleOr(FOLEY_SAMPLES.belt, 0.1, { when: at + d * 0.88 }, (ctx, now) => {
-    scheduleNoise(ctx, now + d * 0.88, 35, 0.1, { type: "bandpass", freq: 1750, q: 3.0, send });
-  });
+  for (const [t, name] of cues) {
+    const cue = RELOAD_CUES[name];
+    if (!cue) continue;
+    const [sample, gain, reverb, synth] = cue;
+    sampleOr(sample, gain, { when: at + d * t, ...(reverb ? { send } : {}) }, (ctx, now) => synth(ctx, now + d * t, send));
+  }
 }
 
 // Trigger pulled with an empty magazine.
