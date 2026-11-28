@@ -130,6 +130,8 @@ const DEG = Math.PI / 180;
 // (shells one by one, then pump), breakOpen (barrels hinge, two shells),
 // revolver (cylinder out, speed-loader), box (LMG cover + belt box).
 // `skin.model` is the skin's own .glb (vendor/models/<model>.glb, T12).
+// `model` points at the T11 `-v2` files: the same meshes with the reload parts
+// (mag, slide, bolt, pump, barrels, cylinder, box, cover) split out.
 //
 // GRIPS (`grips`, T9) — where core/hands.js puts each hand, in the normalised
 // model frame (length 1, muzzle −Z, y up), read off side occupancy maps.
@@ -146,7 +148,7 @@ export const WEAPONS = {
     skin: { id: "rifle_ember", model: "skins/rifle_ember", material: { albedoTint: "#8a3b1e", pattern: "worn", metalness: 0.55, roughness: 0.45 }, anim: "tactical" },
     burst: null,
     spinUpMs: 0,
-    model: "rifle",
+    model: "rifle-v2",
     modelYaw: 90 * DEG,
     viewLength: 1.62,
     viewOffsetY: 0,
@@ -206,7 +208,7 @@ export const WEAPONS = {
     skin: { id: "carbine_glacier", model: "skins/carbine_glacier", material: { albedoTint: "#9fc3d9", pattern: "camo", metalness: 0.3, roughness: 0.6 }, anim: "speed" },
     burst: null,
     spinUpMs: 0,
-    model: "carbine",
+    model: "carbine-v2",
     modelYaw: 90 * DEG,
     viewLength: 1.55,
     viewOffsetY: 0,
@@ -254,7 +256,7 @@ export const WEAPONS = {
     skin: { id: "smg_neon", model: "skins/smg_neon", material: { albedoTint: "#36e0c2", pattern: "stripe", metalness: 0.4, roughness: 0.35 }, anim: "flourish" },
     burst: null,
     spinUpMs: 0,
-    model: "smg",
+    model: "smg-v2",
     modelYaw: 90 * DEG,
     viewLength: 1.3,
     viewOffsetY: 0,
@@ -306,7 +308,7 @@ export const WEAPONS = {
     skin: { id: "sniper_dune", model: "skins/sniper_dune", material: { albedoTint: "#b89a63", pattern: "camo", metalness: 0.2, roughness: 0.75 }, anim: "tactical" },
     burst: null,
     spinUpMs: 0,
-    model: "sniper",
+    model: "sniper-v2",
     modelYaw: 90 * DEG,
     viewLength: 1.95,
     viewOffsetY: 0,
@@ -351,7 +353,7 @@ export const WEAPONS = {
     skin: { id: "shotgun_oak", model: "skins/shotgun_oak", material: { albedoTint: "#6b4a2b", pattern: "wood", metalness: 0.1, roughness: 0.7 }, anim: "heavy" },
     burst: null,
     spinUpMs: 0,
-    model: "shotgun",
+    model: "shotgun-v2",
     modelYaw: 90 * DEG,
     viewLength: 1.7,
     viewOffsetY: 0,
@@ -389,7 +391,7 @@ export const WEAPONS = {
     skin: { id: "breacher_rust", model: "skins/breacher_rust", material: { albedoTint: "#7a4a32", pattern: "worn", metalness: 0.6, roughness: 0.8 }, anim: "heavy" },
     burst: null,
     spinUpMs: 0,
-    model: "breacher-cc0",
+    model: "breacher-v2",
     modelYaw: 90 * DEG,
     viewLength: 1.45,
     viewOffsetY: 0,
@@ -427,7 +429,7 @@ export const WEAPONS = {
     skin: { id: "pistol_ivory", model: "skins/pistol_ivory", material: { albedoTint: "#e8e2d4", pattern: "solid", metalness: 0.3, roughness: 0.4 }, anim: "flourish" },
     burst: null,
     spinUpMs: 0,
-    model: "pistol",
+    model: "pistol-v2",
     modelYaw: 90 * DEG,
     viewLength: 0.86,
     // Handguns are short enough to sit below the frame at the shared hold
@@ -473,7 +475,7 @@ export const WEAPONS = {
     spinUpMs: 0,
     // New file name, not the old one: /vendor/ is served immutable for a year (vercel.json),
     // so a model replaced under its old name would never reach returning players.
-    model: "revolver-cc0",
+    model: "revolver-v2",
     modelYaw: 90 * DEG,
     viewLength: 1.05,
     // Raised in T4 so the hand on its rear grip shows at hip (it sat below the frame).
@@ -518,7 +520,7 @@ export const WEAPONS = {
     class: "pistol",
     anim: "standard",
     skin: { id: "pistol2_venom", model: "skins/pistol2_venom", material: { albedoTint: "#5fbf3a", pattern: "hex", metalness: 0.4, roughness: 0.4 }, anim: "speed" },
-    model: "pistol2",
+    model: "pistol2-v2",
     modelYaw: 90 * DEG,
     viewLength: 0.8,
     viewOffsetY: 0.11,
@@ -558,7 +560,7 @@ export const WEAPONS = {
     class: "smg",
     anim: "standard",
     skin: { id: "smg2_wasp", model: "skins/smg2_wasp", material: { albedoTint: "#f2c230", pattern: "stripe", metalness: 0.4, roughness: 0.4 }, anim: "speed" },
-    model: "smg2",
+    model: "smg2-v2",
     modelYaw: -90 * DEG,
     viewLength: 1.22,
     viewOffsetY: 0,
@@ -608,7 +610,7 @@ export const WEAPONS = {
     class: "rifle",
     anim: "standard",
     skin: { id: "rifle2_slate", model: "skins/rifle2_slate", material: { albedoTint: "#4f5b66", pattern: "solid", metalness: 0.7, roughness: 0.3 }, anim: "tactical" },
-    model: "rifle2",
+    model: "rifle2-v2",
     modelYaw: 90 * DEG,
     viewLength: 1.75,
     viewOffsetY: 0,
@@ -649,7 +651,7 @@ export const WEAPONS = {
     class: "lmg",
     anim: "standard",
     skin: { id: "lmg_iron", model: "skins/lmg_iron", material: { albedoTint: "#3d4148", pattern: "worn", metalness: 0.8, roughness: 0.5 }, anim: "heavy" },
-    model: "lmg",
+    model: "lmg-v2",
     modelYaw: 180 * DEG,
     viewLength: 1.85,
     viewOffsetY: 0.02,

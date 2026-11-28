@@ -1,0 +1,349 @@
+import * as THREE from "three";
+
+// Per-weapon reload choreography (T10, human report 2026-11-28: "a reload is
+// only the gun dipping and coming back"). Each `reload.kind` in weapons.js is
+// a set of keyframed tracks over the reload's 0..1 progress:
+//   gun    extra pose of the whole viewmodel (tilt/roll/yaw rad, dx/dy/dz
+//          units). Every kind first brings the gun in and up toward the
+//          centre of the frame and rolls its underside toward the eye (negative
+//          roll), so the work happens on screen rather than below the frame.
+//   parts  the v2 models' named parts (T11: mag, slide, bolt, pump, barrels,
+//          cylinder, box, cover), moved or turned about their own pivots
+//   left   the support hand's path: keys pinned to the grip, to a point on a
+//          part (so the hand carries the magazine), or to a point in space
+//   cues   foley, played on the same timeline (core/ui/feedback.js)
+// The tracks are authored in the gun's normalised frame (length 1, muzzle −Z,
+// y up), so one track fits every weapon of a kind; part anchors (a magazine's
+// bottom, a slide's rear) are measured from the equipped model at equip time.
+
+const smooth = (x) => x * x * (3 - 2 * x);
+
+// [[t, value], ...] → value at t, eased between neighbouring keys. Values are
+// numbers or arrays of numbers.
+function sample(keys, t) {
+  if (!keys?.length) return null;
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    const [t1, v1] = keys[i];
+    if (t <= t1) {
+      const [t0, v0] = keys[i - 1];
+      const k = smooth((t - t0) / Math.max(1e-6, t1 - t0));
+      return Array.isArray(v0) ? v0.map((v, j) => v + (v1[j] - v) * k) : v0 + (v1 - v0) * k;
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+
+// Last key at or before t (for on/off tracks).
+function step(keys, t) {
+  let v = keys[0][1];
+  for (const [kt, kv] of keys) if (t >= kt) v = kv;
+  return v;
+}
+
+// Hand orientations: palm normal and finger direction in the gun's frame.
+const FACING = {
+  up: { normal: [0, 1, 0], fingers: [0.3, 0, -1], curl: "under" }, // palm up, holding from below
+  down: { normal: [0, -1, 0], fingers: [0.3, 0, -1], curl: "side" }, // palm down on top
+  right: { normal: [1, 0, 0], fingers: [0, -0.2, -1], curl: "side" }, // left palm on the gun's left side
+  open: { normal: [0, 1, 0], fingers: [0.2, 0.3, -1], curl: "open" }, // empty hand in the air
+};
+
+// Where the support hand reaches while it is away from the gun (off frame).
+const AWAY = [-0.1, -0.85, 0.2];
+
+// Magazine swap (rifles, SMGs, DMR, pistols). `rack` is the charging step:
+// the slide on a pistol, a side charging handle otherwise.
+const MAG = {
+  cues: [[0.14, "magOut"], [0.62, "magIn"], [0.84, "cycle"]],
+  gun: {
+    roll: [[0, 0], [0.12, -0.6], [0.62, -0.6], [0.72, -0.2], [0.82, 0.25], [0.92, 0], [1, 0]],
+    tilt: [[0, 0], [0.12, 0.16], [0.62, 0.16], [0.66, 0.22], [0.72, 0.12], [0.9, 0], [1, 0]],
+    dx: [[0, 0], [0.12, -0.13], [0.72, -0.13], [0.92, 0], [1, 0]],
+    dy: [[0, 0], [0.12, 0.15], [0.62, 0.15], [0.65, 0.19], [0.7, 0.15], [0.92, 0], [1, 0]],
+  },
+  parts: {
+    mag: {
+      move: [[0, [0, 0, 0]], [0.12, [0, 0, 0]], [0.3, [0, -0.3, 0.03]], [0.38, [0.02, -0.9, 0.1]], [0.39, [0, -0.9, 0.1]], [0.56, [0, -0.1, 0.01]], [0.64, [0, 0, 0]]],
+      show: [[0, 1], [0.37, 0], [0.4, 1]],
+    },
+    slide: { move: [[0, [0, 0, 0]], [0.78, [0, 0, 0]], [0.84, [0, 0, 0.09]], [0.88, [0, 0, 0]]] },
+  },
+  left: [
+    [0, "grip"], [0.1, "mag", "up"], [0.3, "mag", "up"], [0.38, "away", "open"],
+    [0.42, "mag", "up"], [0.64, "mag", "up"], [0.7, "rack", "down"], [0.78, "rack", "down"],
+    [0.84, "rack", "down", [0, 0, 0.09]], [0.92, "grip"], [1, "grip"],
+  ],
+};
+
+// Bolt-action with a detachable magazine (sniper): the mag swap, then the
+// bolt turned up, drawn back, pushed home and turned down.
+const BOLT_MAG = {
+  ...MAG,
+  cues: [[0.14, "magOut"], [0.58, "magIn"], [0.8, "cycle"]],
+  parts: {
+    mag: { move: MAG.parts.mag.move.map(([t, v]) => [t * 0.92, v]), show: [[0, 1], [0.34, 0], [0.37, 1]] },
+    bolt: { turnZ: [[0, 0], [0.7, 0], [0.74, -1.0], [0.86, -1.0], [0.9, 0]], move: [[0, [0, 0, 0]], [0.74, [0, 0, 0]], [0.8, [0, 0, 0.1]], [0.86, [0, 0, 0]]] },
+  },
+  left: [
+    [0, "grip"], [0.1, "mag", "up"], [0.28, "mag", "up"], [0.35, "away", "open"],
+    [0.39, "mag", "up"], [0.59, "mag", "up"], [0.68, "bolt", "down"], [0.74, "bolt", "down"],
+    [0.8, "bolt", "down", [0, 0, 0.1]], [0.86, "bolt", "down"], [0.92, "grip"], [1, "grip"],
+  ],
+};
+
+// Tube magazine (pump shotgun): rolled to show the loading port, four shells
+// pushed in from below, then the pump racked.
+const TUBE = (() => {
+  const left = [[0, "grip"], [0.08, "port", "up"]];
+  const cues = [];
+  for (let i = 0; i < 4; i++) {
+    const t0 = 0.1 + i * 0.17;
+    left.push([t0 + 0.05, "pouch", "open"], [t0 + 0.11, "port", "up"], [t0 + 0.15, "port", "up", [0, 0.02, 0]]);
+    cues.push([t0 + 0.13, "shell"]);
+  }
+  left.push([0.82, "grip"], [1, "grip"]);
+  cues.push([0.88, "cycle"]);
+  return {
+    cues,
+    gun: {
+      roll: [[0, 0], [0.08, -1.1], [0.8, -1.1], [0.86, 0], [1, 0]],
+      tilt: [[0, 0], [0.08, 0.14], [0.8, 0.14], [0.86, 0.05], [1, 0]],
+      dx: [[0, 0], [0.08, -0.14], [0.82, -0.14], [0.92, 0], [1, 0]],
+      dy: [[0, 0], [0.08, 0.16], [0.8, 0.16], [0.92, 0], [1, 0]],
+    },
+    parts: { pump: { move: [[0, [0, 0, 0]], [0.84, [0, 0, 0]], [0.89, [0, 0, 0.1]], [0.94, [0, 0, 0]]] } },
+    left,
+  };
+})();
+
+// Break action (breacher): barrels dropped on their hinge, two shells into
+// the breech, barrels snapped shut.
+const BREAK = {
+  cues: [[0.2, "magOut"], [0.44, "shell"], [0.6, "shell"], [0.82, "cycle"]],
+  gun: {
+    tilt: [[0, 0], [0.1, -0.12], [0.22, 0.1], [0.72, 0.1], [0.84, -0.08], [0.92, 0], [1, 0]],
+    roll: [[0, 0], [0.1, -0.35], [0.8, -0.35], [0.9, 0], [1, 0]],
+    dx: [[0, 0], [0.1, -0.12], [0.84, -0.12], [0.94, 0], [1, 0]],
+    dy: [[0, 0], [0.1, 0.14], [0.84, 0.14], [0.94, 0], [1, 0]],
+  },
+  parts: { barrels: { turnX: [[0, 0], [0.08, 0], [0.2, -0.75], [0.74, -0.75], [0.84, 0]] } },
+  left: [
+    [0, "grip"], [0.08, "barrels", "down"], [0.2, "barrels", "down"], [0.3, "away", "open"],
+    [0.42, "breech", "down"], [0.48, "away", "open"], [0.58, "breech", "down"],
+    [0.68, "barrels", "up"], [0.84, "barrels", "up"], [0.92, "grip"], [1, "grip"],
+  ],
+};
+
+// Revolver: cylinder swung out, muzzle up to eject, a speed-loader pushed in
+// muzzle down, cylinder flicked shut.
+const REVOLVER = {
+  cues: [[0.18, "magOut"], [0.32, "shell"], [0.62, "magIn"], [0.85, "cycle"]],
+  gun: {
+    tilt: [[0, 0], [0.12, 0.1], [0.22, 0.55], [0.36, 0.55], [0.46, -0.25], [0.72, -0.25], [0.84, 0.05], [0.92, 0], [1, 0]],
+    roll: [[0, 0], [0.12, -0.3], [0.8, -0.3], [0.9, 0], [1, 0]],
+    dx: [[0, 0], [0.12, -0.1], [0.84, -0.1], [0.94, 0], [1, 0]],
+    dy: [[0, 0], [0.12, 0.12], [0.84, 0.12], [0.94, 0], [1, 0]],
+  },
+  parts: { cylinder: { turnZ: [[0, 0], [0.1, 0], [0.2, 0.9], [0.78, 0.9], [0.86, 0]] } },
+  left: [
+    [0, "grip"], [0.1, "cylinder", "right"], [0.22, "cylinder", "right"], [0.3, "cylinder", "down", [0, 0, -0.06]],
+    [0.4, "away", "open"], [0.56, "cylinder", "down", [0, 0, 0.06]], [0.64, "cylinder", "down", [0, 0, 0.04]],
+    [0.74, "cylinder", "right"], [0.86, "cylinder", "right"], [0.93, "grip"], [1, "grip"],
+  ],
+};
+
+// Belt-fed (LMG): top cover up, belt box out, new box in, belt laid, cover down.
+const BOX = {
+  cues: [[0.14, "cycle"], [0.3, "magOut"], [0.58, "magIn"], [0.7, "belt"], [0.86, "cycle"]],
+  gun: {
+    roll: [[0, 0], [0.1, -0.4], [0.8, -0.4], [0.9, 0], [1, 0]],
+    tilt: [[0, 0], [0.1, 0.12], [0.8, 0.12], [0.88, 0.02], [1, 0]],
+    dx: [[0, 0], [0.1, -0.12], [0.84, -0.12], [0.94, 0], [1, 0]],
+    dy: [[0, 0], [0.1, 0.14], [0.82, 0.14], [0.92, 0], [1, 0]],
+  },
+  parts: {
+    cover: { turnX: [[0, 0], [0.08, 0], [0.18, 0.5], [0.76, 0.5], [0.86, 0]] },
+    box: {
+      move: [[0, [0, 0, 0]], [0.2, [0, 0, 0]], [0.34, [0, -0.35, 0.04]], [0.4, [0, -0.9, 0.1]], [0.42, [0, -0.9, 0.1]], [0.52, [0, -0.12, 0.01]], [0.58, [0, 0, 0]]],
+      show: [[0, 1], [0.39, 0], [0.43, 1]],
+    },
+  },
+  left: [
+    [0, "grip"], [0.08, "cover", "up"], [0.18, "cover", "up"], [0.22, "box", "up"], [0.34, "box", "up"],
+    [0.4, "away", "open"], [0.44, "box", "up"], [0.58, "box", "up"], [0.64, "feed", "down"], [0.72, "feed", "down", [0, 0, -0.05]],
+    [0.76, "cover", "down"], [0.86, "cover", "down"], [0.93, "grip"], [1, "grip"],
+  ],
+};
+
+export const RELOAD_KINDS = { mag: MAG, boltMag: BOLT_MAG, tube: TUBE, breakOpen: BREAK, revolver: REVOLVER, box: BOX };
+
+// The foley timeline for a weapon's reload: [[t 0..1, cue name], ...].
+export function reloadCues(weapon) {
+  return (RELOAD_KINDS[weapon?.reload?.kind] ?? MAG).cues;
+}
+
+// Bounds of an object's vertices in `space`'s local frame (exact, unlike a
+// world AABB pushed through a rotation).
+function localBox(object, space) {
+  const inv = space.matrixWorld.clone().invert();
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  object.updateWorldMatrix(true, true);
+  object.traverse((o) => {
+    if (!o.isMesh) return;
+    const pos = o.geometry.attributes.position;
+    const m = o.matrixWorld.clone().premultiply(inv);
+    for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m));
+  });
+  return box;
+}
+
+// Binds a kind's tracks to one equipped model: finds its parts, measures the
+// anchors, and poses them per frame. Built by the viewmodel after the hands
+// have fitted their grips.
+export class ReloadRig {
+  constructor(weapon, gunMesh, holder, grip) {
+    this.weapon = weapon;
+    this.kind = RELOAD_KINDS[weapon.reload?.kind] ?? MAG;
+    this.holder = holder;
+    this.grip = grip;
+    holder.updateWorldMatrix(true, true);
+    const gunBox = localBox(gunMesh, holder);
+    this.parts = {};
+    for (const name of ["mag", "slide", "bolt", "pump", "barrels", "cylinder", "box", "cover"]) {
+      const part = gunMesh.getObjectByName(name);
+      if (!part) continue;
+      // holder-local → part-parent-local, for directions (translations, axes).
+      const toParent = new THREE.Matrix3().setFromMatrix4(part.parent.matrixWorld.clone().invert().multiply(holder.matrixWorld));
+      this.parts[name] = { node: part, rest: { p: part.position.clone(), q: part.quaternion.clone() }, toParent, box: localBox(part, holder) };
+    }
+    // Anchors: holder-local rest points, pinned to a part when they belong to one.
+    const P = this.parts;
+    const centre = (b) => b.getCenter(new THREE.Vector3());
+    const anchors = {};
+    const pin = (name, point, partName) => {
+      const part = P[partName];
+      anchors[name] = part ? { part, local: part.node.worldToLocal(holder.localToWorld(point.clone())) } : { point };
+    };
+    const gripL = grip?.L?.contact ?? new THREE.Vector3(0, gunBox.min.y, -0.1);
+    const magBox = P.mag?.box ?? P.box?.box;
+    if (P.mag) pin("mag", new THREE.Vector3(centre(P.mag.box).x, P.mag.box.min.y, centre(P.mag.box).z), "mag");
+    if (P.box) pin("box", new THREE.Vector3(centre(P.box.box).x, P.box.box.min.y, centre(P.box.box).z), "box");
+    // Charging: the slide's rear top on a pistol, else the receiver's left side above the mag well.
+    if (P.slide) pin("rack", new THREE.Vector3(0, P.slide.box.max.y, P.slide.box.max.z - 0.03), "slide");
+    else {
+      const z = magBox ? centre(magBox).z + 0.04 : gripL.z + 0.2;
+      pin("rack", new THREE.Vector3(gunBox.min.x, (magBox ? magBox.max.y : 0) + 0.03, z));
+    }
+    if (P.bolt) pin("bolt", new THREE.Vector3(P.bolt.box.max.x, P.bolt.box.max.y, P.bolt.box.max.z), "bolt");
+    if (P.barrels) {
+      pin("barrels", new THREE.Vector3(centre(P.barrels.box).x, P.barrels.box.max.y, gripL.z), "barrels");
+      pin("breech", new THREE.Vector3(centre(P.barrels.box).x, P.barrels.box.max.y, P.barrels.box.max.z - 0.02), "barrels");
+    }
+    if (P.cylinder) pin("cylinder", new THREE.Vector3(P.cylinder.box.min.x, centre(P.cylinder.box).y, centre(P.cylinder.box).z), "cylinder");
+    if (P.cover) {
+      pin("cover", new THREE.Vector3(0, P.cover.box.max.y, P.cover.box.min.z + 0.02), "cover");
+      pin("feed", new THREE.Vector3(0, P.cover.box.min.y + 0.01, centre(P.cover.box).z), null);
+    }
+    // Shotgun loading port: the receiver's underside just ahead of the grip.
+    const gripR = grip?.R?.contact ?? new THREE.Vector3(0, 0, 0.2);
+    pin("port", new THREE.Vector3(0, gunBox.min.y + 0.02, gripR.z - 0.16), null);
+    // A support grip that sits on a moving part (the shotgun's pump) rides it.
+    for (const [name, part] of Object.entries(P)) {
+      if (grip?.L && part.box.clone().expandByScalar(0.02).containsPoint(grip.L.contact)) pin("grip", grip.L.contact, name);
+    }
+    anchors.grip ??= { point: gripL.clone() };
+    anchors.away = { point: new THREE.Vector3(...AWAY) };
+    // Shotgun shells come from a carrier just under the receiver, not off screen.
+    anchors.pouch = { point: new THREE.Vector3(-0.08, gunBox.min.y - 0.22, gripR.z - 0.05) };
+    this.anchors = anchors;
+    this._v = new THREE.Vector3();
+  }
+
+  _anchor(name) {
+    const a = this.anchors[name] ?? this.anchors.grip;
+    if (a.point) return a.point.clone();
+    return this.holder.worldToLocal(a.part.node.localToWorld(a.local.clone()));
+  }
+
+  // Parts back at rest (when not reloading).
+  rest() {
+    for (const p of Object.values(this.parts)) {
+      p.node.position.copy(p.rest.p);
+      p.node.quaternion.copy(p.rest.q);
+      p.node.visible = true;
+    }
+  }
+
+  _posePart(part, { move = null, turnX = 0, turnZ = 0, show = 1 }) {
+    const node = part.node;
+    node.position.copy(part.rest.p);
+    node.quaternion.copy(part.rest.q);
+    if (move) node.position.add(new THREE.Vector3(...move).applyMatrix3(part.toParent));
+    for (const [angle, axis] of [[turnX, [1, 0, 0]], [turnZ, [0, 0, 1]]]) {
+      if (!angle) continue;
+      const a = new THREE.Vector3(...axis).applyMatrix3(part.toParent).normalize();
+      node.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(a, angle));
+    }
+    node.visible = show > 0.5;
+  }
+
+  // The bolt/pump worked between shots (setActionProgress), t 0..1.
+  action(t) {
+    const w = Math.sin(Math.min(1, Math.max(0, t)) * Math.PI);
+    if (this.parts.pump) this._posePart(this.parts.pump, { move: [0, 0, 0.1 * w] });
+    if (this.parts.bolt) this._posePart(this.parts.bolt, { turnZ: -1.0 * Math.min(1, w * 2), move: [0, 0, 0.1 * Math.max(0, w * 2 - 1)] });
+    if (this.parts.slide) this._posePart(this.parts.slide, { move: [0, 0, 0.06 * w] });
+  }
+
+  // Poses the parts for reload progress t and returns the gun's extra pose
+  // and the support hand's target: { gun, left: { contact, normal, fingers, curl } }.
+  reload(t) {
+    const k = this.kind;
+    for (const [name, tracks] of Object.entries(k.parts ?? {})) {
+      const part = this.parts[name];
+      if (!part) continue;
+      this._posePart(part, {
+        move: sample(tracks.move, t),
+        turnX: sample(tracks.turnX, t) ?? 0,
+        turnZ: sample(tracks.turnZ, t) ?? 0,
+        show: tracks.show ? step(tracks.show, t) : 1,
+      });
+    }
+    // Parts may have moved: update their matrices before anchors are read.
+    this.holder.updateWorldMatrix(false, true);
+    const gun = {};
+    for (const ch of ["tilt", "roll", "yaw", "dx", "dy", "dz"]) gun[ch] = sample(k.gun?.[ch], t) ?? 0;
+
+    // Support hand: the two keys around t, each resolved where its anchor is now.
+    const keys = k.left;
+    let i = 1;
+    while (i < keys.length - 1 && keys[i][0] < t) i++;
+    const resolve = ([, anchor, facing, offset]) => {
+      const contact = this._anchor(anchor);
+      if (offset) contact.add(new THREE.Vector3(...offset));
+      if (anchor === "grip" || !facing) {
+        const g = this.grip?.L;
+        return { contact, normal: g?.normal ?? new THREE.Vector3(0, 1, 0), fingers: g?.fingers ?? new THREE.Vector3(0, 0, -1), curl: g?.curl ?? null };
+      }
+      const f = FACING[facing];
+      return { contact, normal: new THREE.Vector3(...f.normal), fingers: new THREE.Vector3(...f.fingers), curl: f.curl };
+    };
+    const a = resolve(keys[i - 1]);
+    const b = resolve(keys[i]);
+    const span = keys[i][0] - keys[i - 1][0];
+    const w = smooth(Math.min(1, Math.max(0, span > 0 ? (t - keys[i - 1][0]) / span : 1)));
+    const mix = (u, v) => {
+      const r = u.clone().lerp(v, w);
+      return r.lengthSq() < 0.04 ? v.clone() : r.normalize();
+    };
+    const left = {
+      contact: a.contact.lerp(b.contact, w),
+      normal: mix(a.normal, b.normal),
+      fingers: mix(a.fingers, b.fingers),
+      curl: w < 0.5 ? a.curl : b.curl,
+    };
+    return { gun, left };
+  }
+}

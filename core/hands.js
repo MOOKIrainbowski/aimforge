@@ -380,8 +380,8 @@ export class Hands {
       const ctrlLocal = b.control.parent.matrixWorld.clone().invert().multiply(target.multiply(handLocal.invert()));
       ctrlLocal.decompose(b.control.position, b.control.quaternion, _v);
 
-      // Fingers.
-      const curl = g.curl;
+      // Fingers. An override may name a preset instead of passing one.
+      const curl = (typeof g.curl === "string" ? CURLS[g.curl] : g.curl) ?? CURLS.open;
       for (const f of FINGERS) b.fingers[f].forEach((bone, i) => bone.quaternion.multiply(_q.setFromAxisAngle(X, curl[f][i])));
       b.fingers.thumb.forEach((bone, i) => bone.quaternion.multiply(_q.setFromAxisAngle(X, curl.thumb[i])));
       b.fingers.thumb[0].quaternion.multiply(_q.setFromAxisAngle(Z, (s === "R" ? -1 : 1) * curl.thumbOut));
