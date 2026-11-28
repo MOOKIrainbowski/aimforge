@@ -16,6 +16,9 @@ import { loadCrosshairConfig, renderCrosshairInto } from "./crosshairConfig.js";
 import { initSensitivityCalculator, showSensitivityCalculator, hideSensitivityCalculator } from "./ui/sensitivityCalculator.js";
 import { initSettingsPanel, showSettingsPanel, hideSettingsPanel } from "./ui/settingsPanel.js";
 import { initWeaponSelect, showWeaponSelect, hideWeaponSelect } from "./ui/weaponSelect.js";
+import { getSelectedSkin } from "./skins.js";
+import { applySkin } from "./weaponAssets.js";
+import { preloadAudio, GUN_SAMPLES } from "./audio/samples.js";
 import { initSuggestions, showSuggestions, hideSuggestions, refreshSuggestionBadge } from "./ui/suggestions.js";
 import { initTutorial, showTutorial, shouldOfferTutorial } from "./ui/tutorial.js";
 import { initAdmin, showAdmin, hideAdmin, refreshAdminBadge } from "./ui/admin.js";
@@ -113,7 +116,21 @@ const viewmodel = new Viewmodel(camera);
 // screen; the other seven and the casing are fetched in the background so
 // the range opens as fast as it did when there were three models total.
 let selectedWeaponId = isWeaponId(persistedSettings.weaponId) ? persistedSettings.weaponId : DEFAULT_WEAPON_ID;
-await viewmodel.setWeapon(selectedWeaponId);
+// T6: the selected finish and the weapon's recorded clips follow every swap.
+function applyEquippedSkin() {
+  const skin = getSelectedSkin(selectedWeaponId);
+  if (viewmodel.currentMesh) applySkin(viewmodel.currentMesh, skin);
+  viewmodel.hands?.setSkin?.(skin);
+}
+function setViewmodelWeapon(id) {
+  // Only after a user gesture: preloading creates the AudioContext, which a
+  // browser keeps suspended (and warns about) before the first interaction.
+  if (navigator.userActivation?.hasBeenActive) preloadAudio(GUN_SAMPLES[id] ?? []);
+  return viewmodel.setWeapon(id).then(applyEquippedSkin);
+}
+document.addEventListener("aimonsite:skinchange", applyEquippedSkin);
+
+await setViewmodelWeapon(selectedWeaponId);
 loadCasingModel();
 prefetchWeaponModels(WEAPON_ORDER.filter((id) => id !== selectedWeaponId));
 
@@ -242,7 +259,7 @@ async function beginSession(config) {
   };
 
   appState = "PLAYING";
-  await viewmodel.setWeapon(selectedWeaponId);
+  await setViewmodelWeapon(selectedWeaponId);
   // No pointerlockchange event fires just from entering this state (lock
   // hasn't been requested yet), so the prompt needs to be shown directly
   // rather than relying on handleLockChange()'s usual toggle. Unless B was
@@ -308,9 +325,10 @@ initWeaponSelect({
   // The viewmodel swaps itself in whenever its glTF lands (see loadToken).
   onConfirm: (weaponId) => {
     equipWeapon(weaponId);
-    closeWeaponPicker();
+    if (pickerFromHome) closeHomePicker();
+    else closeWeaponPicker();
   },
-  onCancel: () => closeWeaponPicker(),
+  onCancel: () => (pickerFromHome ? closeHomePicker() : closeWeaponPicker()),
   initialWeaponId: selectedWeaponId,
 });
 
@@ -327,6 +345,21 @@ function openWeaponPicker() {
   showWeaponSelect();
   if (controls.locked) document.exitPointerLock();
   playMenuSound();
+}
+
+// From the home screen there is no session to pause or pointer lock to give
+// back: the picker simply sits over home and home repaints its loadout after.
+let pickerFromHome = false;
+document.addEventListener("aimonsite:openWeaponPicker", () => {
+  if (appState !== "MENU" || weaponPickerOpen) return;
+  pickerFromHome = true;
+  showWeaponSelect();
+  playMenuSound();
+});
+function closeHomePicker() {
+  pickerFromHome = false;
+  hideWeaponSelect();
+  showHome();
 }
 
 function closeWeaponPicker() {
@@ -351,7 +384,7 @@ function equipWeapon(weaponId) {
   selectedWeaponId = weaponId;
   weapon = getWeapon(weaponId);
   saveSettings({ ...loadSettings(), weaponId });
-  viewmodel.setWeapon(weaponId);
+  setViewmodelWeapon(weaponId);
   setZoomed(false);
   triggerHeld = false;
   pendingEjectAt = null;

@@ -4,6 +4,7 @@ import { t, onLanguageChange } from "../i18n.js";
 import { loadSettings } from "../settings.js";
 import { getWeapon, isWeaponId, DEFAULT_WEAPON_ID } from "../weapons.js";
 import { getWeaponThumbnail } from "../weaponThumb.js";
+import { getSelectedSkin, setSelectedSkin } from "../skins.js";
 
 const homeScreen = document.getElementById("home-screen");
 const modeCards = Array.from(document.querySelectorAll(".mode-card"));
@@ -93,13 +94,22 @@ function renderLoadout() {
   loadoutClass.textContent = t(`weapon.class.${weapon.class}`);
   const mode = weapon.burst ? `${weapon.burst.count}× ${weapon.rpm}` : `${weapon.rpm}`;
   loadoutSpecs.textContent = `${mode} rpm · ${weapon.magazine}`;
-  // Swatches only: choosing a skin is wired by T6 (core/skins.js).
+  // T6: the swatches choose the finish (core/skins.js).
+  const current = getSelectedSkin(weapon.id);
   loadoutSkins.replaceChildren(
     ...[null, weapon.skin].map((skin) => {
-      const swatch = document.createElement("span");
+      const swatch = document.createElement("button");
+      swatch.type = "button";
       swatch.className = "loadout-swatch";
-      swatch.title = skin ? t(`skin.${skin.id}`) : t("home.loadout.skinDefault");
+      swatch.dataset.skin = skin ? skin.id : "default";
+      const label = skin ? t(`skin.${skin.id}`) : t("home.loadout.skinDefault");
+      swatch.title = label;
+      swatch.setAttribute("aria-label", label);
+      const on = (current?.id ?? null) === (skin?.id ?? null);
+      swatch.classList.toggle("selected", on);
+      swatch.setAttribute("aria-pressed", String(on));
       if (skin) swatch.style.background = skin.material.albedoTint;
+      swatch.addEventListener("click", () => setSelectedSkin(weapon.id, skin?.id ?? null));
       return swatch;
     })
   );
@@ -187,6 +197,7 @@ export function initHome(onStart) {
   // The picker lives in main.js's state machine; T6 listens for this event.
   loadoutChange.addEventListener("click", () => document.dispatchEvent(new CustomEvent("aimonsite:openWeaponPicker")));
   onLanguageChange(renderLoadout);
+  document.addEventListener("aimonsite:skinchange", renderLoadout);
   humanSwitch.addEventListener("click", () => toggleRangeConfig("humanTargets", humanSwitch));
   magazineSwitch.addEventListener("click", () => toggleRangeConfig("magazineLimit", magazineSwitch));
 
