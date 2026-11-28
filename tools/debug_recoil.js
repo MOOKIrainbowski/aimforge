@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 // Exercises the recoil-control mechanic end to end: that a punch reaches the
 // camera, that the pattern walks through its authored steps rather than

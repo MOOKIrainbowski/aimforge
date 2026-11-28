@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 // T7: after pruning unused strings, no screen may show a raw key. Loads the
 // landing page and the app home, settings and history in EN and KO, and

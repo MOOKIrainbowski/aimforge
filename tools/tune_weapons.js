@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 // Measures what each weapon's recoil and accuracy numbers actually *do*,
 // rather than what they look like they should do. Run `npm run serve` first.

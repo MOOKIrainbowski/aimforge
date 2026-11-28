@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 // Exercises the suggestion box through its real screens, and the backend
 // seam underneath them. Run `npm run serve` first.

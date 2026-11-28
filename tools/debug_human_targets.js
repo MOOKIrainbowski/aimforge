@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 // Exercises humanoid targets: the shape a drill spawns, the three hit zones,
 // what a shot reports about which zone it struck, and how a session summary

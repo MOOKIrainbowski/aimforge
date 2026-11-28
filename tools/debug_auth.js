@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 // Exercises accounts end to end against a stand-in Supabase: the PKCE
 // handshake, the session surviving a reload, the remote suggestion board a
