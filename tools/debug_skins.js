@@ -173,8 +173,17 @@ function check(label, condition, detail) {
       const [base, skin] = await Promise.all([loadWeaponModel(id), loadWeaponModel(id, weapon.skin)]);
       const expected = parts[id];
       const names = [];
-      skin.object.traverse((o) => { if (o.isMesh) names.push(o.name.toLowerCase()); });
+      const meshes = [];
+      skin.object.traverse((o) => { if (o.isMesh) { names.push(o.name.toLowerCase()); meshes.push(o); } });
       const hasParts = expected.every((name) => names.some((n) => n.includes(name)));
+      const criticalParts = meshes.filter((o) => expected.some((name) => o.name.toLowerCase().includes(name)));
+      const accessories = meshes.filter((o) => o.name.toLowerCase().startsWith("skin_"));
+      const overlaps = [];
+      for (const accessory of accessories.filter((o) => o.name !== "skin_muzzle_brake")) {
+        const a = new THREE.Box3().setFromObject(accessory);
+        for (const part of criticalParts) if (a.intersectsBox(new THREE.Box3().setFromObject(part))) overlaps.push(`${accessory.name}:${part.name}`);
+      }
+      const hidesPart = overlaps.length > 0;
       const baseBox = new THREE.Box3().setFromObject(base.object);
       const skinBox = new THREE.Box3().setFromObject(skin.object);
       const baseCenter = baseBox.getCenter(new THREE.Vector3());
@@ -194,39 +203,113 @@ function check(label, condition, detail) {
       }
       const maskDiff = union ? xor / union : 0;
       const colors = new Set();
+      const slots = new Set();
+      let patternMaps = 0;
       let emissive = false;
       skin.object.traverse((o) => {
         if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
           colors.add(m.color.getHexString());
+          const slot = m.name.match(/skin_(metal|polymer|wood|grip|accent|trim)_/);
+          if (slot) slots.add(slot[1]);
+          if (m.map) patternMaps++;
           emissive ||= Boolean(m.emissive && m.emissive.getHex() && m.emissiveIntensity > 0);
         }
       });
-      results.push({ id, ok: Boolean(skin && skin.object.userData.skinModel === weapon.skin.id), hasParts, boundsDelta, maskDiff, colors: colors.size, emissive });
+      results.push({ id, ok: Boolean(skin && skin.object.userData.skinModel === weapon.skin.id), hasParts, partNames: names, hidesPart, overlaps, accessoryCount: accessories.length, boundsDelta, maskDiff, colors: colors.size, slots: slots.size, patternMaps, pattern: weapon.skin.material.pattern, emissive });
       thumbs.push([id, await getWeaponThumbnail(id, null), await getWeaponThumbnail(id, weapon.skin)]);
     }
     renderer.dispose();
     const canvas = document.createElement("canvas");
-    canvas.width = 12 * 256; canvas.height = 2 * 170;
+    canvas.width = 12 * 384; canvas.height = 2 * 240;
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#11151b"; ctx.fillRect(0, 0, canvas.width, canvas.height);
     for (let i = 0; i < thumbs.length; i++) {
       for (let row = 0; row < 2; row++) {
         const img = new Image(); img.src = thumbs[i][row + 1];
         await img.decode();
-        const x = i * 256, y = row * 170;
-        ctx.drawImage(img, x, y + 18, 256, 144);
-        ctx.fillStyle = "#fff"; ctx.font = "12px sans-serif";
-        ctx.fillText(`${thumbs[i][0]} · ${row ? "skin" : "default"}`, x + 6, y + 13);
+        const x = i * 384, y = row * 240;
+        ctx.drawImage(img, x, y + 20, 384, 216);
+        ctx.fillStyle = "#fff"; ctx.font = "14px sans-serif";
+        ctx.fillText(`${thumbs[i][0]} · ${row ? "skin" : "default"}`, x + 8, y + 16);
       }
     }
     return { results, sheet: canvas.toDataURL("image/png") };
   });
   for (const r of models.results) {
-    check(`${r.id}: model loads and retains its reload nodes`, r.ok && r.hasParts, `parts=${r.hasParts}`);
+    check(`${r.id}: model loads and retains its reload nodes`, r.ok && r.hasParts, `parts=${r.hasParts}; ${r.partNames.join(",")}`);
+    check(`${r.id}: has 3+ separate parts clear of moving mechanisms`, r.accessoryCount >= 3 && !r.hidesPart, `${r.accessoryCount} parts, overlaps=${r.overlaps.join(",")}`);
     check(`${r.id}: stays within the base bounds ±10%`, r.boundsDelta <= 0.101, `${(r.boundsDelta * 100).toFixed(1)}%`);
     check(`${r.id}: silhouette mask differs by at least 15%`, r.maskDiff >= 0.15, `${(r.maskDiff * 100).toFixed(1)}%`);
-    check(`${r.id}: has a multi-material palette`, r.colors >= 2, `${r.colors} colors`);
+    check(`${r.id}: preserves distinct material slots and a palette`, r.colors >= 3 && r.slots >= 2, `${r.colors} colors, ${r.slots} slots`);
+    if (r.pattern !== "solid") check(`${r.id}: applies its procedural material pattern`, r.patternMaps > 0, `${r.patternMaps} mapped materials`);
     if (["rifle_ember", "smg_neon", "pistol2_venom", "smg2_wasp"].includes(r.id)) check(`${r.id}: has its emissive accent`, r.emissive);
+  }
+
+  console.log("\n7. T9 hands still grip every skin at hip and clear ADS");
+  const handResults = await page.evaluate(async () => {
+    const core = new URL("../core/", location.href).href;
+    const { WEAPON_ORDER, WEAPONS } = await import(`${core}weapons.js`);
+    const { viewmodel: vm, camera } = window.__aimonsiteDebug;
+    const THREE = await import("three");
+    const results = [];
+    for (const id of WEAPON_ORDER) {
+      await vm.setWeapon(id, WEAPONS[id].skin);
+      await vm.hands.ready;
+      const settle = (aimed) => {
+        vm.setAimed(aimed);
+        for (let i = 0; i < 40; i++) vm.update(1 / 30);
+        camera.updateMatrixWorld(true);
+      };
+      settle(false);
+      const hands = vm.hands, mesh = hands.mesh, grip = hands.grip;
+      const handBones = new Set();
+      mesh.skeleton.bones.forEach((b, i) => { if (/^(hand[LR]$|palm_|f_|thumb)/.test(b.name)) handBones.add(i); });
+      const handVertices = () => {
+        mesh.skeleton.update(); mesh.updateMatrixWorld(true);
+        const out = [], si = mesh.geometry.attributes.skinIndex, sw = mesh.geometry.attributes.skinWeight;
+        const v = new THREE.Vector3();
+        for (let i = 0; i < si.count; i += 7) {
+          let weight = 0;
+          for (let k = 0; k < 4; k++) if (handBones.has(si.getComponent(i, k))) weight += sw.getComponent(i, k);
+          mesh.getVertexPosition(i, v);
+          if (weight > 0.5) out.push(v.clone().applyMatrix4(mesh.matrixWorld));
+        }
+        return out;
+      };
+      const inside = (vertices) => {
+        const ray = new THREE.Raycaster(); let count = 0;
+        for (const p of vertices) {
+          ray.set(p, new THREE.Vector3(1, 0, 0));
+          if (ray.intersectObject(vm.currentMesh, true).length % 2 === 1) count++;
+        }
+        return count / Math.max(1, vertices.length);
+      };
+      const hit = [grip.R.hit, grip.L.hit];
+      const hipVerts = handVertices();
+      const penetration = inside(hipVerts);
+      settle(true);
+      const radius = vm.weapon.adsFov <= 20 ? 0.44 : 0.25;
+      const aspect = innerWidth / innerHeight;
+      const eye = camera.getWorldPosition(new THREE.Vector3()), ray = new THREE.Raycaster();
+      const inLens = handVertices().filter((p) => {
+        const q = p.clone().applyMatrix4(camera.matrixWorldInverse);
+        if (q.z >= 0) return false;
+        const n = p.clone().project(camera);
+        if ((n.x * aspect) ** 2 + n.y ** 2 >= radius ** 2) return false;
+        const dist = p.distanceTo(eye);
+        ray.set(eye, p.clone().sub(eye).normalize());
+        const blocker = ray.intersectObject(vm.currentMesh, true)[0];
+        return !blocker || blocker.distance > dist - 1e-3;
+      }).length;
+      results.push({ id, hit, penetration, inLens });
+      settle(false);
+    }
+    return results;
+  });
+  for (const r of handResults) {
+    check(`${r.id}: both skin grip rays hit`, r.hit[0] && r.hit[1], `${r.hit}`);
+    check(`${r.id}: skin hand penetration stays under 12%`, r.penetration < 0.12, `${(r.penetration * 100).toFixed(1)}%`);
+    check(`${r.id}: skin leaves ADS crosshair/lens clear`, r.inLens === 0, `${r.inLens} visible hand vertices`);
   }
   const skinDir = path.join(__dirname, "..", "vendor", "models", "skins");
   const skinFiles = fs.readdirSync(skinDir).filter((f) => f.endsWith(".glb"));

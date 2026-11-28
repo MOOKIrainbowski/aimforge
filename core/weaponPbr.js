@@ -216,6 +216,9 @@ const SURFACE = {
   metal: { metalness: 0.85, roughness: 0.36, normalScale: 0.35 },
   polymer: { metalness: 0.05, roughness: 0.62, normalScale: 0.2 },
   wood: { metalness: 0.0, roughness: 0.7, normalScale: 0.3 },
+  grip: { metalness: 0.04, roughness: 0.78, normalScale: 0.2 },
+  accent: { metalness: 0.7, roughness: 0.25, normalScale: 0.25 },
+  trim: { metalness: 0.82, roughness: 0.3, normalScale: 0.3 },
 };
 
 // Each part's default finish, keyed by its geometry. Object3D.clone() shares
@@ -242,19 +245,21 @@ export function applyPbr(root) {
     const s = child.getWorldScale(new THREE.Vector3());
     const repeat = UV_SCALE * Math.max(s.x, s.y, s.z);
     const base = (source.color ?? new THREE.Color(0x777777)).clone();
-    const kind = surfaceOf(base);
+    const skinSlot = source.name.match(/skin_(metal|polymer|wood|grip|accent|trim)_([a-z]+)/);
+    const kind = skinSlot?.[1] ?? surfaceOf(base);
     const spec = SURFACE[kind];
+    const map = skinSlot ? patternTexture(skinSlot[2])?.clone() ?? null : source.map ?? null;
     const roughnessMap = maps.roughness.clone();
     const normalMap = maps.normal.clone();
     for (const t of [roughnessMap, normalMap]) t.repeat.set(repeat, repeat);
     child.material = new THREE.MeshStandardMaterial({
-      name: kind,
+      name: skinSlot ? source.name : kind,
       color: base,
       emissive: source.emissive ?? 0x000000,
       emissiveIntensity: source.emissiveIntensity ?? 1,
-      map: source.map ?? null,
-      metalness: spec.metalness,
-      roughness: spec.roughness,
+      map,
+      metalness: skinSlot ? source.metalness : spec.metalness,
+      roughness: skinSlot ? source.roughness : spec.roughness,
       roughnessMap,
       normalMap,
       normalScale: new THREE.Vector2(spec.normalScale, spec.normalScale),
