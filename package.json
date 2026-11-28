@@ -4,7 +4,9 @@
   "private": true,
   "description": "Dev-only tooling (Playwright smoke tests) for AimonSite. The shipped app/ and desktop/ apps have no build step and don't depend on this package.",
   "scripts": {
-    "serve": "python -m http.server 8123"
+    "serve": "python -m http.server 8123",
+    "lint": "node tools/lint.js",
+    "test": "node tools/run_tests.js"
   },
   "devDependencies": {
     "playwright": "^1.61.1"
