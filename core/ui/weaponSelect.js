@@ -2,6 +2,8 @@ import { WEAPON_ORDER, DEFAULT_WEAPON_ID, isWeaponId } from "../weapons.js";
 import { loadWeaponModel } from "../weaponModel.js";
 import { getWeaponThumbnail } from "../weaponThumb.js";
 import { t } from "../i18n.js";
+import { getWeapon } from "../weapons.js";
+import { getSelectedSkin, setSelectedSkin } from "../skins.js";
 
 // The weapon picker, shown on the way into the range rather than as a row on
 // the home screen: the choice belongs next to the moment you use it.
@@ -17,6 +19,13 @@ const screen = document.getElementById("weapon-screen");
 const grid = document.getElementById("weapon-grid");
 const confirmButton = document.getElementById("weapon-confirm");
 const backButton = document.getElementById("weapon-back");
+
+// T6: the finish row under the grid, for whichever weapon is highlighted.
+const skinRow = document.createElement("div");
+skinRow.id = "weapon-skins";
+skinRow.className = "weapon-skins";
+skinRow.setAttribute("role", "group");
+confirmButton.before(skinRow);
 
 let selectedId = DEFAULT_WEAPON_ID;
 let onConfirm = () => {};
@@ -58,6 +67,34 @@ function buildCard(id) {
   return card;
 }
 
+function renderSkins() {
+  const weapon = getWeapon(selectedId);
+  const current = getSelectedSkin(weapon.id);
+  skinRow.setAttribute("aria-label", t("home.loadout.skin"));
+  skinRow.replaceChildren(
+    ...[null, weapon.skin].map((skin) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "weapon-skin";
+      button.dataset.skin = skin ? skin.id : "default";
+      const on = (current?.id ?? null) === (skin?.id ?? null);
+      button.classList.toggle("selected", on);
+      button.setAttribute("aria-pressed", String(on));
+      const swatch = document.createElement("span");
+      swatch.className = "weapon-skin-swatch";
+      if (skin) swatch.style.background = skin.material.albedoTint;
+      const label = document.createElement("span");
+      label.textContent = skin ? t(`skin.${skin.id}`) : t("home.loadout.skinDefault");
+      button.append(swatch, label);
+      button.addEventListener("click", () => {
+        setSelectedSkin(weapon.id, skin?.id ?? null);
+        renderSkins();
+      });
+      return button;
+    })
+  );
+}
+
 function renderGrid() {
   grid.replaceChildren(...WEAPON_ORDER.map(buildCard));
 }
@@ -70,6 +107,7 @@ function select(id) {
     card.classList.toggle("selected", isSelected);
     card.setAttribute("aria-pressed", String(isSelected));
   }
+  renderSkins();
   // Start fetching the model the moment it's highlighted, so confirming
   // usually has nothing left to wait for.
   loadWeaponModel(id);
@@ -86,6 +124,7 @@ export function initWeaponSelect({ onConfirm: confirmCallback, onCancel: cancelC
 
 export function showWeaponSelect() {
   renderGrid();
+  renderSkins();
   screen.classList.remove("hidden");
 }
 
