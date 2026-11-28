@@ -11,10 +11,10 @@ controller: hc.exe (C:UsershanseAppDataLocalProgramsherdr-corehc.exe)
 #   agent read → hc read <t> | agent wait → hc wait <t> | send-keys esc → hc keys <t> esc
 agents:                 # terminals opened by the human in workspace "aimforge / 1"
   lead:     { term: t1k, kind: claude-code }
-  reviewer: { term: t1n, kind: opencode, note: "codex t1m hit its usage limit 2026-11-28 (until 2026-12-15); opencode (different model from lead) reviews, one task at a time between its worker tasks" }
+  reviewer: { note: "2026-11-28 human: codex + antigravity unavailable; lead and opencode split all remaining work (lead takes more). Cross-review: lead reviews opencode tasks, opencode (t1n/t1r) reviews lead tasks" }
   worker-a: { term: t1n, kind: opencode, note: "only worker; also acts as reviewer" }
   worker-b: { term: t1r, kind: opencode, cwd: "C:/Users/hanse/OneDrive/Desktop/aimforge-t5", note: "started by lead via hc run --name worker-b" }
-  research: { term: t1q, kind: antigravity, note: "human re-logged in 2026-11-28 (other account, Starter quota); usable; also reviews (Gemini = different vendor)" }
+  research: { term: t1q, kind: antigravity, note: "unavailable again 2026-11-28; research done by lead" }
 ```
 
 ## Tasks
@@ -37,6 +37,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | - | - | H4 roster change by human: codex+agy out; lead+opencode split work; T5 review moved to lead
 2026-11-28 | T4 | TODO→IN_PROGRESS | worker-a (opencode t1n) in aimforge-t4; hands = OGA "fps arms (rigged only)" CC0 per R2, Blender CLI at C:/Program Files/Blender Foundation/Blender 5.3/blender.exe
 2026-11-28 | T5 | IN_PROGRESS→IN_REVIEW | worker-b STATUS DONE; scope ok; 50 clips 2.15 MiB; review → antigravity
 2026-11-28 | T3 | →MERGED | T3-r2 approve; main lint 87/87, test 26/26
