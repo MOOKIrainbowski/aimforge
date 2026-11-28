@@ -32,7 +32,7 @@ Project notes:
 - Landing page: `index.html` (self-contained). Game app: `app/index.html` + `app/style.css` + `core/**`.
   Desktop: `desktop/` wraps the same `core/` (copy built by `tools/build_desktop_shell.js`).
 - `core/weapons.js` is the single source of truth for every weapon (model, fire rules, accuracy, recoil, sound, view).
-- `conversation.md` is the pre-kit session history (read-only archive). New records go to `docs/PLAN.md` and `docs/TASKS.md`.
+- `conversation.md` keeps only the open items from before the kit (its old session log was removed 2026-11-28; see git history). Records go to `docs/PLAN.md` and `docs/TASKS.md`.
 - Browser harnesses MUST import Playwright via `require("./playwright")` (tools/playwright.js), never `require("playwright")`
   directly: real pointer lock in headless Chromium clips the developer's mouse to a corner of the screen.
 - `/vendor/` is served immutable for a year (vercel.json): never replace a vendor file in place; give it a new name.
