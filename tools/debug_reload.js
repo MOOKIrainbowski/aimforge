@@ -99,7 +99,7 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
         vm.update(0);
       }
       return {
-        kind, model: vm.weapon.model, partName, hasPart: Boolean(part), maxMove: maxMove / vm.weapon.viewLength, maxTurn,
+        kind, model: vm.weapon.model, partName, hasPart: Boolean(part), maxMove, maxTurn, // holder-local = normalised gun frame: already a fraction of the length (T15 unit fix)
         hidden, back, maxHand, carryGap, restX, minX, actionMove, cues: reloadCues(vm.weapon).map((c) => c[1]),
       };
     }, { wid: id, mainParts: MAIN_PART });

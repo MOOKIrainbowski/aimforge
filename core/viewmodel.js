@@ -289,7 +289,11 @@ export class Viewmodel {
     // reloads, works its action and inspects differently.
     const prof = this.hands.params;
     const reloadWave = this.reloadT === null ? 0 : Math.sin(this.reloadT * Math.PI);
-    const reloadDip = -gun.dy * prof.dip;
+    // Reload moves are authored for a gun held ~0.95 deep; a longer gun sits
+    // deeper, so scale the sideways/vertical moves to keep the same on-screen
+    // travel (T15).
+    const reach = Math.abs(depth) / 0.95;
+    const reloadDip = -gun.dy * prof.dip * reach;
     const reloadRoll = gun.roll * prof.roll;
     const reloadYaw = gun.yaw + reloadWave * prof.yaw;
     const actionTilt = this.actionT === null ? 0 : Math.sin(this.actionT * Math.PI) * prof.tilt;
@@ -304,7 +308,7 @@ export class Viewmodel {
     // fades out as the weapon comes up: the aimed height is derived from the
     // scope lens and must not be nudged out from under it.
     const hipY = HIP_GRIP_Y - grip.y * len + (this.weapon.viewOffsetY ?? 0);
-    const x = HIP_X * (1 - this.aimT) + gun.dx;
+    const x = HIP_X * (1 - this.aimT) + gun.dx * reach;
     const y = hipY + (aimY - hipY) * this.aimT + sway + this.recoilRise.value - actionDip - reloadDip - equipDip;
 
     this.group.position.set(x * fovScale, y * fovScale, depth - this.recoilBack.value + gun.dz);
