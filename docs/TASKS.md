@@ -20,7 +20,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 | ID | title | owner | state | branch | worktree | port | files (globs, no overlap) | acceptance | depends_on | review_round | notes |
 |----|-------|-------|-------|--------|----------|------|---------------------------|------------|------------|--------------|-------|
-| F1 | Test/lint harness; PORT-aware tools; fix 6 broken debug tools | lead | IN_REVIEW | feat/f1-test-harness | C:\Users\hanse\OneDrive\Desktop\aimforge-f1 | 8124 | package.json, package-lock.json, tools/run_tests.js, tools/lint.js, tools/debug_*.js | `npm run lint` and `npm test` green on main; tools read PORT env (default 8123); the 6 tools from conversation.md pass | - | 0 | handoff docs/handoff/F1.md; lint 83/83, test 25/25; awaiting reviewer (needs herdr) |
+| F1 | Test/lint harness; PORT-aware tools; fix 6 broken debug tools | lead | IN_REVIEW | feat/f1-test-harness | C:\Users\hanse\OneDrive\Desktop\aimforge-f1 | 8124 | package.json, package-lock.json, tools/run_tests.js, tools/lint.js, tools/debug_*.js, tools/tune_weapons.js (PORT line only) | `npm run lint` and `npm test` green on main; tools read PORT env (default 8123); the 6 tools from conversation.md pass | - | 1 | handoff docs/handoff/F1.md; lint 83/83, test 25/25; awaiting reviewer (needs herdr) |
 | R1 | Research: 2025-26 game/SaaS UI-UX trends (landing, app home, HUD) | lead | MERGED | - | repo_root | - | docs/research/ui-trends.md | report per research.md template, >=10 cited sources, concrete patterns to adopt/avoid | - | 0 | |
 | R2 | Research: CC0 gun models, rigged FPS arms, gun/foley recordings, music | worker-a | BLOCKED | - | repo_root | - | docs/research/assets.md | each candidate: URL, licence verified on page, format, size, quality verdict; pick list per weapon | - | 0 | |
 | D1 | Design handoff: tokens, type, motion, components, landing + home wireframes | lead | IN_PROGRESS | feat/d1-design-handoff | C:\Users\hanse\OneDrive\Desktop\aimforge-d1 | - | docs/design/** | DESIGN.md complete; HTML mockup published as artifact; human approves direction (H2) | R1 | 0 | |
@@ -36,6 +36,8 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | F2 | IN_REVIEW→APPROVED | docs/reviews/F2-r1.md (opencode), 5 SHOULD
+2026-11-28 | F1 | IN_REVIEW→CHANGES_REQUESTED→IN_REVIEW | F1-r1 MF-1 scope: lead added tune_weapons.js to F1 files; S-1,S-2 fixed (8ffe); round 2 sent to antigravity
 2026-11-28 | F1 | IN_REVIEW | review sent to antigravity t1q (human fixed its login)
 2026-11-28 | F1,F2 | →IN_REVIEW | codex out of credits mid-F1 review (no report); F2 sent to opencode t1n as reviewer, F1 queued next
 2026-11-28 | F2 | TODO→IMPL_DONE | 5 commits on feat/f2-weapon-foundation (branched from F1 branch); lint 85/85, test 25/25; files += core/main.js
