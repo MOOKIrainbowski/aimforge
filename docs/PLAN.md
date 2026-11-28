@@ -81,6 +81,25 @@ F4 → (T13 ∥ T11) → T9 → T10 → T12 → QA (T14) → **H3** push/deploy 
 - `tools/debug_models.js` checks each v2 file loads, has its parts, and that the rest-pose render matches v1.
 Do not edit `core/**` (T9 switches `weapons.js` to the v2 files).
 
+**T12 — skin models (codex, worker).** Decision (H1 + docs/research/skin-models.md): build our own. Output:
+`tools/blender/build_skins.py` (Blender 5.3 headless) → `vendor/models/skins/<skin id>.glb` for the 12 skins in
+`core/weapons.js` (`skin.model` = `skins/<skin id>`). Each skin model:
+- starts from the weapon's v2 model (`vendor/models/<id>-v2.glb` from T11; until T11 merges, from the current v1
+  file — the script takes the base path as an argument) and **keeps its named parts and their pivots** (`mag`,
+  `slide`, `bolt`, `pump`, `barrels`, `cylinder`, `box`, `cover`) so reloads still animate;
+- changes the **silhouette** with skin-only parts (at least 2 per skin: shroud / muzzle device / stock / fins /
+  rails / optic cover / grip panels / spikes …) themed on the skin name (ember, glacier, neon, dune, oak, rust,
+  ivory, gilded, venom, wasp, slate, iron);
+- uses a **bold palette**: ≥ 2 contrasting materials plus an accent; neon/ember/venom/wasp get emissive accents;
+  gilded is metallic gold with engraving-like trim; must read clearly different from the default at thumbnail size;
+- stays within the same bounds ±10% (hands and ADS framing depend on the length/height) and < 200 KB each.
+Runtime: `core/weaponAssets.js`-style loading for skin models lives in `core/weaponPbr.js`/`core/skins.js` (T12 files):
+when a skin is equipped the viewmodel, the picker card (`core/weaponThumb.js`) and the home loadout preview show the
+skin's model; the default finish shows the base model. Do not edit `core/viewmodel.js`, `core/hands.js` or
+`core/weapons.js` — if the viewmodel needs a hook, ask lead (NEEDS_LEAD). `tools/debug_skins.js` proves: each skin
+model loads, has the base's parts, differs in silhouette (mask diff vs default ≥ 15%) and palette, and the three
+places show it. Contact sheet `tools/aimonsite_skins.png` (default vs skin, 12 pairs) for the human (H2).
+
 ---
 
 # PLAN — "Overhaul" update (2026-11-28)

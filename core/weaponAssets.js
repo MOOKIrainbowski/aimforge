@@ -48,11 +48,16 @@ function normalize(root, weapon) {
   const center = scaled.getCenter(new THREE.Vector3());
   root.position.sub(center.applyQuaternion(oriented.quaternion.clone().invert()));
 
-  oriented.updateMatrixWorld(true);
-  const finalBox = new THREE.Box3().setFromObject(oriented);
+  // `viewWidth` (v2): widen across the barrel only. An outer group so the
+  // stretch is in the view's x, whatever the source file's own axes are.
+  const widened = new THREE.Group();
+  widened.scale.x = weapon.viewWidth ?? 1;
+  widened.add(oriented);
+  widened.updateMatrixWorld(true);
+  const finalBox = new THREE.Box3().setFromObject(widened);
   const finalSize = finalBox.getSize(new THREE.Vector3());
 
-  return { object: oriented, width: finalSize.x, height: finalSize.y };
+  return { object: widened, width: finalSize.x, height: finalSize.y };
 }
 
 // Loads (and caches) one weapon's model. Weapons load on demand rather than
