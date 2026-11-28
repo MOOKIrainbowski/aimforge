@@ -1,6 +1,6 @@
 # PLAN — "Overhaul" update (2026-11-28)
 
-Status: DRAFT, waiting for HUMAN_GATE H1.
+Status: APPROVED at H1 on 2026-11-28 (mode A: herdr team — lead=Claude Code, workers=OpenCode, reviewer=Codex, research=agy).
 
 ## 1. What AimonSite is today (analysis)
 
@@ -89,9 +89,12 @@ and `core/viewmodel.js` (pose, hands, recoil, animation profiles) so T3 and T4 n
 
 ## 6. Risks (stated up front)
 
-- **R-asset**: licence-clean, *realistic* CC0 gun models and rigged arms are scarce; most are low-poly. No Blender on this PC,
-  so modelling is limited to code (procedural textures, three.js bone posing). Expected result: clearly better
-  (textured PBR, hands, animation) but stylised, not AAA. If R2 finds nothing better, G5 = procedural PBR on current meshes.
+- **R-asset**: licence-clean, *realistic* CC0 gun models and rigged arms are scarce; most are low-poly.
+  Blender 5.3 is installed (`C:\Program Files\Blender Foundation\Blender 5.3lender.exe`, headless `-b --python`),
+  so models are refined/textured (baked PBR maps) and hands are rigged and animated in Blender, exported as `.glb`
+  with named actions (`idle`, `fire`, `reload`, `reload_<skin>`, `cycle`, `equip`, `inspect`) per weapon.
+  Every Blender step is a committed Python script under `tools/blender/` so the asset is reproducible.
+  Expected result: clearly better, still stylised rather than AAA.
 - **R-audio**: CC0 machine-gun recordings are thin; LMG may reuse a rifle recording with heavier processing.
 - **R-size**: textures + audio + hands may add several MB; budget: total new assets ≤ 8 MB, lazy-loaded, KTX/compressed where possible.
 - **R-test**: pointer lock is not available headless; tests drive drills directly (existing pattern).
