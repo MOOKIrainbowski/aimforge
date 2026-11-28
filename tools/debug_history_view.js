@@ -3,6 +3,7 @@ const { chromium } = require("playwright");
 async function playAndReturn(page, mode) {
   await page.click(`.mode-card[data-mode="${mode}"]`);
   await page.click("#home-start");
+  await page.mouse.click(640, 400); // the drill only starts once the canvas takes pointer lock
   await page.waitForTimeout(2400);
   await page.click("#summary-menu");
   await page.waitForTimeout(200);
@@ -26,7 +27,7 @@ async function playAndReturn(page, mode) {
   const pageErrors = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
 
-  await page.goto("http://localhost:8123/app/index.html?duration=2000", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=2000", { waitUntil: "load" });
   await page.waitForTimeout(300);
 
   // Play a few gridshot sessions so the trend chart has multiple points.

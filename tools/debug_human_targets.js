@@ -10,7 +10,7 @@ const { chromium } = require("playwright");
 // Human targets default to *off* (core/rangeConfig.js), so the setting is
 // seeded into localStorage before the page's modules run.
 
-const BASE = "http://localhost:8123/app/index.html?duration=30000&debug=1";
+const BASE = (process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=30000&debug=1";
 
 let failures = 0;
 function check(label, condition, detail) {

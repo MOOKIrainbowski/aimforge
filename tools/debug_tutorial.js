@@ -10,7 +10,7 @@ const { chromium } = require("playwright");
 // screen, and the card has to clear the thing it is explaining rather than
 // sit on top of it.
 
-const BASE = "http://localhost:8123/app/index.html?debug=1";
+const BASE = (process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?debug=1";
 const STEPS = 7;
 
 let failures = 0;

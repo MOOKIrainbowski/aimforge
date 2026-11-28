@@ -17,7 +17,7 @@ const { chromium } = require("playwright");
   });
 
   // --- Tracking: aim at the moving target via lookAt, confirm on-target accrues ---
-  await page.goto("http://localhost:8123/app/index.html?duration=4000&debug=1", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=4000&debug=1", { waitUntil: "load" });
   await page.waitForTimeout(300);
   await page.click('.mode-card[data-mode="tracking"]');
   await page.click("#home-start");
@@ -38,7 +38,7 @@ const { chromium } = require("playwright");
   console.log(`[tracking] HUD after 1.5s of lookAt-tracking: ${trackingHud.replace(/\s+/g, " ")}`);
 
   // --- Switching: hit all targets in a wave, confirm wave-clear + respawn ---
-  await page.goto("http://localhost:8123/app/index.html?duration=15000&debug=1", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=15000&debug=1", { waitUntil: "load" });
   await page.waitForTimeout(300);
   await page.click('.mode-card[data-mode="switching"]');
   await page.click("#home-start");

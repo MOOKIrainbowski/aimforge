@@ -19,7 +19,7 @@ const { chromium } = require("playwright");
   page.on("pageerror", (err) => pageErrors.push(err.message));
 
   // --- Reaction mode: give it real time to complete its rep count ---
-  await page.goto("http://localhost:8123/app/index.html?duration=2500", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=2500", { waitUntil: "load" });
   await page.waitForTimeout(300);
   await page.click('.mode-card[data-mode="reaction"]');
   await page.click("#home-start");
@@ -51,7 +51,7 @@ const { chromium } = require("playwright");
   console.log(`[reaction] summary: ${reactionSummaryText}`);
 
   // --- Gridshot: dense grid of aim points to confirm real hit registration ---
-  await page.goto("http://localhost:8123/app/index.html?duration=8000", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=8000", { waitUntil: "load" });
   await page.waitForTimeout(300);
   await page.click('.mode-card[data-mode="gridshot"]');
   await page.click("#home-start");

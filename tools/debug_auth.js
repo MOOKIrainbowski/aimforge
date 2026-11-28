@@ -19,7 +19,7 @@ const { chromium } = require("playwright");
 // configured for development, a test that assumed an empty config would start
 // failing for a reason that has nothing to do with the code.
 
-const BASE = "http://localhost:8123/app/index.html?debug=1";
+const BASE = (process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?debug=1";
 const FAKE_URL = "https://project.supabase.test";
 
 let failures = 0;

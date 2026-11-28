@@ -23,7 +23,7 @@ const { chromium } = require("playwright");
     messages.push(`[requestfailed] ${req.url()} — ${req.failure()?.errorText}`)
   );
 
-  await page.goto("http://localhost:8123/app/index.html", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html", { waitUntil: "load" });
   await page.waitForTimeout(2000);
 
   await page.screenshot({ path: __dirname + "/aimonsite_screenshot.png" });

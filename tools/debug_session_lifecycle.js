@@ -19,10 +19,13 @@ const { chromium } = require("playwright");
   const messages = [];
   page.on("pageerror", (err) => messages.push(`[pageerror] ${err.message}`));
 
-  await page.goto("http://localhost:8123/app/index.html?duration=3000", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=3000", { waitUntil: "load" });
   await page.waitForTimeout(300);
 
-  await page.click("#scene", { position: { x: 640, y: 400 } });
+  // The range opens from the home screen now; the canvas click then takes pointer lock.
+  await page.click(".mode-card[data-mode=\"gridshot\"]");
+  await page.click("#home-start");
+  await page.mouse.click(640, 400);
   await page.waitForTimeout(200);
 
   // Fire a few shots at slightly different points to exercise handleShot,

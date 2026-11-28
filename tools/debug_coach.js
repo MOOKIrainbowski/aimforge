@@ -20,10 +20,11 @@ const { chromium } = require("playwright");
 
   // 1. Long-duration session: fire deliberate hits/misses via the debug hook
   // and confirm flick-bias classification + hit-offset recording live.
-  await page.goto("http://localhost:8123/app/index.html?debug=1&duration=120000", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?debug=1&duration=120000", { waitUntil: "load" });
   await page.waitForTimeout(300);
   await page.click('.mode-card[data-mode="gridshot"]');
   await page.click("#home-start");
+  await page.mouse.click(640, 400); // the drill only starts once the canvas takes pointer lock
   await page.waitForTimeout(300);
 
   for (let i = 0; i < 21; i++) {
@@ -63,10 +64,11 @@ const { chromium } = require("playwright");
   await page.reload({ waitUntil: "load" });
   await page.waitForTimeout(300);
   await page.evaluate(() => new URLSearchParams(location.search));
-  await page.goto("http://localhost:8123/app/index.html?debug=1&duration=1500", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?debug=1&duration=1500", { waitUntil: "load" });
   await page.waitForTimeout(300);
   await page.click('.mode-card[data-mode="gridshot"]');
   await page.click("#home-start");
+  await page.mouse.click(640, 400); // the drill only starts once the canvas takes pointer lock
   await page.waitForTimeout(300);
 
   const shotInterval = setInterval(() => {}, 999999); // keep node alive marker (unused)

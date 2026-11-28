@@ -29,7 +29,7 @@ const { chromium } = require("playwright");
     window.__AIMONSITE_QUALITY__ = "desktop";
   });
 
-  await page.goto("http://localhost:8123/app/index.html?debug=1&duration=3000", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?debug=1&duration=3000", { waitUntil: "load" });
   await page.waitForTimeout(700);
   await page.click('.mode-card[data-mode="gridshot"]');
   await page.click("#home-start");

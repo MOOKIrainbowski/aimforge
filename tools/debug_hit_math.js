@@ -16,10 +16,11 @@ const { chromium } = require("playwright");
     }
   });
 
-  await page.goto("http://localhost:8123/app/index.html?duration=30000&debug=1", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=30000&debug=1", { waitUntil: "load" });
   await page.waitForTimeout(300);
   await page.click('.mode-card[data-mode="gridshot"]');
   await page.click("#home-start");
+  await page.mouse.click(640, 400); // the drill only starts once the canvas takes pointer lock
   await page.waitForTimeout(300);
 
   const state0 = await page.evaluate(() => {

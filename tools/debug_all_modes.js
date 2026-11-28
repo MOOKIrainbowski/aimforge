@@ -3,7 +3,7 @@ const { chromium } = require("playwright");
 const MODES = ["gridshot", "tracking", "switching", "reaction"];
 
 async function playMode(page, mode) {
-  await page.goto("http://localhost:8123/app/index.html?duration=2500", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=2500", { waitUntil: "load" });
   await page.waitForTimeout(300);
 
   await page.click(`.mode-card[data-mode="${mode}"]`);
