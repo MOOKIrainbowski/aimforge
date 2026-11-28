@@ -48,6 +48,8 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-29 | T11 | r4 CR | r3 fixed carbine/smg/smg2/pistol2/rifle (clean mags); generated mags misplaced: sniper above the gun, rifle2 inside the stock, pistol mag oversized + loose plate → worker-a
+2026-11-29 | T12 | NEEDS_LEAD answered | muzzle devices fixed (r2); breacher silhouette 14.6% → add an accessory; smg2 hand penetration 12.5% → clear the grip zones; no IK change. Skins must be rebuilt from the final T11 v2 files before merge
 2026-11-29 | - | cleanup + rule | human: delete unused code/folders → removed merged worktrees aimforge-f4/f5/t9/t13 + branches, tools/debug_aimonsite.js, debug_visual.js, debug_visual_light.js (manual-only, not in SUITE), ignored tools/*.png. aimforge-fix2 still held by an old reviewer http.server 8181 (kill denied by policy; human to run). New rule in AGENTS.md: features developed in place in aimforge after a git-archive snapshot in backups/ (git-ignored); T10–T12 finish in their worktrees, then those go too
 2026-11-29 | T11 | r3 CR | island split fixed the rifle only; fused mags (smg/smg2/carbine) still shard, rifle2/sniper/pistol 'mag' = stock/grip chunks → boolean cuts for exposed mags, generated mags for pistols and bolt rifles (docs/reviews/T11-r3.md, in the T11 worktree)
 2026-11-29 | T12 | r2 CR | slabs and single colour fixed; floating muzzle devices → codex t1m
