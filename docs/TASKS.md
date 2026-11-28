@@ -21,7 +21,7 @@ agents:                 # name → pane id (parsed from herdr JSON) → cwd
 
 | ID | title | owner | state | branch | worktree | port | files (globs, no overlap) | acceptance | depends_on | review_round | notes |
 |----|-------|-------|-------|--------|----------|------|---------------------------|------------|------------|--------------|-------|
-| F1 | Test/lint harness; PORT-aware tools; fix 6 broken debug tools | lead | TODO | feat/f1-test-harness | C:\Users\hanse\OneDrive\Desktop\aimforge-f1 | 8124 | package.json, package-lock.json, tools/run_tests.js, tools/lint.js, tools/debug_*.js | `npm run lint` and `npm test` green on main; tools read PORT env (default 8123); the 6 tools from conversation.md pass | - | 0 | |
+| F1 | Test/lint harness; PORT-aware tools; fix 6 broken debug tools | lead | IMPL_DONE | feat/f1-test-harness | C:\Users\hanse\OneDrive\Desktop\aimforge-f1 | 8124 | package.json, package-lock.json, tools/run_tests.js, tools/lint.js, tools/debug_*.js | `npm run lint` and `npm test` green on main; tools read PORT env (default 8123); the 6 tools from conversation.md pass | - | 0 | handoff docs/handoff/F1.md; lint 83/83, test 25/25; awaiting reviewer (needs herdr) |
 | R1 | Research: 2025-26 game/SaaS UI-UX trends (landing, app home, HUD) | research | TODO | - | repo_root | - | docs/research/ui-trends.md | report per research.md template, >=10 cited sources, concrete patterns to adopt/avoid | - | 0 | |
 | R2 | Research: CC0 gun models, rigged FPS arms, gun/foley recordings, music | research | TODO | - | repo_root | - | docs/research/assets.md | each candidate: URL, licence verified on page, format, size, quality verdict; pick list per weapon | - | 0 | |
 | D1 | Design handoff: tokens, type, motion, components, landing + home wireframes | lead | TODO | feat/d1-design-handoff | C:\Users\hanse\OneDrive\Desktop\aimforge-d1 | - | docs/design/** | DESIGN.md complete; HTML mockup published as artifact; human approves direction (H2) | R1 | 0 | |
@@ -37,5 +37,6 @@ agents:                 # name → pane id (parsed from herdr JSON) → cwd
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | F1 | TODO→IMPL_DONE | 3 commits on feat/f1-test-harness (809d822); review blocked: lead session outside herdr
 2026-11-28 | - | - | H1 APPROVED by human: mode A (herdr team), 4 weapons incl. new LMG class confirmed, Blender 5.3 installed
 2026-11-28 | - | - | Phase 0 bootstrap committed; PLAN + tasks drafted; waiting H1
