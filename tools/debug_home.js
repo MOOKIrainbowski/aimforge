@@ -9,7 +9,7 @@ const { chromium } = require("playwright");
 // The account half reuses the mocked Supabase from tools/debug_auth.js so it
 // runs without a project.
 
-const BASE = "http://localhost:8123/app/index.html?debug=1";
+const BASE = (process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?debug=1";
 const FAKE_URL = "https://project.supabase.test";
 
 let failures = 0;

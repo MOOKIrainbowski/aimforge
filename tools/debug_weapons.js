@@ -12,7 +12,7 @@ const { chromium } = require("playwright");
 // testing ammo has to turn it on first — see withMagazineLimit(). Section 7
 // covers the default itself.
 
-const BASE = "http://localhost:8123/app/index.html?duration=30000&debug=1";
+const BASE = (process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=30000&debug=1";
 
 let failures = 0;
 function check(label, condition, detail) {

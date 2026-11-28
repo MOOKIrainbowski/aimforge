@@ -19,7 +19,7 @@ const { chromium } = require("playwright");
   const messages = [];
   page.on("pageerror", (err) => messages.push(`[pageerror] ${err.message}`));
 
-  await page.goto("http://localhost:8123/app/index.html?duration=2000", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=2000", { waitUntil: "load" });
   await page.waitForTimeout(300);
 
   // 1. Home screen should be visible initially, canvas should NOT be locked yet.
@@ -34,6 +34,7 @@ const { chromium } = require("playwright");
   await page.click('#difficulty-group button[data-difficulty="hard"]');
   await page.click('#duration-group button[data-duration="30000"]');
   await page.click("#home-start");
+  await page.mouse.click(640, 400); // the drill only starts once the canvas takes pointer lock
   await page.waitForTimeout(400);
 
   const lockedAfterStart = await page.evaluate(() => document.pointerLockElement !== null);

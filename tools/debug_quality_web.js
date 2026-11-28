@@ -21,7 +21,7 @@ const { chromium } = require("playwright");
     if (msg.type() === "error") pageErrors.push(`console: ${msg.text()}`);
   });
 
-  await page.goto("http://localhost:8123/app/index.html?debug=1&duration=3000", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?debug=1&duration=3000", { waitUntil: "load" });
   await page.waitForTimeout(400);
   await page.click('.mode-card[data-mode="gridshot"]');
   await page.click("#home-start");

@@ -15,7 +15,7 @@ const { chromium } = require("playwright");
       // Nothing to do; the tour will open and the run will say so.
     }
   });
-  await page.goto("http://localhost:8123/app/index.html", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html", { waitUntil: "load" });
   await page.waitForTimeout(300);
   await page.evaluate(() => (document.documentElement.dataset.theme = "light"));
   await page.waitForTimeout(150);

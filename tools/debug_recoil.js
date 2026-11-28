@@ -14,7 +14,7 @@ const { chromium } = require("playwright");
 // what each weapon's pattern should add up to. This owns whether the
 // mechanic works at all.
 
-const BASE = "http://localhost:8123/app/index.html?duration=30000&debug=1";
+const BASE = (process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=30000&debug=1";
 
 let failures = 0;
 function check(label, condition, detail) {

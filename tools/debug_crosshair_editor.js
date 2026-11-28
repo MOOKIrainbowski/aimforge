@@ -18,7 +18,7 @@ const { chromium } = require("playwright");
   const pageErrors = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
 
-  await page.goto("http://localhost:8123/app/index.html", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html", { waitUntil: "load" });
   await page.waitForTimeout(300);
 
   await page.click("#home-crosshair");

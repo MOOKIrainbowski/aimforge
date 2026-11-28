@@ -3,6 +3,7 @@ const { chromium } = require("playwright");
 async function playOneSession(page, mode) {
   await page.click(`.mode-card[data-mode="${mode}"]`);
   await page.click("#home-start");
+  await page.mouse.click(640, 400); // the drill only starts once the canvas takes pointer lock
   await page.waitForTimeout(300);
   await page.waitForTimeout(2300); // duration=2000 override + margin
   await page.click("#summary-menu");
@@ -25,7 +26,7 @@ async function playOneSession(page, mode) {
     }
   });
 
-  await page.goto("http://localhost:8123/app/index.html?duration=2000", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=2000", { waitUntil: "load" });
   await page.waitForTimeout(300);
 
   await playOneSession(page, "gridshot");

@@ -17,9 +17,12 @@ const { chromium } = require("playwright");
     }
   });
 
-  await page.goto("http://localhost:8123/app/index.html?duration=120000", { waitUntil: "load" });
+  await page.goto((process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?duration=120000", { waitUntil: "load" });
   await page.waitForTimeout(300);
-  await page.click("#scene", { position: { x: 683, y: 384 } });
+  // The range opens from the home screen now; the canvas click then takes pointer lock.
+  await page.click(".mode-card[data-mode=\"gridshot\"]");
+  await page.click("#home-start");
+  await page.mouse.click(683, 384);
   await page.waitForTimeout(300);
 
   const lockedAfterClick = await page.evaluate(() => document.pointerLockElement !== null);
@@ -34,8 +37,9 @@ const { chromium } = require("playwright");
   await page.evaluate(() => document.exitPointerLock());
   await page.waitForTimeout(300);
 
-  const hintText = await page.evaluate(() => document.getElementById("lock-hint").textContent);
-  console.log(`Hint text after Esc mid-session: "${hintText}"`);
+  // The old #lock-hint overlay became the pause screen.
+  const paused = await page.evaluate(() => !document.getElementById("pause-screen").classList.contains("hidden"));
+  console.log(`  [${paused ? "PASS" : "FAIL"}] pause screen shown after Esc mid-session`);
 
   await page.screenshot({ path: __dirname + "/aimonsite_dpr_paused.png" });
 

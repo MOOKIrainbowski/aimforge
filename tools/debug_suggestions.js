@@ -15,7 +15,7 @@ const { chromium } = require("playwright");
 // account there is nothing to read and nowhere to write. Sections 1 and 6
 // cover both sides of that gate.
 
-const BASE = "http://localhost:8123/app/index.html?debug=1&admin=1";
+const BASE = (process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?debug=1&admin=1";
 
 let failures = 0;
 function check(label, condition, detail) {

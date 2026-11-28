@@ -22,7 +22,7 @@ const { chromium } = require("playwright");
 // The invariants are asserted at the bottom and are what stops these numbers
 // silently rotting again.
 
-const BASE = "http://localhost:8123/app/index.html?debug=1";
+const BASE = (process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`) + "/app/index.html?debug=1";
 const HIP_FOV = 96; // core/rangeConfig.js's default
 const RANGE_M = 8; // roughly how far the spawn wall is from the player
 
