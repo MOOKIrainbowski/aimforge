@@ -163,7 +163,7 @@ async function setupHeadlessSession(page, weaponId, mode, { magazineLimit = true
   await page.waitForTimeout(200);
   check("B opens it before the session has even started", await page.$eval("#weapon-screen", (el) => !el.classList.contains("hidden")));
   const cards = await page.$$eval(".weapon-option", (els) => els.map((e) => e.dataset.weapon));
-  check("all eight weapons offered", cards.length === 8, cards.join(", "));
+  check("all twelve weapons offered", cards.length === 12, cards.join(", "));
   check("a weapon is preselected", (await page.$$(".weapon-option.selected")).length === 1);
   await page.keyboard.press("KeyB");
   await page.waitForTimeout(200);
@@ -534,6 +534,63 @@ async function setupHeadlessSession(page, weaponId, mode, { magazineLimit = true
     `${Math.round(beforeSwap.remaining)}ms -> ${Math.round(afterSwap.remaining)}ms`
   );
   check("the choice is remembered for next time", afterSwap.stored === "sniper", afterSwap.stored);
+
+  console.log("\n12. Every weapon loads; burst and spin-up fire as specified (F2)");
+  const loaded = await page.evaluate(async () => {
+    const base = new URL("../core/", location.href).href;
+    const { WEAPON_ORDER, WEAPONS } = await import(`${base}weapons.js`);
+    const { loadWeaponModel } = await import(`${base}weaponAssets.js`);
+    const out = {};
+    for (const id of WEAPON_ORDER) out[id] = Boolean(await loadWeaponModel(id)) && typeof WEAPONS[id].class === "string";
+    return out;
+  });
+  const missing = Object.entries(loaded).filter(([, ok]) => !ok).map(([id]) => id);
+  check("all 12 models load and every weapon has a class", Object.keys(loaded).length === 12 && missing.length === 0, missing.join(", ") || "all ok");
+
+  // Samples drill.shotsTotal on a timer while the page fires, so the cadence
+  // of the real frame loop is measured rather than the runtime in isolation.
+  async function fireAndSample(page, holdMs) {
+    await page.evaluate(() => {
+      window.__shotSamples = [];
+      const t0 = performance.now();
+      window.__shotTimer = setInterval(() => {
+        window.__shotSamples.push({ t: performance.now() - t0, shots: window.__aimonsiteDebug.drill.shotsTotal });
+      }, 20);
+    });
+    await page.mouse.down();
+    await page.waitForTimeout(holdMs);
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    return page.evaluate(() => {
+      clearInterval(window.__shotTimer);
+      return window.__shotSamples;
+    });
+  }
+  const shotsBetween = (samples, from, to) => {
+    const at = (t) => (samples.find((x) => x.t >= t) ?? samples[samples.length - 1]).shots;
+    return at(to) - at(from);
+  };
+
+  for (const [id, holdMs] of [["pistol2", 30], ["lmg", 1700]]) {
+    await withWeapon(page, id);
+    await page.goto(BASE, { waitUntil: "load" });
+    await page.waitForFunction(() => Boolean(window.__aimonsiteDebug), null, { timeout: 15000 });
+    await page.click('.mode-card[data-mode="gridshot"]');
+    await page.click("#home-start");
+    await page.waitForTimeout(200);
+    await page.mouse.click(640, 400);
+    await page.waitForTimeout(400);
+    const before = await page.evaluate(() => window.__aimonsiteDebug.drill.shotsTotal);
+    const samples = await fireAndSample(page, holdMs);
+    const total = samples[samples.length - 1].shots - before;
+    if (id === "pistol2") {
+      check("Viper: one quick click fires exactly a 3-round burst", total === 3, `shots=${total}`);
+    } else {
+      const early = shotsBetween(samples, 0, 400);
+      const late = shotsBetween(samples, 1200, 1600);
+      check("Anvil: fires slower while spinning up than at full rate", early < late, `first 400ms=${early} vs 1200-1600ms=${late}`);
+    }
+  }
 
   console.log(`\n${failures === 0 ? "All checks passed." : `${failures} check(s) FAILED.`}`);
   await browser.close();

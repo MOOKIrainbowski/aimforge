@@ -110,6 +110,18 @@ async function measure(page) {
           maxDrift = Math.max(maxDrift, Math.abs(drift));
         }
 
+        // Burst and spin-up cadence, fired through the real runtime as fast as
+        // it allows: the gaps between consecutive rounds.
+        const cadence = new WeaponRuntime(weapon, { magazineLimit: false });
+        const gaps = [];
+        let at = 1000;
+        for (let shot = 0; shot < 40; shot++) {
+          cadence.consume(at);
+          const next = Math.max(cadence.nextShotAt, cadence.cycleUntil);
+          gaps.push(next - at);
+          at = next;
+        }
+
         const hipCamera = cameraAt(hipFov);
         const adsCamera = cameraAt(weapon.adsFov);
 
@@ -136,6 +148,11 @@ async function measure(page) {
           adsDeg: meanFirstShotDeg(weapon, adsCamera, 1),
           spreadDeg: weapon.spreadDeg,
           pellets: weapon.pellets,
+          weaponClass: weapon.class,
+          reloadMs: weapon.reloadMs,
+          burst: weapon.burst,
+          spinUpMs: weapon.spinUpMs,
+          gaps,
         };
       });
     },
@@ -267,6 +284,43 @@ async function measure(page) {
     "a shell's cone is wider than any aimable weapon's hip-fire error",
     byId.shotgun.spreadDeg > Math.max(...aimable.map((r) => r.hipDeg)),
     `${fmt(byId.shotgun.spreadDeg, 1)}° vs worst hip ${fmt(Math.max(...aimable.map((r) => r.hipDeg)))}°`
+  );
+
+  // The four weapons added in F2, each asserted on the one trait that is its
+  // reason to exist.
+  const all = (pred) => rows.every(pred);
+  check("every weapon has a class", all((r) => typeof r.weaponClass === "string"), rows.map((r) => r.weaponClass).join(","));
+  check(
+    "Viper fires a 3-round burst, then waits out rpm",
+    byId.pistol2.gaps[0] === 60 && byId.pistol2.gaps[1] === 60 && byId.pistol2.gaps[2] === 250 && byId.pistol2.gaps[3] === 60,
+    byId.pistol2.gaps.slice(0, 4).join("/") + "ms"
+  );
+  check(
+    "Viper groups its burst: lower ADS error than the pistol",
+    byId.pistol2.adsDeg < byId.pistol.adsDeg,
+    `${fmt(byId.pistol2.adsDeg)}° vs ${fmt(byId.pistol.adsDeg)}°`
+  );
+  check("Hornet has the highest rate of fire", all((r) => r.id === "smg2" || r.rpm < byId.smg2.rpm), `${byId.smg2.rpm} rpm`);
+  check("Hornet reloads fastest", all((r) => r.id === "smg2" || r.reloadMs > byId.smg2.reloadMs), `${byId.smg2.reloadMs}ms`);
+  check("Hornet blooms hardest", all((r) => r.id === "smg2" || r.capDeg < byId.smg2.capDeg), `cap ${byId.smg2.capDeg}°`);
+  check("Warden is exact when scoped", byId.rifle2.adsDeg < 0.02, `${fmt(byId.rifle2.adsDeg, 3)}°`);
+  check(
+    "Warden pays for a fast follow-up: more bloom per shot than the rifle",
+    byId.rifle2.bloomPerShot > byId.rifle.bloomPerShot,
+    `${byId.rifle2.bloomPerShot}° vs ${byId.rifle.bloomPerShot}°`
+  );
+  check("Anvil carries the biggest magazine", all((r) => r.id === "lmg" || r.magazine < byId.lmg.magazine), `${byId.lmg.magazine}`);
+  check("Anvil has the longest reload", all((r) => r.id === "lmg" || r.reloadMs < byId.lmg.reloadMs), `${byId.lmg.reloadMs}ms`);
+  const lmgGaps = byId.lmg.gaps;
+  check(
+    "Anvil spins up: the first gap is over twice the last",
+    lmgGaps[0] > 2 * lmgGaps[lmgGaps.length - 1] && Math.abs(lmgGaps[lmgGaps.length - 1] - 80) < 0.5,
+    `${fmt(lmgGaps[0], 0)}ms -> ${fmt(lmgGaps[lmgGaps.length - 1], 0)}ms`
+  );
+  check(
+    "Anvil kicks gentlest per shot of any automatic",
+    autos.every((r) => r.id === "lmg" || r.riseDeg / r.magazine > byId.lmg.riseDeg / byId.lmg.magazine),
+    `${fmt(byId.lmg.riseDeg / byId.lmg.magazine, 3)}°/shot`
   );
 
   console.log(failures === 0 ? "\nAll invariants hold." : `\n${failures} invariant(s) BROKEN.`);
