@@ -38,6 +38,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | - | codex t1m back with ~4% quota (human); small support tasks only. First: i18n orphan list → docs/research/i18n-orphans.md (for T7)
 2026-11-28 | T8 | new | human request: after dev + deploy, keep only the latest aimforge folder; delete worktrees, merged branches, obsolete dev files (list first, H3 confirm)
 2026-11-28 | T1 | →MERGED | T1-r1 approve (worker-b); main lint 91/91 test 28/28
 2026-11-28 | T2 | →IN_REVIEW | review → worker-b
