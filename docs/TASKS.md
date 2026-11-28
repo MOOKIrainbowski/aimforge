@@ -21,9 +21,9 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 | ID | title | owner | state | branch | worktree | port | files (globs, no overlap) | acceptance | depends_on | review_round | notes |
 |----|-------|-------|-------|--------|----------|------|---------------------------|------------|------------|--------------|-------|
 | F1 | Test/lint harness; PORT-aware tools; fix 6 broken debug tools | lead | IN_REVIEW | feat/f1-test-harness | C:\Users\hanse\OneDrive\Desktop\aimforge-f1 | 8124 | package.json, package-lock.json, tools/run_tests.js, tools/lint.js, tools/debug_*.js | `npm run lint` and `npm test` green on main; tools read PORT env (default 8123); the 6 tools from conversation.md pass | - | 0 | handoff docs/handoff/F1.md; lint 83/83, test 25/25; awaiting reviewer (needs herdr) |
-| R1 | Research: 2025-26 game/SaaS UI-UX trends (landing, app home, HUD) | lead | IN_PROGRESS | - | repo_root | - | docs/research/ui-trends.md | report per research.md template, >=10 cited sources, concrete patterns to adopt/avoid | - | 0 | |
-| R2 | Research: CC0 gun models, rigged FPS arms, gun/foley recordings, music | worker-a | IN_PROGRESS | - | repo_root | - | docs/research/assets.md | each candidate: URL, licence verified on page, format, size, quality verdict; pick list per weapon | - | 0 | |
-| D1 | Design handoff: tokens, type, motion, components, landing + home wireframes | lead | TODO | feat/d1-design-handoff | C:\Users\hanse\OneDrive\Desktop\aimforge-d1 | - | docs/design/** | DESIGN.md complete; HTML mockup published as artifact; human approves direction (H2) | R1 | 0 | |
+| R1 | Research: 2025-26 game/SaaS UI-UX trends (landing, app home, HUD) | lead | MERGED | - | repo_root | - | docs/research/ui-trends.md | report per research.md template, >=10 cited sources, concrete patterns to adopt/avoid | - | 0 | |
+| R2 | Research: CC0 gun models, rigged FPS arms, gun/foley recordings, music | worker-a | BLOCKED | - | repo_root | - | docs/research/assets.md | each candidate: URL, licence verified on page, format, size, quality verdict; pick list per weapon | - | 0 | |
+| D1 | Design handoff: tokens, type, motion, components, landing + home wireframes | lead | IN_PROGRESS | feat/d1-design-handoff | C:\Users\hanse\OneDrive\Desktop\aimforge-d1 | - | docs/design/** | DESIGN.md complete; HTML mockup published as artifact; human approves direction (H2) | R1 | 0 | |
 | F2 | Weapon foundation: class/burst/spinUp/grip/skin schema, 4 new weapons, split weaponModel.js, CREDITS | lead | TODO | feat/f2-weapon-foundation | C:\Users\hanse\OneDrive\Desktop\aimforge-f2 | 8125 | core/weapons.js, core/weaponRuntime.js, core/weaponModel.js, core/weaponAssets.js, core/viewmodel.js, core/i18n.js, vendor/CREDITS.md, tools/tune_weapons.js, tools/debug_weapons.js | 12 weapons load and fire; burst + spin-up proven in debug_weapons; tune_weapons asserts identities; no behaviour change for old 8 | F1, R2 | 0 | |
 | F3 | Shared UI strings (KO/EN) for landing + home per D1 | lead | TODO | feat/f3-ui-strings | C:\Users\hanse\OneDrive\Desktop\aimforge-f3 | - | core/i18n.js | all D1 copy keys exist in both languages; no orphan keys used by T1/T2 | D1, F2 | 0 | |
 | T1 | Landing page rebuild | worker-a | TODO | feat/t1-landing | C:\Users\hanse\OneDrive\Desktop\aimforge-t1 | 8126 | index.html, favicon.svg, assets/landing/**, tools/debug_landing.js | matches D1; Lighthouse perf >=85 desktop; text volume <=40% of current; KO/EN + theme work; 0 console errors at 375/1440px | D1, F3 | 0 | |
@@ -36,6 +36,9 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | D1 | TODO→IN_PROGRESS | lead, from docs/research/ui-trends.md
+2026-11-28 | R2 | IN_PROGRESS→BLOCKED | opencode waits on web-search permission dialog (H2, human only)
+2026-11-28 | R1 | IN_PROGRESS→MERGED | docs/research/ui-trends.md (lead-authored research, no code)
 2026-11-28 | F1 | IMPL_DONE→IN_REVIEW | sent to reviewer t1m (codex)
 2026-11-28 | R1,R2 | TODO→IN_PROGRESS | agy unusable; R2→opencode t1n, R1→lead
 2026-11-28 | F1 | TODO→IMPL_DONE | 3 commits on feat/f1-test-harness (809d822); review blocked: lead session outside herdr
