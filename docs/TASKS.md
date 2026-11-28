@@ -38,6 +38,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | T7 | follow-up merged | revolver/breacher renamed *-cc0.glb (vercel immutable /vendor/ cache); codex r1 CR (query ignored by CDN), r2 approve; main lint 97/97 test 32/32. Ready for H3
 2026-11-28 | T7 | →MERGED | T7-r1 approve; main lint 97/97 + desktop shell, test 32/32; next: H3 push/deploy, then T8 cleanup
 2026-11-28 | T6 | →MERGED | T6-r2 approve; main test 30/30
 2026-11-28 | T7 | TODO→IN_REVIEW | lead: desktop shell build bug, stale tutorial copy, 93 unused keys; debug_i18n + debug_desktop_shell; test 32/32; review → worker-b
