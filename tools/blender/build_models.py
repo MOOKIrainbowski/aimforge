@@ -96,7 +96,10 @@ def kitbash_lmg(info):
     add_cyl("shroud", at(0.78, lo.z + 0.68 * H), 0.075 * H, 0.32 * L, rot, dark, 16)
     # folded bipod legs under the muzzle
     for side in (-1, 1):
-        add_cyl(f"bipod_{side}", at(0.86, lo.z + 0.34 * H, side * 0.025 * L), 0.018 * H, 0.22 * L, rot, dark, 8)
+        add_cyl(f"bipod_{side}", at(0.86, lo.z + 0.55 * H, side * 0.025 * L), 0.018 * H, 0.22 * L, rot, dark, 8)
+    # bracket tying the folded legs to the shroud
+    d = [0.0, 0.0, 0.0]; d[a] = 0.04 * L; d[1 - a] = 0.07 * L; d[2] = 0.14 * H
+    add_box("bipod_mount", at(0.95, lo.z + 0.6 * H), d, dark)
 
 def run():
     os.makedirs(out, exist_ok=True)

@@ -66,19 +66,20 @@ function check(label, condition, detail) {
       const pbr = mats.length > 0 && mats.every((m) => m.isMeshStandardMaterial && m.roughnessMap && m.normalMap && m.envMap);
       const first = mats[0];
       const before = first && { color: first.color.getHex(), metalness: first.metalness };
-      // Snapshot for the contact sheet: default finish (top row), then skinned (bottom row).
-      const snapshot = () => {
-        const copy = model.object.clone(true);
-        copy.traverse((c) => { if (c.isMesh) c.material = c.material.clone(); });
-        return copy;
-      };
-      const top = snapshot();
+      // Skins go on clones, exactly as the viewmodel and thumbnails use the
+      // cached model: default finish on the top row, skinned on the bottom.
+      const top = model.object.clone();
+      const bottom = model.object.clone();
       const skin = WEAPONS[id].skin;
-      applySkin(model.object, skin);
-      const skinned = first && { color: first.color.getHex(), metalness: first.metalness, mapped: skin.material.pattern === "solid" || Boolean(first.map) };
-      const bottom = snapshot();
-      applySkin(model.object, null);
-      const restored = first && { color: first.color.getHex(), metalness: first.metalness };
+      const firstOf = (obj) => { let m = null; obj.traverse((c) => { if (!m && c.isMesh) m = c.material; }); return m; };
+      applySkin(bottom, skin);
+      const sm = firstOf(bottom);
+      const skinned = sm && { color: sm.color.getHex(), metalness: sm.metalness, mapped: skin.material.pattern === "solid" || Boolean(sm.map) };
+      const cacheUntouched = first.color.getHex() === before.color && first.metalness === before.metalness && firstOf(top) === first;
+      applySkin(bottom, null);
+      const rm = firstOf(bottom);
+      const restored = { color: rm.color.getHex(), metalness: rm.metalness, cacheUntouched };
+      applySkin(bottom, skin);
       const col = -5.6 + (i % 12) * 1.02;
       for (const [obj, y] of [[top, 0.9], [bottom, -1.0]]) {
         // The model's own rotation is its modelYaw correction; turn a holder instead.
@@ -99,9 +100,9 @@ function check(label, condition, detail) {
     check(`${id}: loads in under 1.5s`, r.ms < 1500, `${r.ms.toFixed(0)}ms`);
     check(`${id}: every part is PBR (roughness + normal + env map)`, r.pbr, `${r.meshes} meshes`);
     check(
-      `${id}: its skin changes colour and metalness, and comes off again`,
+      `${id}: a clone takes its skin and gives it back, the cached model untouched`,
       r.skinned && r.skinned.mapped && (r.skinned.color !== r.before.color || r.skinned.metalness !== r.before.metalness) &&
-        r.restored.color === r.before.color && r.restored.metalness === r.before.metalness,
+        r.restored.color === r.before.color && r.restored.metalness === r.before.metalness && r.restored.cacheUntouched,
       JSON.stringify(r.skinned)
     );
   }

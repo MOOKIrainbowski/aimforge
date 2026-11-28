@@ -218,6 +218,14 @@ const SURFACE = {
   wood: { metalness: 0.0, roughness: 0.7, normalScale: 0.3 },
 };
 
+// Each part's default finish, keyed by its geometry. Object3D.clone() shares
+// geometry but JSON-copies userData (which would turn a Color into a number),
+// so this survives the clones the viewmodel and thumbnails make.
+const baseOf = new WeakMap();
+// Which mesh a material belongs to once applySkin has made it private, so a
+// clone never mutates the material it shares with the cached model.
+const ownerOf = new WeakMap();
+
 // Replaces every mesh's flat material with a PBR one. The model is already
 // normalised (length 1), so the UVs come out at the same scale on every gun.
 export function applyPbr(root) {
@@ -226,11 +234,13 @@ export function applyPbr(root) {
   root.traverse((child) => {
     if (!child.isMesh) return;
     const geometry = child.geometry;
-    if (!geometry.attributes.uv) boxUVs(geometry);
+    const source = child.material;
+    // Keep authored UVs only where a texture depends on them; everything else
+    // is re-projected so grain and patterns have one texel density.
+    if (!geometry.attributes.uv || !source.map) boxUVs(geometry);
     // Scale UVs by the mesh's own world scale so the grain is the same size on every part.
     const s = child.getWorldScale(new THREE.Vector3());
     const repeat = UV_SCALE * Math.max(s.x, s.y, s.z);
-    const source = child.material;
     const base = (source.color ?? new THREE.Color(0x777777)).clone();
     const kind = surfaceOf(base);
     const spec = SURFACE[kind];
@@ -238,7 +248,7 @@ export function applyPbr(root) {
     const normalMap = maps.normal.clone();
     for (const t of [roughnessMap, normalMap]) t.repeat.set(repeat, repeat);
     child.material = new THREE.MeshStandardMaterial({
-      name: `${kind}`,
+      name: kind,
       color: base,
       map: source.map ?? null,
       metalness: spec.metalness,
@@ -249,19 +259,27 @@ export function applyPbr(root) {
       envMap: studioEnv(),
       envMapIntensity: 0.9,
     });
-    child.userData.pbrBase = { color: base, kind, repeat, map: source.map ?? null };
+    baseOf.set(geometry, { color: base, kind, repeat, map: source.map ?? null });
+    if (source.map) source.map = null; // the texture lives on in the new material
     source.dispose?.();
   });
   return root;
 }
 
-// Applies a skin from weapons.js (`skin.material`) to a PBR'd model, or puts
-// the weapon's own finish back with `null`. Mutates the model's materials in
-// place, so callers re-apply on every weapon switch rather than caching.
+// Applies a skin from weapons.js (`skin.material`) to a PBR'd model (or any
+// clone of one), or puts the weapon's own finish back with `null`. The first
+// call on a clone gives each of its meshes a private material, so the cached
+// model and other clones keep their own finish.
 export function applySkin(root, skin) {
   root.traverse((child) => {
-    const base = child.userData?.pbrBase;
-    if (!child.isMesh || !base) return;
+    const base = child.isMesh && baseOf.get(child.geometry);
+    if (!base) return;
+    if (ownerOf.get(child.material) !== child) {
+      child.material = child.material.clone();
+      ownerOf.set(child.material, child);
+    } else if (child.material.map && child.material.map !== base.map) {
+      child.material.map.dispose(); // this mesh's pattern clone from its previous skin
+    }
     const m = child.material;
     if (!skin) {
       const spec = SURFACE[base.kind];
@@ -271,10 +289,9 @@ export function applySkin(root, skin) {
       m.roughness = spec.roughness;
     } else {
       const mat = skin.material;
-      const tint = new THREE.Color(mat.albedoTint);
       // Keep the part's own light/dark so receiver, grip and barrel stay readable.
       const lum = base.color.getHSL({}).l;
-      m.color.copy(tint).multiplyScalar(0.55 + lum);
+      m.color.set(mat.albedoTint).multiplyScalar(0.55 + lum);
       const pattern = patternTexture(mat.pattern);
       m.map = pattern ? pattern.clone() : null;
       if (m.map) m.map.repeat.set(base.repeat / 3, base.repeat / 3);
