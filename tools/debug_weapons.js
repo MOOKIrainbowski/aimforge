@@ -544,11 +544,19 @@ async function setupHeadlessSession(page, weaponId, mode, { magazineLimit = true
     const { WEAPON_ORDER, WEAPONS } = await import(`${base}weapons.js`);
     const { loadWeaponModel } = await import(`${base}weaponAssets.js`);
     const out = {};
-    for (const id of WEAPON_ORDER) out[id] = Boolean(await loadWeaponModel(id)) && typeof WEAPONS[id].class === "string";
+    const KINDS = ["mag", "boltMag", "tube", "breakOpen", "revolver", "box"];
+    for (const id of WEAPON_ORDER) {
+      const model = await loadWeaponModel(id);
+      const w = WEAPONS[id];
+      out[id] = { ok: Boolean(model) && typeof w.class === "string" && KINDS.includes(w.reload?.kind), width: model?.width ?? 0, long: ["rifle", "sniper", "shotgun"].includes(w.class) };
+    }
     return out;
   });
-  const missing = Object.entries(loaded).filter(([, ok]) => !ok).map(([id]) => id);
-  check("all 12 models load and every weapon has a class", Object.keys(loaded).length === 12 && missing.length === 0, missing.join(", ") || "all ok");
+  const missing = Object.entries(loaded).filter(([, r]) => !r.ok).map(([id]) => id);
+  check("all 12 models load; every weapon has a class and a reload kind", Object.keys(loaded).length === 12 && missing.length === 0, missing.join(", ") || "all ok");
+  // v2 (human 2026-11-28): long guns looked paper-thin in ADS; `viewWidth` brings them to >= 0.075 of their length.
+  const thin = Object.entries(loaded).filter(([, r]) => r.long && r.width < 0.075).map(([id, r]) => `${id} ${r.width.toFixed(3)}`);
+  check("long guns are at least 0.075 of their length wide", thin.length === 0, thin.join(", ") || "all ok");
 
   // Samples drill.shotsTotal on a timer while the page fires, so the cadence
   // of the real frame loop is measured rather than the runtime in isolation.
