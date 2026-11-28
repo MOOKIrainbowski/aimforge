@@ -475,7 +475,7 @@ export const WEAPONS = {
     skin: { id: "pistol2_venom", material: { albedoTint: "#5fbf3a", pattern: "hex", metalness: 0.4, roughness: 0.4 }, anim: "speed" },
     model: "pistol2",
     modelYaw: 90 * DEG,
-    viewLength: 0.9,
+    viewLength: 0.8,
     viewOffsetY: 0.11,
     fireMode: "burst",
     burst: { count: 3, intervalMs: 60 },
