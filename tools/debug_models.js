@@ -111,10 +111,14 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       return total / (a.length * 255);
     };
 
-    // Mirrors normalize() in core/weaponAssets.js, applied to the new file.
-    const loadV2 = async (id) => {
+    // Shared raw normaliser: the yaw/length/centre steps of core/weaponAssets.js
+    // normalize(), but WITHOUT F4's `viewWidth` outer group. parts.json and the
+    // v1/v2 rest-pose comparison are both in that pre-width frame, so both
+    // files must come through this one helper: comparing loadWeaponModel()'s
+    // widened v1 with a raw v2 failed after F4 landed (rifle 0.022, smg 0.006).
+    const loadNormalized = async (id, fileName) => {
       const weapon = WEAPONS[id];
-      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/vendor/models/${id}-v2.glb`);
+      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/vendor/models/${fileName}`);
       const root = gltf.scene;
       const oriented = new THREE.Group();
       oriented.rotation.y = weapon.modelYaw;
@@ -167,9 +171,11 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       }
       out.weapons[id] = { ms, pbr, before, skinned, restored, meshes: mats.length };
 
-      // T11: load the parted file and check the manifest against the scene.
+      // T11: both files go through the same raw normaliser so bounds/pixels
+      // describe the split itself, not F4's per-weapon view width.
+      const v1 = await loadNormalized(id, `${WEAPONS[id].model}.glb`);
       const v0 = performance.now();
-      const v2 = await loadV2(id);
+      const v2 = await loadNormalized(id, `${id}-v2.glb`);
       v2.updateMatrixWorld(true);
       const entries = partsManifest[id] || {};
       const parts = Object.entries(entries).map(([name, meta]) => {
@@ -186,12 +192,12 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       });
       const v2mats = [];
       v2.traverse((c) => c.isMesh && v2mats.push(c.material));
-      const box1 = new THREE.Box3().setFromObject(model.object);
+      const box1 = new THREE.Box3().setFromObject(v1);
       const box2 = new THREE.Box3().setFromObject(v2);
       const boxErr = Math.max(box1.min.distanceTo(box2.min), box1.max.distanceTo(box2.max));
       out.v2[id] = {
         ms: performance.now() - v0, parts, boxErr,
-        pixelDiff: diff(pixels(model.object), pixels(v2)),
+        pixelDiff: diff(pixels(v1), pixels(v2)),
         pbr: v2mats.length > 0 && v2mats.every((m) => m.isMeshStandardMaterial && m.roughnessMap && m.normalMap && m.envMap),
         meshes: v2mats.length,
       };
