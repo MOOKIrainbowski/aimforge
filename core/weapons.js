@@ -120,10 +120,16 @@ const DEG = Math.PI / 180;
 // short enough to hang below the frame at the shared hold height. It applies
 // to the hip pose only — the aimed pose is derived from the scope lens and
 // must not be nudged out from under it.
-// `viewWidth` widens the model across the barrel (x only, applied in
-// weaponAssets.js normalize). The thin long guns read as paper cut-outs in
-// ADS at their source proportions (rifle width/length 0.036); v2 brings the
-// long guns to ~0.08, chunkier than real life on purpose, as shooters do.
+// `viewLength` follows real-world length (T15, human 2026-11-29: the Warden
+// and the sniper read as toys next to the rest): 2.4 units per metre — AK
+// 0.88 m → 2.11, M4 0.84 → 2.02, bolt sniper 1.20 → 2.88, DMR/LMG 1.10 →
+// 2.64, pump 1.00 → 2.40, SMGs 0.55–0.60 → 1.32–1.44, sawed-off 0.60 → 1.50.
+// Handguns get the usual first-person 1.8x so they stay readable (pistol
+// 0.19 m → 0.88, revolver 0.28 m → 1.21). The arms use the same scale
+// (core/hands.js ARM_SCALE), so a hand is still a hand next to every gun.
+// `viewWidth` (F4) is back to 1 for every weapon: stretching x squashed
+// round muzzles and scopes into ovals (human 2026-11-29); bigger guns now
+// carry the weight instead.
 //
 // RELOAD (`reload.kind`, v2) — which choreography core/reloadAnim.js plays
 // over `reloadMs`: mag (drop + insert + charge), boltMag (sniper), tube
@@ -152,9 +158,9 @@ export const WEAPONS = {
     spinUpMs: 0,
     model: "rifle-v2",
     modelYaw: 90 * DEG,
-    viewLength: 1.62,
+    viewLength: 2.11,
     viewOffsetY: 0,
-    viewWidth: 2.2,
+    viewWidth: 1,
     reload: { kind: "mag" },
     grips: { right: { kind: "trigger", y: -0.02, z: 0.21, rake: -25 }, left: { kind: "under", y: 0.083, z: -0.15, yaw: 35 } },
     fireMode: "auto",
@@ -212,9 +218,9 @@ export const WEAPONS = {
     spinUpMs: 0,
     model: "carbine-v2",
     modelYaw: 90 * DEG,
-    viewLength: 1.55,
+    viewLength: 2.02,
     viewOffsetY: 0,
-    viewWidth: 1.3,
+    viewWidth: 1,
     reload: { kind: "mag" },
     grips: { right: { kind: "trigger", y: -0.05, z: 0.22, rake: -25 }, left: { kind: "under", y: 0.082, z: -0.09, yaw: 35 } },
     fireMode: "auto",
@@ -260,9 +266,9 @@ export const WEAPONS = {
     spinUpMs: 0,
     model: "smg-v2",
     modelYaw: 90 * DEG,
-    viewLength: 1.3,
+    viewLength: 1.44,
     viewOffsetY: 0,
-    viewWidth: 1.15,
+    viewWidth: 1,
     reload: { kind: "mag" },
     grips: { right: { kind: "trigger", y: -0.06, z: 0.07, rake: -25 }, left: { kind: "under", y: 0.094, z: -0.28, yaw: 35 } },
     fireMode: "auto",
@@ -312,9 +318,9 @@ export const WEAPONS = {
     spinUpMs: 0,
     model: "sniper-v2",
     modelYaw: 90 * DEG,
-    viewLength: 1.95,
+    viewLength: 2.88,
     viewOffsetY: 0,
-    viewWidth: 1.4,
+    viewWidth: 1,
     reload: { kind: "boltMag" },
     grips: { right: { kind: "trigger", y: -0.05, z: 0.26, rake: -25 }, left: { kind: "under", y: 0.01, z: 0.04, yaw: 30 } },
     fireMode: "bolt",
@@ -357,9 +363,9 @@ export const WEAPONS = {
     spinUpMs: 0,
     model: "shotgun-v2",
     modelYaw: 90 * DEG,
-    viewLength: 1.7,
+    viewLength: 2.4,
     viewOffsetY: 0,
-    viewWidth: 1.9,
+    viewWidth: 1,
     reload: { kind: "tube" },
     grips: { right: { kind: "trigger", y: -0.005, z: 0.29, rake: -25 }, left: { kind: "under", y: 0.0, z: -0.12, yaw: 30 } },
     fireMode: "pump",
@@ -395,7 +401,7 @@ export const WEAPONS = {
     spinUpMs: 0,
     model: "breacher-v2",
     modelYaw: 90 * DEG,
-    viewLength: 1.45,
+    viewLength: 1.5,
     viewOffsetY: 0,
     viewWidth: 1,
     reload: { kind: "breakOpen" },
@@ -433,7 +439,7 @@ export const WEAPONS = {
     spinUpMs: 0,
     model: "pistol-v2",
     modelYaw: 90 * DEG,
-    viewLength: 0.86,
+    viewLength: 0.88,
     // Handguns are short enough to sit below the frame at the shared hold
     // height — they read as dropped rather than carried without this.
     viewOffsetY: 0.11,
@@ -479,7 +485,7 @@ export const WEAPONS = {
     // so a model replaced under its old name would never reach returning players.
     model: "revolver-v2",
     modelYaw: 90 * DEG,
-    viewLength: 1.05,
+    viewLength: 1.21,
     // Raised in T4 so the hand on its rear grip shows at hip (it sat below the frame).
     viewOffsetY: 0.24,
     viewWidth: 1,
@@ -524,7 +530,7 @@ export const WEAPONS = {
     skin: { id: "pistol2_venom", model: "skins/pistol2_venom", material: { albedoTint: "#5fbf3a", pattern: "hex", metalness: 0.4, roughness: 0.4 }, anim: "speed" },
     model: "pistol2-v2",
     modelYaw: 90 * DEG,
-    viewLength: 0.8,
+    viewLength: 0.86,
     viewOffsetY: 0.11,
     viewWidth: 1,
     reload: { kind: "mag" },
@@ -564,7 +570,7 @@ export const WEAPONS = {
     skin: { id: "smg2_wasp", model: "skins/smg2_wasp", material: { albedoTint: "#f2c230", pattern: "stripe", metalness: 0.4, roughness: 0.4 }, anim: "speed" },
     model: "smg2-v2",
     modelYaw: -90 * DEG,
-    viewLength: 1.22,
+    viewLength: 1.32,
     viewOffsetY: 0,
     viewWidth: 1,
     reload: { kind: "mag" },
@@ -614,9 +620,9 @@ export const WEAPONS = {
     skin: { id: "rifle2_slate", model: "skins/rifle2_slate", material: { albedoTint: "#4f5b66", pattern: "solid", metalness: 0.7, roughness: 0.3 }, anim: "tactical" },
     model: "rifle2-v2",
     modelYaw: 90 * DEG,
-    viewLength: 1.75,
+    viewLength: 2.64,
     viewOffsetY: 0,
-    viewWidth: 1.4,
+    viewWidth: 1,
     reload: { kind: "mag" },
     grips: { right: { kind: "trigger", y: -0.055, z: 0.27, rake: -25 }, left: { kind: "under", y: 0.008, z: -0.04, yaw: 30 } },
     fireMode: "semi",
@@ -655,7 +661,7 @@ export const WEAPONS = {
     skin: { id: "lmg_iron", model: "skins/lmg_iron", material: { albedoTint: "#3d4148", pattern: "worn", metalness: 0.8, roughness: 0.5 }, anim: "heavy" },
     model: "lmg-v2",
     modelYaw: 180 * DEG,
-    viewLength: 1.85,
+    viewLength: 2.64,
     viewOffsetY: 0.02,
     viewWidth: 1,
     reload: { kind: "box" },
