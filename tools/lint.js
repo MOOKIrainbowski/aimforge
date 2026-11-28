@@ -37,4 +37,13 @@ for (const file of files) {
   }
 }
 console.log(`lint: ${files.length - failed}/${files.length} files parse`);
+
+// T7: the desktop shell is generated from app/index.html; a stale or unbuildable copy fails lint.
+try {
+  execFileSync(process.execPath, [path.join(__dirname, "build_desktop_shell.js"), "--check"], { stdio: "pipe" });
+  console.log("lint: desktop shell up to date");
+} catch (err) {
+  failed++;
+  console.log(`FAIL desktop shell: ${String(err.stdout || "") + String(err.stderr || "")}`.split("\n").slice(0, 3).join("\n"));
+}
 process.exit(failed ? 1 : 0);
