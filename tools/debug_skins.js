@@ -136,6 +136,9 @@ function check(label, condition, detail) {
     const { loadWeaponModel } = await import(`${core}weaponAssets.js`);
     const { getWeaponThumbnail } = await import(`${core}weaponThumb.js`);
     const THREE = await import("three");
+    const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+    const rawLoader = new GLTFLoader();
+    const loadRaw = (model) => rawLoader.loadAsync(new URL(`../vendor/models/${model}.glb`, location.href).href);
     const parts = {
       rifle: ["mag"], carbine: ["mag"], smg: ["mag"], smg2: ["mag"], rifle2: ["mag"],
       pistol: ["mag", "slide"], pistol2: ["mag", "slide"], sniper: ["mag", "bolt"],
@@ -171,13 +174,73 @@ function check(label, condition, detail) {
     for (const id of WEAPON_ORDER) {
       const weapon = WEAPONS[id];
       const [base, skin] = await Promise.all([loadWeaponModel(id), loadWeaponModel(id, weapon.skin)]);
+      const [rawBase, rawSkin] = await Promise.all([loadRaw(weapon.model), loadRaw(weapon.skin.model)]);
+      const barrelLength = (root) => {
+        const oriented = new THREE.Group();
+        oriented.rotation.y = weapon.modelYaw;
+        oriented.add(root.clone(true));
+        oriented.updateMatrixWorld(true);
+        return new THREE.Box3().setFromObject(oriented).getSize(new THREE.Vector3()).z;
+      };
+      const baseBarrelLength = barrelLength(rawBase.scene);
+      const skinBarrelLength = barrelLength(rawSkin.scene);
+      const baseFrame = new THREE.Group(), skinFrame = new THREE.Group();
+      baseFrame.rotation.y = skinFrame.rotation.y = weapon.modelYaw;
+      baseFrame.add(rawBase.scene); skinFrame.add(rawSkin.scene);
+      baseFrame.updateMatrixWorld(true);
+      const sourceBox = new THREE.Box3().setFromObject(baseFrame);
+      const sourceLength = sourceBox.getSize(new THREE.Vector3()).z;
+      const sourceCenter = sourceBox.getCenter(new THREE.Vector3()).applyQuaternion(baseFrame.quaternion.clone().invert()).multiplyScalar(1 / sourceLength);
+      for (const root of [rawBase.scene, rawSkin.scene]) {
+        root.scale.multiplyScalar(1 / sourceLength);
+        root.position.sub(sourceCenter);
+      }
+      baseFrame.updateMatrixWorld(true); skinFrame.updateMatrixWorld(true);
       const expected = parts[id];
       const names = [];
       const meshes = [];
       skin.object.traverse((o) => { if (o.isMesh) { names.push(o.name.toLowerCase()); meshes.push(o); } });
       const hasParts = expected.every((name) => names.some((n) => n.includes(name)));
       const criticalParts = meshes.filter((o) => expected.some((name) => o.name.toLowerCase().includes(name)));
-      const accessories = meshes.filter((o) => o.name.toLowerCase().startsWith("skin_"));
+      const accessories = meshes.filter((o) => o.name.toLowerCase().startsWith("skin_") && !o.name.toLowerCase().startsWith("skin_link_"));
+      const links = new Map();
+      baseFrame.updateMatrixWorld(true); skinFrame.updateMatrixWorld(true);
+      const baseTriangles = [];
+      skinFrame.traverse((o) => {
+        if (!o.isMesh || o.name.toLowerCase().startsWith("skin_")) return;
+        const position = o.geometry.attributes.position, index = o.geometry.index;
+        const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+        for (let i = 0; i < (index ? index.count : position.count); i += 3) {
+          a.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(o.matrixWorld);
+          b.fromBufferAttribute(position, index ? index.getX(i + 1) : i + 1).applyMatrix4(o.matrixWorld);
+          c.fromBufferAttribute(position, index ? index.getX(i + 2) : i + 2).applyMatrix4(o.matrixWorld);
+          baseTriangles.push(new THREE.Triangle(a.clone(), b.clone(), c.clone()));
+        }
+      });
+      const skinIslands = [];
+      skinFrame.traverse((o) => {
+        if (!o.isMesh) return;
+        if (o.name.toLowerCase().startsWith("skin_link_")) links.set(o.name.slice("skin_link_".length).toLowerCase(), o);
+        else if (o.name.toLowerCase().startsWith("skin_")) skinIslands.push(o);
+      });
+      const islandDistances = skinIslands.map((o) => {
+        const parts = [o, links.get(o.name.toLowerCase())].filter(Boolean);
+        let min = Infinity;
+        for (const part of parts) {
+          const position = part.geometry.attributes.position, point = new THREE.Vector3(), closest = new THREE.Vector3();
+          for (let i = 0; i < position.count; i++) {
+            point.fromBufferAttribute(position, i).applyMatrix4(part.matrixWorld);
+            for (const triangle of baseTriangles) {
+              triangle.closestPointToPoint(point, closest);
+              min = Math.min(min, point.distanceTo(closest));
+              if (min < 0.004) break;
+            }
+            if (min < 0.004) break;
+          }
+          if (min < 0.004) break;
+        }
+        return { name: o.name, distance: min };
+      });
       const overlaps = [];
       for (const accessory of accessories.filter((o) => o.name !== "skin_muzzle_brake")) {
         const a = new THREE.Box3().setFromObject(accessory);
@@ -215,7 +278,7 @@ function check(label, condition, detail) {
           emissive ||= Boolean(m.emissive && m.emissive.getHex() && m.emissiveIntensity > 0);
         }
       });
-      results.push({ id, ok: Boolean(skin && skin.object.userData.skinModel === weapon.skin.id), hasParts, partNames: names, hidesPart, overlaps, accessoryCount: accessories.length, boundsDelta, maskDiff, colors: colors.size, slots: slots.size, patternMaps, pattern: weapon.skin.material.pattern, emissive });
+      results.push({ id, ok: Boolean(skin && skin.object.userData.skinModel === weapon.skin.id), hasParts, partNames: names, hidesPart, overlaps, accessoryCount: accessories.length, islandDistances, baseBarrelLength, skinBarrelLength, boundsDelta, maskDiff, colors: colors.size, slots: slots.size, patternMaps, pattern: weapon.skin.material.pattern, emissive });
       thumbs.push([id, await getWeaponThumbnail(id, null), await getWeaponThumbnail(id, weapon.skin)]);
     }
     renderer.dispose();
@@ -238,6 +301,8 @@ function check(label, condition, detail) {
   for (const r of models.results) {
     check(`${r.id}: model loads and retains its reload nodes`, r.ok && r.hasParts, `parts=${r.hasParts}; ${r.partNames.join(",")}`);
     check(`${r.id}: has 3+ separate parts clear of moving mechanisms`, r.accessoryCount >= 3 && !r.hidesPart, `${r.accessoryCount} parts, overlaps=${r.overlaps.join(",")}`);
+    check(`${r.id}: every skin-only island touches the base mesh`, r.islandDistances.every((island) => island.distance < 0.004), r.islandDistances.map((island) => `${island.name}=${island.distance.toFixed(4)}`).join(", "));
+    check(`${r.id}: muzzle length extends at most 3%`, r.skinBarrelLength / r.baseBarrelLength <= 1.03, `${(100 * (r.skinBarrelLength / r.baseBarrelLength - 1)).toFixed(2)}%`);
     check(`${r.id}: stays within the base bounds ±10%`, r.boundsDelta <= 0.101, `${(r.boundsDelta * 100).toFixed(1)}%`);
     check(`${r.id}: silhouette mask differs by at least 15%`, r.maskDiff >= 0.15, `${(r.maskDiff * 100).toFixed(1)}%`);
     check(`${r.id}: preserves distinct material slots and a palette`, r.colors >= 3 && r.slots >= 2, `${r.colors} colors, ${r.slots} slots`);
@@ -249,11 +314,16 @@ function check(label, condition, detail) {
   const handResults = await page.evaluate(async () => {
     const core = new URL("../core/", location.href).href;
     const { WEAPON_ORDER, WEAPONS } = await import(`${core}weapons.js`);
+    const { loadWeaponModel } = await import(`${core}weaponAssets.js`);
     const { viewmodel: vm, camera } = window.__aimonsiteDebug;
     const THREE = await import("three");
     const results = [];
     for (const id of WEAPON_ORDER) {
+      const base = await loadWeaponModel(id);
       await vm.setWeapon(id, WEAPONS[id].skin);
+      const referenceMesh = base.object.clone(true);
+      vm.group.add(referenceMesh);
+      vm.group.updateMatrixWorld(true);
       await vm.hands.ready;
       const settle = (aimed) => {
         vm.setAimed(aimed);
@@ -268,7 +338,7 @@ function check(label, condition, detail) {
         mesh.skeleton.update(); mesh.updateMatrixWorld(true);
         const out = [], si = mesh.geometry.attributes.skinIndex, sw = mesh.geometry.attributes.skinWeight;
         const v = new THREE.Vector3();
-        for (let i = 0; i < si.count; i += 7) {
+        for (let i = 0; i < si.count; i++) {
           let weight = 0;
           for (let k = 0; k < 4; k++) if (handBones.has(si.getComponent(i, k))) weight += sw.getComponent(i, k);
           mesh.getVertexPosition(i, v);
@@ -278,15 +348,25 @@ function check(label, condition, detail) {
       };
       const inside = (vertices) => {
         const ray = new THREE.Raycaster(); let count = 0;
+        const collisionMeshes = [];
+        referenceMesh.traverse((o) => { if (o.isMesh) collisionMeshes.push(o); });
         for (const p of vertices) {
           ray.set(p, new THREE.Vector3(1, 0, 0));
-          if (ray.intersectObject(vm.currentMesh, true).length % 2 === 1) count++;
+          const hits = ray.intersectObjects(collisionMeshes, false);
+          let crossings = 0, previous = -Infinity;
+          for (const hit of hits) if (hit.distance - previous > 1e-4) { crossings++; previous = hit.distance; }
+          if (crossings % 2 === 1) count++;
         }
         return count / Math.max(1, vertices.length);
       };
       const hit = [grip.R.hit, grip.L.hit];
-      const hipVerts = handVertices();
-      const penetration = inside(hipVerts);
+      const skinProfile = vm.weapon.skin;
+      vm.hands.setSkin(null);
+      settle(false);
+      const penetration = inside(handVertices());
+      vm.hands.setSkin(skinProfile);
+      settle(false);
+      vm.group.remove(referenceMesh);
       settle(true);
       const radius = vm.weapon.adsFov <= 20 ? 0.44 : 0.25;
       const aspect = innerWidth / innerHeight;

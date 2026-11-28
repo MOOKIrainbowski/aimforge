@@ -5,6 +5,7 @@ The source GLBs are read only. Original mesh nodes, material slots and part pivo
 """
 import bpy, sys, os, json, math, colorsys
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 BASE_DIR, OUT_DIR = sys.argv[sys.argv.index("--") + 1:][:2]
 SKINS = {
@@ -76,12 +77,12 @@ def extruded_fin(name, axis, start, side, width, length, height, material):
     bevel(obj, 0.08)
     return obj
 
-def muzzle_ring(name, axis, at, radius, depth, material):
+def muzzle_ring(name, axis, at, radius, inner_radius, depth, material):
     # Open annulus, so the bore stays visible; an outer collar never caps the muzzle.
     n = 16
     verts = []
     for along in (-depth/2, depth/2):
-        for r in (radius, radius * 0.58):
+        for r in (radius, inner_radius):
             for i in range(n):
                 a = 2 * math.pi * i / n
                 p = [at[0], at[1], at[2]]
@@ -146,10 +147,10 @@ def measure(objects):
         values = [v.z for v in verts if t0 <= (v[axis] - lo[axis]) / length <= t1]
         return max(values) - min(values) if values else 0
     muzzle_positive = end_height(0.85, 1.0) < end_height(0.0, 0.15)
-    return lo, hi, axis, length, width, height, (1 if muzzle_positive else -1)
+    return lo, hi, axis, length, width, height, (1 if muzzle_positive else -1), verts
 
-def add_accessories(skin_id, objects, primary, accent, pattern, lmg=False):
-    lo, hi, axis, length, width, height, direction = measure(objects)
+def add_accessories(skin_id, objects, primary, accent, pattern, lmg=False, base_measure=None):
+    lo, hi, axis, length, width, height, direction, verts = base_measure or measure(objects)
     cross = 1 - axis
     center = (lo + hi) * 0.5
     accent_mat = skin_material(f"skin_accent_{pattern}", accent, pattern, 0.7, 0.25, skin_id in {"rifle_ember", "smg_neon", "pistol2_venom", "smg2_wasp"})
@@ -157,10 +158,22 @@ def add_accessories(skin_id, objects, primary, accent, pattern, lmg=False):
 
     # An open brake at the muzzle, in front of the moving/action parts.
     muzzle = hi[axis] if direction > 0 else lo[axis]
+    near = [v for v in verts if (v[axis] - lo[axis]) / length >= 0.97] if direction > 0 else [v for v in verts if (v[axis] - lo[axis]) / length <= 0.03]
+    if not near:
+        raise RuntimeError("No vertices at muzzle end for " + skin_id)
+    side_values = [v[cross] for v in near]
+    up_values = [v.z for v in near]
+    barrel_radius = 0.5 * min(max(side_values)-min(side_values), max(up_values)-min(up_values))
+    if barrel_radius <= 0:
+        raise RuntimeError("Invalid muzzle profile for " + skin_id)
+    radius = barrel_radius * 1.08
+    depth = (0.039 if skin_id == "smg2_wasp" else 0.02) * length
     muzzle_at = list(center)
-    muzzle_at[axis] = muzzle + direction * 0.018 * length
-    radius = min(0.105 * height, 0.16 * width)
-    muzzle_ring("skin_muzzle_brake", axis, muzzle_at, radius, 0.07 * length, accent_mat)
+    muzzle_at[cross] = (min(side_values) + max(side_values)) * 0.5
+    muzzle_at[2] = (min(up_values) + max(up_values)) * 0.5
+    overlap = 0.0095 if skin_id == "smg2_wasp" else 0.005
+    muzzle_at[axis] = muzzle + direction * (depth * 0.5 - overlap * length)
+    muzzle_ring("skin_muzzle_brake", axis, muzzle_at, radius, barrel_radius * 0.96, depth, accent_mat)
 
     # An open U rail on the top spine, forward of the receiver controls.
     rail_len = 0.42 * length
@@ -184,10 +197,41 @@ def add_accessories(skin_id, objects, primary, accent, pattern, lmg=False):
     start.z = hi.z + 0.005 * height
     for s in (-1, 1):
         start[cross] = center[cross] + s * 0.47 * width
-        extruded_fin("skin_spike_" + str(s) if lmg else "skin_fin_" + str(s), axis, start, s, 0.055 * width, 0.15 * length, 0.035 * height, accent_mat if lmg else trim_mat)
+        fin_width = 0.15 if skin_id == "breacher_rust" else 0.055
+        extruded_fin("skin_spike_" + str(s) if lmg else "skin_fin_" + str(s), axis, start, s, fin_width * width, 0.18 * length, 0.035 * height, accent_mat if lmg else trim_mat)
 
     # Gilded trim is applied as an engraved pattern on the original frame slots,
     # leaving the revolver cylinder fully visible and free to rotate.
+
+def connect_skin_islands(base_objects, length):
+    vertices, faces = [], []
+    for obj in base_objects:
+        offset = len(vertices)
+        vertices.extend(obj.matrix_world @ vertex.co for vertex in obj.data.vertices)
+        faces.extend(tuple(offset + i for i in poly.vertices) for poly in obj.data.polygons)
+    base = BVHTree.FromPolygons(vertices, faces)
+    for obj in [o for o in bpy.context.scene.objects if o.type == "MESH" and o.name.startswith("skin_")]:
+        point = min((obj.matrix_world @ vertex.co for vertex in obj.data.vertices), key=lambda p: base.find_nearest(p)[3])
+        target, _, _, distance = base.find_nearest(point)
+        if distance <= 0.003 * length:
+            continue
+        direction = (point - target).normalized()
+        reference = Vector((0, 0, 1)) if abs(direction.z) < 0.9 else Vector((0, 1, 0))
+        u = direction.cross(reference).normalized() * (0.0015 * length)
+        v = direction.cross(u).normalized() * (0.0015 * length)
+        verts = []
+        for center in (target, point):
+            verts.extend(center + u * math.cos(i * math.tau / 8) + v * math.sin(i * math.tau / 8) for i in range(8))
+        polys = []
+        for i in range(8):
+            j = (i + 1) % 8
+            polys.append((i, j, 8 + j, 8 + i))
+        mesh = bpy.data.meshes.new("skin_link_" + obj.name)
+        mesh.from_pydata(verts, [], polys)
+        mesh.materials.append(obj.data.materials[0])
+        mesh.update()
+        link = bpy.data.objects.new("skin_link_" + obj.name, mesh)
+        bpy.context.collection.objects.link(link)
 
 def build(skin_id, spec):
     weapon, primary, secondary, accent, pattern, gilded = spec
@@ -197,11 +241,16 @@ def build(skin_id, spec):
     objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not objects:
         raise RuntimeError("No meshes in " + source)
+    base_bounds = measure(objects)
     recolor_source_materials(objects, primary, secondary, pattern, gilded)
-    add_accessories(skin_id, objects, primary, accent, pattern, weapon == "lmg")
+    add_accessories(skin_id, objects, primary, accent, pattern, weapon == "lmg", base_bounds)
+    connect_skin_islands(objects, base_bounds[3])
     for obj in bpy.context.scene.objects:
         if obj.type == "MESH":
             obj.data.name = obj.name
+    skin_bounds = measure([o for o in bpy.context.scene.objects if o.type == "MESH"])
+    if skin_bounds[3] / base_bounds[3] > 1.03:
+        raise RuntimeError("Skin exceeds the 3% muzzle length budget: " + skin_id)
     os.makedirs(OUT_DIR, exist_ok=True)
     target = os.path.join(OUT_DIR, skin_id + ".glb")
     bpy.ops.export_scene.gltf(filepath=target, export_format="GLB", export_apply=True)
