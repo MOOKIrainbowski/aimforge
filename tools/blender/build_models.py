@@ -29,22 +29,33 @@ PARTS_SOURCES = {
     "rifle2": "rifle2.glb", "lmg": "lmg.glb",
 }
 # Canonical box: (t0,t1,h0,h1,s0,s1) where t runs stock->muzzle, h bottom->top and
-# s across the side. Boxes identify which welded mesh island is the moving piece.
-# Whole islands move; when a piece is stitched into a bigger island, the largest
-# connected in-box cluster moves so its boundary follows existing edge loops.
+# s across the side. Boxes identify whole welded islands that can simply move.
+# Fused magazines and pistol grips cannot be box-split without cutting faces, so
+# they are handled by BOOLEAN_MAGS / GENERATED_MAGS below instead.
 PARTS_BOXES = {
     "rifle": {"mag": (.46, .58, 0, .55, 0, 1)},
-    "carbine": {"mag": (.40, .54, 0, .52, 0, 1)},
-    "smg": {"mag": (.58, .72, 0, .62, 0, 1)},
-    "smg2": {"mag": (.45, .60, 0, .62, 0, 1)},
-    "rifle2": {"mag": (.27, .38, .15, .55, 0, 1)},
-    "sniper": {"mag": (.28, .38, .25, .60, 0, 1), "bolt": (.45, .60, .55, .85, 0, .55)},
+    "sniper": {"bolt": (.45, .60, .55, .85, 0, .55)},
     "shotgun": {"pump": (.35, .55, .30, .75, 0, 1)},
     "breacher": {"barrels": (.60, 1.0, .65, 1.0, 0, 1)},
-    "pistol": {"mag": (.12, .32, 0, .55, 0, 1), "slide": (.30, .98, .68, 1.0, 0, 1)},
-    "pistol2": {"mag": (.15, .35, 0, .60, 0, 1), "slide": (.25, .98, .72, .94, 0, 1)},
+    "pistol": {"slide": (.30, .98, .68, 1.0, 0, 1)},
+    "pistol2": {"slide": (.25, .98, .72, .94, 0, 1)},
     "revolver": {"cylinder": (.20, .48, .50, .88, 0, 1)},
     "lmg": {"cover": (.30, .60, .72, 1.0, 0, 1)},  # belt box is already its own object
+}
+# T11 round 3: these sources fuse the magazine into the body. EXACT Boolean
+# INTERSECT/DIFFERENCE gives both sides closed cap faces instead of shards.
+BOOLEAN_MAGS = {
+    "carbine": {"mag": (.40, .54, 0, .52, 0, 1)},
+    "smg": {"mag": (.61, .72, 0, .62, 0, 1)},
+    "smg2": {"mag": (.45, .60, 0, .62, 0, 1)},
+}
+# Pistols' "mag" box is the grip: add a magazine inside it instead of cutting.
+# Bolt rifles' "mag" box is the stock: add a box magazine under the action.
+GENERATED_MAGS = {
+    "pistol": (.12, .32, 0, .55, 0, 1),
+    "pistol2": (.15, .35, 0, .60, 0, 1),
+    "rifle2": (.40, .48, 0, 1, 0, 1),
+    "sniper": (.40, .48, 0, 1, 0, 1),
 }
 
 def reset():
@@ -233,6 +244,89 @@ def refine_islands(o, chosen, box, fr, small, source_groups):
                 chosen.update(ids)
     return chosen
 
+def tag_normals(o, attr_name, saved, counter):
+    """Carry authored corner normals through a split as a temporary attribute;
+    new cap faces fall back to Blender's computed normal."""
+    attr = o.data.attributes.get(attr_name)
+    if attr is None:
+        attr = o.data.attributes.new(attr_name, "INT", "CORNER")
+    for li in range(len(o.data.loops)):
+        i = counter[0]
+        counter[0] += 1
+        attr.data[li].value = i
+        saved[i] = tuple(o.data.corner_normals[li].vector)
+
+def restore_normals(o, attr_name, saved):
+    attr = o.data.attributes.get(attr_name)
+    if attr is None:
+        return
+    vals = [saved.get(attr.data[li].value, tuple(o.data.corner_normals[li].vector))
+            for li in range(len(o.data.loops))]
+    o.data.normals_split_custom_set(vals)
+    o.data.attributes.remove(attr)
+
+def object_bbox(o):
+    pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
+    return Vector(tuple(min(p[k] for p in pts) for k in range(3))), \
+           Vector(tuple(max(p[k] for p in pts) for k in range(3)))
+
+def boxes_overlap(a, b):
+    return all(a[0][k] <= b[1][k] and b[0][k] <= a[1][k] for k in range(3))
+
+def box_cutter(box, fr):
+    """Axis-aligned cutter in Blender world space, sized to the source extent.
+    Widening the sides would add cap faces outside an open-sided source."""
+    t0, t1, h0, h1, s0, s1 = box
+    lo_pt = fr["from_canonical"](t0, h0, s0)
+    hi_pt = fr["from_canonical"](t1, h1, s1)
+    lo = Vector(tuple(min(lo_pt[k], hi_pt[k]) for k in range(3)))
+    hi = Vector(tuple(max(lo_pt[k], hi_pt[k]) for k in range(3)))
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(lo + hi) / 2)
+    cutter = bpy.context.active_object
+    cutter.name = "__t11_cutter"
+    cutter.scale = hi - lo
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    return cutter
+
+def boolean_part(part, box, fr, exclude, claimed):
+    """Cut a fused magazine out of the body with an EXACT Boolean. Both sides
+    get closed cap faces at the cut, so neither a hole nor a sliver is left."""
+    cutter = box_cutter(box, fr)
+    cb = object_bbox(cutter)
+    attr_name = "__t11_bool_id"
+    saved, counter = {}, [0]
+    part_objs, cpts = [], []
+    for o in meshes():
+        if o.name == cutter.name or o.name in exclude or not boxes_overlap(object_bbox(o), cb):
+            continue
+        tag_normals(o, attr_name, saved, counter)
+        piece = o.copy()
+        piece.data = o.data.copy()
+        bpy.context.collection.objects.link(piece)
+        for target, op in ((o, "DIFFERENCE"), (piece, "INTERSECT")):
+            mod = target.modifiers.new("t11_exact", "BOOLEAN")
+            mod.operation = op
+            mod.solver = "EXACT"
+            mod.object = cutter
+            bpy.ops.object.select_all(action="DESELECT")
+            target.select_set(True)
+            bpy.context.view_layer.objects.active = target
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+            restore_normals(target, attr_name, saved)
+        if not piece.data.polygons:
+            bpy.data.objects.remove(piece, do_unlink=True)
+            continue
+        part_objs.append(piece)
+        claimed[o.name] = set(range(len(o.data.polygons)))
+        cpts.extend(fr["canonical"](piece.matrix_world @ v.co) for v in piece.data.vertices)
+    bpy.data.objects.remove(cutter, do_unlink=True)
+    if not cpts:
+        raise RuntimeError(f"part {part}: Boolean found no faces in box {box}")
+    pivot = pivot_of(part, cpts, fr)
+    attach_pivot(part, pivot, part_objs)
+    exclude.update(o.name for o in part_objs)
+    return pivot, cpts
+
 def split_part(part, box, fr, exclude, claimed):
     """Separate whole welded islands (or an edge-loop patch when the piece is
     stitched into a larger island), then hang the meshes off a pivot Empty."""
@@ -284,39 +378,17 @@ def split_part(part, box, fr, exclude, claimed):
 
     # Separating faces duplicates shared boundary vertices, so Blender
     # recalculates their corner normals and the rest pose visibly changes
-    # (1.8% pixel diff on the LMG cover). Restore every corner normal by a
-    # unique loop id carried through the split as a temporary CORNER attribute.
-    # A face-centre key is not enough: duplicate quads can share the same
-    # centre/vertex position while having different authored normals.
+    # (1.8% pixel diff on the LMG cover). tag_normals/restore_normals carry the
+    # authored normals through the split by a temporary CORNER attribute.
     attr_name = "__t11_loop_id"
     saved, counter = {}, [0]
-
-    def tag(o):
-        attr = o.data.attributes.get(attr_name)
-        if attr is None:
-            attr = o.data.attributes.new(attr_name, "INT", "CORNER")
-        for li in range(len(o.data.loops)):
-            i = counter[0]
-            counter[0] += 1
-            attr.data[li].value = i
-            saved[i] = tuple(o.data.corner_normals[li].vector)
-
-    def restore(o):
-        attr = o.data.attributes.get(attr_name)
-        if attr is None:
-            return
-        vals = [saved.get(attr.data[li].value, tuple(o.data.corner_normals[li].vector))
-                for li in range(len(o.data.loops))]
-        o.data.normals_split_custom_set(vals)
-        o.data.attributes.remove(attr)
-
     created = []
     for o in meshes():
         idxs = cands.get(o.name)
         if not idxs:
             continue
         before = set(bpy.context.scene.objects)
-        tag(o)
+        tag_normals(o, attr_name, saved, counter)
         bpy.ops.object.select_all(action="DESELECT")
         o.select_set(True)
         bpy.context.view_layer.objects.active = o
@@ -329,10 +401,10 @@ def split_part(part, box, fr, exclude, claimed):
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.separate(type="SELECTED")
         bpy.ops.object.mode_set(mode="OBJECT")
-        restore(o)
+        restore_normals(o, attr_name, saved)
         made = [x for x in bpy.context.scene.objects if x not in before and x.type == "MESH"]
         for x in made:
-            restore(x)
+            restore_normals(x, attr_name, saved)
         created.extend(made)
     attach_pivot(part, pivot, created)
     exclude.update(o.name for o in created)
@@ -350,6 +422,8 @@ def unique_materials():
         # Assign in place: clearing the slots would clamp every polygon's
         # material_index to 0 and change the colouring of multi-material parts.
         for i, m in enumerate(slots):
+            if not m:
+                continue  # Boolean can leave an empty slot; keep polygon indices stable
             c = m.copy()
             c.name = f"{m.name}_{o.name}"
             o.data.materials[i] = c
@@ -377,6 +451,84 @@ def add_cyl(name, center, radius, depth, rot, mat, verts=12):
     o.name = name
     o.data.materials.append(mat)
     return o
+
+def dark_material():
+    """Reuse the gun's darkest metal material for a generated magazine."""
+    best, best_score = None, None
+    for o in meshes():
+        for m in o.data.materials:
+            if not m:
+                continue
+            bsdf = m.node_tree.nodes.get("Principled BSDF")
+            rgb = bsdf.inputs["Base Color"].default_value[:3] if bsdf else (0.05, 0.05, 0.05)
+            name = m.name.lower()
+            priority = (3 if any(k in name for k in ("darkmetal", "maindark", "darkgrey")) else
+                        2 if "black" in name else 1 if "metal" in name else 0)
+            score = (priority, -sum(rgb) / 3)
+            if best_score is None or score > best_score:
+                best, best_score = m, score
+    mat = best.copy() if best else material("mag_dark", (0.03, 0.03, 0.035), 0.4, 0.5)
+    mat.name = "mag_dark"
+    return mat
+
+def canonical_bounds_in_box(box, fr):
+    pts = [fr["canonical"](o.matrix_world @ v.co) for o in meshes() for v in o.data.vertices]
+    sel = [p for p in pts if inside_box(box, p)]
+    if not sel:
+        raise RuntimeError(f"no source vertices in canonical box {box}")
+    return tuple((min(p[k] for p in sel), max(p[k] for p in sel)) for k in range(3))
+
+def box_from_canonical(name, box, fr, mat, bevel_ratio=0.0):
+    a = fr["from_canonical"](box[0], box[2], box[4])
+    b = fr["from_canonical"](box[1], box[3], box[5])
+    lo = Vector(tuple(min(a[k], b[k]) for k in range(3)))
+    hi = Vector(tuple(max(a[k], b[k]) for k in range(3)))
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(lo + hi) / 2)
+    o = bpy.context.active_object
+    o.name = name
+    o.scale = hi - lo
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    o.data.materials.append(mat)
+    if bevel_ratio:
+        mod = o.modifiers.new("t11_bevel", "BEVEL")
+        mod.width = min(hi - lo) * bevel_ratio
+        mod.segments = 2
+        bpy.ops.object.select_all(action="DESELECT")
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    return o
+
+def generate_mag(wid, fr, exclude):
+    """Add a purpose-built magazine where the source has only grip or stock."""
+    mat = dark_material()
+    box = GENERATED_MAGS[wid]
+    objs = []
+    if wid in ("pistol", "pistol2"):
+        (t0, t1), (h0, h1), (s0, s1) = canonical_bounds_in_box(box, fr)
+        tc, sc = (t0 + t1) / 2, (s0 + s1) / 2
+        dt, ds, h = t1 - t0, s1 - s0, h1 - h0
+        base_h = min(0.02, h * 0.08)
+        # 85% of the grip cross-section, with a slightly wider flush baseplate.
+        objs.append(box_from_canonical("mag_body", (tc - dt * .425, tc + dt * .425,
+            h0 + base_h, h1, sc - ds * .425, sc + ds * .425), fr, mat))
+        objs.append(box_from_canonical("mag_base", (tc - dt * .5, tc + dt * .5,
+            h0, h0 + base_h, sc - ds * .5, sc + ds * .5), fr, mat))
+    else:
+        # Source action strip just ahead of the trigger guard gives the stock
+        # line; the new box magazine hangs below it by 0.03 (normalised).
+        action = (max(box[0], .40), min(box[1], .42), .3, .9, 0, 1)
+        _, (h0, _), (s0, s1) = canonical_bounds_in_box(action, fr)
+        sc = (s0 + s1) / 2
+        sw = (s1 - s0) * .55
+        bottom = h0 - .03
+        objs.append(box_from_canonical("mag_body", (box[0], box[1], bottom,
+            bottom + .16, sc - sw / 2, sc + sw / 2), fr, mat, bevel_ratio=.12))
+    cpts = [fr["canonical"](o.matrix_world @ v.co) for o in objs for v in o.data.vertices]
+    pivot = pivot_of("mag", cpts, fr)
+    attach_pivot("mag", pivot, objs)
+    exclude.update(o.name for o in objs)
+    return pivot, cpts
 
 def kitbash_lmg(info):
     lo, hi = Vector(info["lo"]), Vector(info["hi"])
@@ -464,6 +616,12 @@ def run_parts():
         for part, box in PARTS_BOXES.get(wid, {}).items():
             pivot, cpts = split_part(part, box, fr, exclude, claimed)
             entries[part] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
+        for part, box in BOOLEAN_MAGS.get(wid, {}).items():
+            pivot, cpts = boolean_part(part, box, fr, exclude, claimed)
+            entries[part] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
+        if wid in GENERATED_MAGS:
+            pivot, cpts = generate_mag(wid, fr, exclude)
+            entries["mag"] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
         unique_materials()
         manifest["parts"][wid] = entries
         # Keep node transforms instead of baking them: export_apply re-evaluates
