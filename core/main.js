@@ -117,16 +117,19 @@ const viewmodel = new Viewmodel(camera);
 // the range opens as fast as it did when there were three models total.
 let selectedWeaponId = isWeaponId(persistedSettings.weaponId) ? persistedSettings.weaponId : DEFAULT_WEAPON_ID;
 // T6: the selected finish and the weapon's recorded clips follow every swap.
-function applyEquippedSkin() {
+// F5: a skin with its own model (T12) swaps the viewmodel's mesh; the
+// material override only touches the weapon's own model.
+async function applyEquippedSkin() {
   const skin = getSelectedSkin(selectedWeaponId);
-  if (viewmodel.currentMesh) applySkin(viewmodel.currentMesh, skin);
+  await viewmodel.setSkin(skin);
+  if (viewmodel.currentMesh && !viewmodel.currentMesh.userData.skinModel) applySkin(viewmodel.currentMesh, skin);
   viewmodel.hands?.setSkin?.(skin);
 }
 function setViewmodelWeapon(id) {
   // Only after a user gesture: preloading creates the AudioContext, which a
   // browser keeps suspended (and warns about) before the first interaction.
   if (navigator.userActivation?.hasBeenActive) preloadAudio(GUN_SAMPLES[id] ?? []);
-  return viewmodel.setWeapon(id).then(applyEquippedSkin);
+  return viewmodel.setWeapon(id, getSelectedSkin(id)).then(applyEquippedSkin);
 }
 document.addEventListener("aimonsite:skinchange", applyEquippedSkin);
 

@@ -558,6 +558,26 @@ async function setupHeadlessSession(page, weaponId, mode, { magazineLimit = true
   const thin = Object.entries(loaded).filter(([, r]) => r.long && r.width < 0.075).map(([id, r]) => `${id} ${r.width.toFixed(3)}`);
   check("long guns are at least 0.075 of their length wide", thin.length === 0, thin.join(", ") || "all ok");
 
+  // F5: a skin with its own model swaps the viewmodel mesh; a missing file
+  // falls back to the weapon's own model.
+  const skinHook = await page.evaluate(async () => {
+    const base = new URL("../core/", location.href).href;
+    const { loadWeaponModel } = await import(`${base}weaponAssets.js`);
+    const { viewmodel: vm } = window.__aimonsiteDebug;
+    const own = await loadWeaponModel("rifle");
+    const missing = await loadWeaponModel("rifle", { id: "f5_missing", model: "skins/f5-does-not-exist" });
+    const present = await loadWeaponModel("rifle", { id: "f5_present", model: "carbine" });
+    await vm.setWeapon("rifle", null);
+    const before = vm.currentMesh.userData.skinModel ?? null;
+    await vm.setSkin({ id: "f5_present", model: "carbine" });
+    const after = vm.currentMesh.userData.skinModel ?? null;
+    await vm.setSkin(null);
+    const back = vm.currentMesh.userData.skinModel ?? null;
+    return { fallback: missing === own, marked: present.object.userData.skinModel, before, after, back };
+  });
+  check("a missing skin model falls back to the weapon's own", skinHook.fallback === true);
+  check("a skin model is marked and swapped into the viewmodel", skinHook.marked === "f5_present" && skinHook.before === null && skinHook.after === "f5_present" && skinHook.back === null, JSON.stringify(skinHook));
+
   // Samples drill.shotsTotal on a timer while the page fires, so the cadence
   // of the real frame loop is measured rather than the runtime in isolation.
   async function fireAndSample(page, holdMs) {

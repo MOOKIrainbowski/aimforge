@@ -63,8 +63,15 @@ function normalize(root, weapon) {
 // Loads (and caches) one weapon's model. Weapons load on demand rather than
 // all at once: eight models is ~620KB, and a player who only ever picks the
 // rifle should not pay for the other seven before the range opens.
-export function loadWeaponModel(id) {
+//
+// F5 (v2): with a skin that has its own model (`skin.model`, T12), that file
+// is loaded instead, normalised by the same weapon rules — so a skin model is
+// built in its base file's orientation. The object is marked
+// `userData.skinModel` so the material override (applySkin) leaves its own
+// palette alone. A missing skin file falls back to the weapon's own model.
+export function loadWeaponModel(id, skin = null) {
   const weapon = getWeapon(id);
+  if (skin?.model) return loadSkinModel(weapon, skin);
   if (loadCache.has(weapon.id)) return loadCache.get(weapon.id);
 
   const loader = new GLTFLoader();
@@ -84,6 +91,27 @@ export function loadWeaponModel(id) {
       return null;
     });
   loadCache.set(weapon.id, promise);
+  return promise;
+}
+
+function loadSkinModel(weapon, skin) {
+  const key = `${weapon.id}:${skin.id}`;
+  if (loadCache.has(key)) return loadCache.get(key);
+  const url = new URL(`${MODEL_DIR}${skin.model}.glb`, import.meta.url).href;
+  const promise = new GLTFLoader()
+    .loadAsync(url)
+    .then((gltf) => {
+      const model = normalize(gltf.scene, weapon);
+      applyPbr(model.object);
+      model.object.userData.skinModel = skin.id;
+      return model;
+    })
+    .catch((err) => {
+      console.warn(`AimonSite: skin model "${skin.id}" unavailable, using the weapon's own`, err);
+      loadCache.delete(key);
+      return loadWeaponModel(weapon.id);
+    });
+  loadCache.set(key, promise);
   return promise;
 }
 

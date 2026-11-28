@@ -146,10 +146,11 @@ export class Viewmodel {
   // Returns a promise so callers can wait for the swap when it matters (the
   // loading screen); the token guard makes a fast A -> B -> A switch land on
   // whichever weapon was chosen last rather than whichever loaded last.
-  async setWeapon(id) {
+  async setWeapon(id, skin = this.skin) {
     this.weapon = getWeapon(id);
+    this.skin = skin ?? null;
     const token = ++this.loadToken;
-    const [model] = await Promise.all([loadWeaponModel(this.weapon.id), this.hands.setWeapon(this.weapon)]);
+    const [model] = await Promise.all([loadWeaponModel(this.weapon.id, this.skin), this.hands.setWeapon(this.weapon)]);
     if (token !== this.loadToken) return;
     this.equipT = 1;
 
@@ -174,6 +175,16 @@ export class Viewmodel {
     this.recoilRise.reset();
     this.recoilPitch.reset();
     this.recoilRoll.reset();
+  }
+
+  // F5: a skin with its own model swaps the mesh; one without keeps it (its
+  // material override is applied by main.js).
+  setSkin(skin) {
+    if ((skin?.model ?? null) === (this.skin?.model ?? null)) {
+      this.skin = skin ?? null;
+      return Promise.resolve();
+    }
+    return this.setWeapon(this.weapon.id, skin);
   }
 
   setAimed(aimed) {
