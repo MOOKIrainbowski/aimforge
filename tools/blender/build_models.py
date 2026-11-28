@@ -7,7 +7,7 @@
 # immutable-cached). A part is an Empty node at its pivot with the split mesh as a
 # child: the mesh keeps its original local coordinates, so weaponPbr.js' box UVs
 # and the rest pose stay identical to v1 while rotating the Empty animates the part.
-import bpy, sys, os, json, math
+import bpy, sys, os, json, math, bmesh
 from mathutils import Vector, Matrix
 
 args = sys.argv[sys.argv.index("--") + 1:]
@@ -49,13 +49,14 @@ BOOLEAN_MAGS = {
     "smg": {"mag": (.61, .72, 0, .62, 0, 1)},
     "smg2": {"mag": (.45, .60, 0, .62, 0, 1)},
 }
-# Pistols' "mag" box is the grip: add a magazine inside it instead of cutting.
-# Bolt rifles' "mag" box is the stock: add a box magazine under the action.
+# Pistols' "mag" box is the grip: add a closed magazine inside it instead of
+# cutting. Bolt rifles' "mag" box is the stock: add a closed box magazine just
+# ahead of the trigger guard (canonical t=0 is the stock, t=1 the muzzle).
 GENERATED_MAGS = {
     "pistol": (.12, .32, 0, .55, 0, 1),
     "pistol2": (.15, .35, 0, .60, 0, 1),
-    "rifle2": (.40, .48, 0, 1, 0, 1),
-    "sniper": (.40, .48, 0, 1, 0, 1),
+    "rifle2": (.37, .44, 0, 1, 0, 1),
+    "sniper": (.37, .44, 0, 1, 0, 1),
 }
 
 def reset():
@@ -499,31 +500,64 @@ def box_from_canonical(name, box, fr, mat, bevel_ratio=0.0):
         bpy.ops.object.modifier_apply(modifier=mod.name)
     return o
 
-def generate_mag(wid, fr, exclude):
+def prism_from_rings(name, rings, fr, mat):
+    """One closed mesh through rectangular rings; no loose baseplate object."""
+    verts = [tuple(fr["from_canonical"](*c)) for ring in rings for c in ring]
+    faces = [tuple(range(4))]
+    for r in range(len(rings) - 1):
+        lo, hi = 4 * r, 4 * (r + 1)
+        for i in range(4):
+            j = (i + 1) % 4
+            faces.append((lo + i, lo + j, hi + j, hi + i))
+    faces.append(tuple(range(4 * (len(rings) - 1), 4 * len(rings))))
+    mesh = bpy.data.meshes.new(name + "_mesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(mat)
+    mesh.update()
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    ob = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(ob)
+    return ob
+
+def rect_ring(t0, t1, h, s0, s1):
+    return [(t0, h, s0), (t1, h, s0), (t1, h, s1), (t0, h, s1)]
+
+def generate_mag(wid, fr, exclude, norm):
     """Add a purpose-built magazine where the source has only grip or stock."""
     mat = dark_material()
     box = GENERATED_MAGS[wid]
-    objs = []
     if wid in ("pistol", "pistol2"):
         (t0, t1), (h0, h1), (s0, s1) = canonical_bounds_in_box(box, fr)
         tc, sc = (t0 + t1) / 2, (s0 + s1) / 2
         dt, ds, h = t1 - t0, s1 - s0, h1 - h0
         base_h = min(0.02, h * 0.08)
-        # 85% of the grip cross-section, with a slightly wider flush baseplate.
-        objs.append(box_from_canonical("mag_body", (tc - dt * .425, tc + dt * .425,
-            h0 + base_h, h1, sc - ds * .425, sc + ds * .425), fr, mat))
-        objs.append(box_from_canonical("mag_base", (tc - dt * .5, tc + dt * .5,
-            h0, h0 + base_h, sc - ds * .5, sc + ds * .5), fr, mat))
+        # Body = 85% of the grip well, full grip height. The 95% foot is a
+        # stepped part of the same closed prism, flush with the grip bottom.
+        rings = [
+            rect_ring(tc - dt * .475, tc + dt * .475, h0, sc - ds * .475, sc + ds * .475),
+            rect_ring(tc - dt * .425, tc + dt * .425, h0 + base_h, sc - ds * .425, sc + ds * .425),
+            rect_ring(tc - dt * .425, tc + dt * .425, h1, sc - ds * .425, sc + ds * .425),
+        ]
+        objs = [prism_from_rings("mag_src", rings, fr, mat)]
     else:
-        # Source action strip just ahead of the trigger guard gives the stock
-        # line; the new box magazine hangs below it by 0.03 (normalised).
-        action = (max(box[0], .40), min(box[1], .42), .3, .9, 0, 1)
-        _, (h0, _), (s0, s1) = canonical_bounds_in_box(action, fr)
-        sc = (s0 + s1) / 2
-        sw = (s1 - s0) * .55
-        bottom = h0 - .03
-        objs.append(box_from_canonical("mag_body", (box[0], box[1], bottom,
-            bottom + .16, sc - sw / 2, sc + sw / 2), fr, mat, bevel_ratio=.12))
+        # Sample the stock ahead of the trigger guard for its underside and
+        # width, then hang a bevelled box 0.03 (normalised) below that line.
+        stock = (.36, .44, .28, .72, 0, 1)
+        _, (h0, _), (s0, s1) = canonical_bounds_in_box(stock, fr)
+        # The sampled stock island is narrower than the gun at this station;
+        # 86% of it reads as ~70% of the visible width in the view frame.
+        sc, sw = (s0 + s1) / 2, (s1 - s0) * .86
+        mid_t = (box[0] + box[1]) / 2
+        y0 = norm(fr["from_canonical"](mid_t, h0, sc))[1]
+        y1 = norm(fr["from_canonical"](mid_t, h0 + 1, sc))[1]
+        bottom = h0 - .03 / (y1 - y0)  # Blender Z is glTF Y after the yaw
+        objs = [box_from_canonical("mag_src", (box[0], box[1], bottom, h0 + .18,
+            sc - sw / 2, sc + sw / 2), fr, mat, bevel_ratio=.12)]
     cpts = [fr["canonical"](o.matrix_world @ v.co) for o in objs for v in o.data.vertices]
     pivot = pivot_of("mag", cpts, fr)
     attach_pivot("mag", pivot, objs)
@@ -620,7 +654,7 @@ def run_parts():
             pivot, cpts = boolean_part(part, box, fr, exclude, claimed)
             entries[part] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
         if wid in GENERATED_MAGS:
-            pivot, cpts = generate_mag(wid, fr, exclude)
+            pivot, cpts = generate_mag(wid, fr, exclude, norm)
             entries["mag"] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
         unique_materials()
         manifest["parts"][wid] = entries
