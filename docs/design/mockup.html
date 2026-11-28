@@ -70,7 +70,7 @@ a, button { font:inherit; color:inherit; }
 .range .tag { position:absolute; left:12px; bottom:12px; padding:4px 8px; border-radius:var(--r-s); background:var(--bg-hud); font:12px var(--mono); color:var(--text-secondary); }
 
 .bento { display:grid; grid-template-columns:2fr 1fr 1fr; grid-template-rows:auto auto; gap:16px; padding:0 24px 24px; }
-.tile { display:grid; grid-template-rows:auto 1fr; gap:12px; padding:16px; border-radius:var(--r-l); background:var(--bg-card); border:1px solid var(--border); text-decoration:none; transition:transform .2s var(--ease), border-color .2s var(--ease); min-width:0; }
+.tile { display:grid; grid-template-rows:auto 1fr; gap:12px; padding:16px; border-radius:var(--r-l); background:var(--bg-card); border:1px solid var(--border-ui); text-decoration:none; transition:transform .2s var(--ease), border-color .2s var(--ease); min-width:0; }
 .tile:hover { transform:translateY(-2px); border-color:var(--accent-border); }
 .tile .vis { border-radius:var(--r-m); background:var(--bg-range); aspect-ratio:16/10; max-width:100%; position:relative; overflow:hidden; }
 .tile p { margin:4px 0 0; color:var(--text-secondary); font-size:13px; }
@@ -96,7 +96,7 @@ a, button { font:inherit; color:inherit; }
 .side i.on { background:var(--accent-soft); border-color:var(--accent-border); }
 .main { display:grid; grid-template-columns:8fr 4fr; gap:24px; padding:24px; align-content:start; }
 .drills { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
-.drill { text-align:left; display:grid; gap:8px; padding:12px; border-radius:var(--r-l); background:var(--bg-card); border:2px solid var(--border); cursor:pointer; min-width:0; }
+.drill { text-align:left; display:grid; gap:8px; padding:12px; border-radius:var(--r-l); background:var(--bg-card); border:2px solid var(--border-ui); cursor:pointer; min-width:0; }
 .drill.sel { border-color:var(--accent); background:var(--accent-soft); }
 .drill .vis { aspect-ratio:16/9; border-radius:var(--r-m); background:var(--bg-range); position:relative; overflow:hidden; max-width:100%; }
 .drill .row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }

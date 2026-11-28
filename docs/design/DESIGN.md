@@ -149,3 +149,4 @@ band "Two minutes a day. Watch the numbers move." KO is written in F3 (natural K
 - MF-4 logo: no orange; `--text-primary` + `--accent-text` mark.
 - MF-5 mobile: ≤ 640 px the sidebar is a bottom bar (mockup `.side { order: 1 }`).
 - Artifact republished (version 2) at the same URL.
+- r2 MF-1: `.tile` and `.drill` (focusable) use `--border-ui`; decorative frames keep `--border`.
