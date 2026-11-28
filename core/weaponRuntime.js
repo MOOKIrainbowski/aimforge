@@ -9,6 +9,12 @@ import { shotIntervalMs, hasManualAction } from "./weapons.js";
 //
 // Every timestamp is a performance.now() value and is shifted wholesale by
 // shiftClock() when a session is paused, the same contract the drills use.
+// Spin-up weapons open at this fraction of their rpm. The grace period is how
+// much longer than the slowest interval a gap may be before it counts as the
+// trigger having been released, so a frame of input jitter does not reset it.
+const SPIN_START_RATE = 0.4;
+const SPIN_DOWN_GRACE_MS = 60;
+
 export class WeaponRuntime {
   // `magazineLimit` off (the default, see core/settings.js) means the weapon
   // never runs dry and never reloads. Everything else about how it fires —
@@ -30,6 +36,21 @@ export class WeaponRuntime {
     // instant it happens to be read.
     this.bloomDeg = 0;
     this.bloomAt = 0;
+
+    // Burst: rounds still owed by the current trigger pull. The frame loop
+    // keeps calling tryFire() while this is non-zero, trigger held or not.
+    this.burstLeft = 0;
+
+    // Spin-up: when the current string of sustained fire started, and when
+    // the last round left. A gap longer than the slowest spin-up interval
+    // means the trigger was released and the barrels spin down again.
+    this.spinStart = 0;
+    this.lastShotAt = 0;
+  }
+
+  // True while a burst weapon still owes rounds from the last trigger pull.
+  get burstPending() {
+    return this.burstLeft > 0;
   }
 
   get reloading() {
@@ -69,7 +90,8 @@ export class WeaponRuntime {
       this.bloomAt = now;
     }
 
-    this.nextShotAt = now + shotIntervalMs(this.weapon);
+    this.nextShotAt = now + this.nextIntervalMs(now);
+    this.lastShotAt = now;
     if (hasManualAction(this.weapon)) {
       this.cycleUntil = now + this.weapon.cycleMs;
     }
@@ -85,7 +107,28 @@ export class WeaponRuntime {
     if (!this.magazineLimit) return false;
     if (this.reloading || this.ammo === this.weapon.magazine) return false;
     this.reloadUntil = now + this.weapon.reloadMs;
+    this.burstLeft = 0;
     return true;
+  }
+
+  // Delay until the next round may leave, given one has just been fired at
+  // `now`. Burst rounds follow each other at burst.intervalMs and the burst as
+  // a whole is gated by rpm; a spin-up weapon opens at SPIN_START_RATE of its
+  // rpm and reaches full rate after spinUpMs of continuous fire.
+  nextIntervalMs(now) {
+    const weapon = this.weapon;
+    const full = shotIntervalMs(weapon);
+    if (weapon.burst) {
+      this.burstLeft = this.burstLeft > 0 ? this.burstLeft - 1 : weapon.burst.count - 1;
+      return this.burstLeft > 0 ? weapon.burst.intervalMs : full;
+    }
+    if (weapon.spinUpMs > 0) {
+      const slowest = full / SPIN_START_RATE;
+      if (now - this.lastShotAt > slowest + SPIN_DOWN_GRACE_MS) this.spinStart = now;
+      const t = Math.min(1, (now - this.spinStart) / weapon.spinUpMs);
+      return slowest + (full - slowest) * t;
+    }
+    return full;
   }
 
   update(now) {
@@ -100,6 +143,8 @@ export class WeaponRuntime {
     if (this.cycleUntil > 0) this.cycleUntil += deltaMs;
     if (this.reloadUntil > 0) this.reloadUntil += deltaMs;
     if (this.bloomAt > 0) this.bloomAt += deltaMs;
+    if (this.spinStart > 0) this.spinStart += deltaMs;
+    if (this.lastShotAt > 0) this.lastShotAt += deltaMs;
   }
 
   // 0..1 progress of whichever wait is currently blocking the trigger, for

@@ -655,9 +655,10 @@ function tick(now) {
       ejectCasing(scene, camera, viewmodel.getEjectionWorld(_eject));
     }
 
-    // Full-auto keeps firing for as long as the trigger is down; every other
-    // fire mode already fired on mousedown and is gated out by canFire().
-    if (triggerHeld && isAutomatic(weapon)) tryFire(now);
+    // Full-auto keeps firing for as long as the trigger is down, and a burst
+    // finishes the rounds its trigger pull started; every other fire mode
+    // already fired on mousedown and is gated out by canFire().
+    if ((triggerHeld && isAutomatic(weapon)) || weaponRuntime.burstPending) tryFire(now);
 
     // One place decides the reload/cycle sounds, keyed off the transition
     // into each state rather off the action that caused it — a magazine that
