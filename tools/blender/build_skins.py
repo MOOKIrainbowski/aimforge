@@ -255,7 +255,9 @@ def add_accessories(skin_id, objects, primary, secondary, accent, pattern, lmg=F
                 bar(f"skin_oak_{name}_panel_{side}", face, dims, panel_mat, 0.08)
 
     # Two narrow swept fins at the upper forward edge, clear of the support-hand underside.
-    pistol_fin = skin_id == "pistol_ivory"
+    # Handgun skins carry the larger swept fins; venom needs them too since the
+    # v2 base (generated magazine) left its silhouette 13.7% off the default.
+    pistol_fin = skin_id in {"pistol_ivory", "pistol2_venom"}
     along_t = (0.73 if pistol_fin else 0.80) if direction > 0 else 0.20
     start = center.copy(); start[axis] = lo[axis] + along_t * length
     start.z = hi.z + 0.005 * height
@@ -396,5 +398,8 @@ def build(skin_id, spec):
     bpy.ops.export_scene.gltf(filepath=target, export_format="GLB", export_apply=True)
     print("T12_SKIN " + json.dumps({"id": skin_id, "bytes": os.path.getsize(target), "parts": [o.name for o in objects]}))
 
+# SKIN_ONLY=<id>[,<id>] rebuilds just those (the others stay byte-identical).
+ONLY = set(filter(None, os.environ.get("SKIN_ONLY", "").split(",")))
 for skin, details in SKINS.items():
-    build(skin, details)
+    if not ONLY or skin in ONLY:
+        build(skin, details)
