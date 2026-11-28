@@ -5,25 +5,24 @@ APPROVED, MERGED, BLOCKED, ESCALATED. Transitions: AGENTS.md §3.
 
 ## Runtime
 ```yaml
-session_started: 2026-11-28 (mode A approved: herdr team; this lead session started outside herdr)
-herdr_kinds:            # filled by lead after verifying (ORCHESTRATOR §1)
-  worker: opencode
-  reviewer: codex
-  research: antigravity-cli
-agents:                 # name → pane id (parsed from herdr JSON) → cwd
-  worker-a: { pane: "<w1:p2>", cwd: "<DIR>" }
-  worker-b: { pane: "", cwd: "" }
-  reviewer: { pane: "<w1:p3>", cwd: "<REPO>" }
-  research: { pane: "", cwd: "" }
+session_started: 2026-11-28 13:xx (lead inside herdr-core desktop app, not herdr 0.9.5 CLI)
+controller: hc.exe (C:UsershanseAppDataLocalProgramsherdr-corehc.exe)
+#   herdr agent list → hc ls | agent prompt → hc send <t> "<text>" (+ hc keys <t> enter if not submitted)
+#   agent read → hc read <t> | agent wait → hc wait <t> | send-keys esc → hc keys <t> esc
+agents:                 # terminals opened by the human in workspace "aimforge / 1"
+  lead:     { term: t1k, kind: claude-code }
+  reviewer: { term: t1m, kind: codex, note: "monthly limit ~2% left; fallback = Claude subagent review (H4 if used)" }
+  worker-a: { term: t1n, kind: opencode, cwd: repo_root, note: "doing R2 as research first; only one OpenCode terminal so worker-b unassigned" }
+  research: { term: t1q, kind: antigravity, note: "UNUSABLE: account eligibility (age) check failed; R1 done by lead" }
 ```
 
 ## Tasks
 
 | ID | title | owner | state | branch | worktree | port | files (globs, no overlap) | acceptance | depends_on | review_round | notes |
 |----|-------|-------|-------|--------|----------|------|---------------------------|------------|------------|--------------|-------|
-| F1 | Test/lint harness; PORT-aware tools; fix 6 broken debug tools | lead | IMPL_DONE | feat/f1-test-harness | C:\Users\hanse\OneDrive\Desktop\aimforge-f1 | 8124 | package.json, package-lock.json, tools/run_tests.js, tools/lint.js, tools/debug_*.js | `npm run lint` and `npm test` green on main; tools read PORT env (default 8123); the 6 tools from conversation.md pass | - | 0 | handoff docs/handoff/F1.md; lint 83/83, test 25/25; awaiting reviewer (needs herdr) |
-| R1 | Research: 2025-26 game/SaaS UI-UX trends (landing, app home, HUD) | research | TODO | - | repo_root | - | docs/research/ui-trends.md | report per research.md template, >=10 cited sources, concrete patterns to adopt/avoid | - | 0 | |
-| R2 | Research: CC0 gun models, rigged FPS arms, gun/foley recordings, music | research | TODO | - | repo_root | - | docs/research/assets.md | each candidate: URL, licence verified on page, format, size, quality verdict; pick list per weapon | - | 0 | |
+| F1 | Test/lint harness; PORT-aware tools; fix 6 broken debug tools | lead | IN_REVIEW | feat/f1-test-harness | C:\Users\hanse\OneDrive\Desktop\aimforge-f1 | 8124 | package.json, package-lock.json, tools/run_tests.js, tools/lint.js, tools/debug_*.js | `npm run lint` and `npm test` green on main; tools read PORT env (default 8123); the 6 tools from conversation.md pass | - | 0 | handoff docs/handoff/F1.md; lint 83/83, test 25/25; awaiting reviewer (needs herdr) |
+| R1 | Research: 2025-26 game/SaaS UI-UX trends (landing, app home, HUD) | lead | IN_PROGRESS | - | repo_root | - | docs/research/ui-trends.md | report per research.md template, >=10 cited sources, concrete patterns to adopt/avoid | - | 0 | |
+| R2 | Research: CC0 gun models, rigged FPS arms, gun/foley recordings, music | worker-a | IN_PROGRESS | - | repo_root | - | docs/research/assets.md | each candidate: URL, licence verified on page, format, size, quality verdict; pick list per weapon | - | 0 | |
 | D1 | Design handoff: tokens, type, motion, components, landing + home wireframes | lead | TODO | feat/d1-design-handoff | C:\Users\hanse\OneDrive\Desktop\aimforge-d1 | - | docs/design/** | DESIGN.md complete; HTML mockup published as artifact; human approves direction (H2) | R1 | 0 | |
 | F2 | Weapon foundation: class/burst/spinUp/grip/skin schema, 4 new weapons, split weaponModel.js, CREDITS | lead | TODO | feat/f2-weapon-foundation | C:\Users\hanse\OneDrive\Desktop\aimforge-f2 | 8125 | core/weapons.js, core/weaponRuntime.js, core/weaponModel.js, core/weaponAssets.js, core/viewmodel.js, core/i18n.js, vendor/CREDITS.md, tools/tune_weapons.js, tools/debug_weapons.js | 12 weapons load and fire; burst + spin-up proven in debug_weapons; tune_weapons asserts identities; no behaviour change for old 8 | F1, R2 | 0 | |
 | F3 | Shared UI strings (KO/EN) for landing + home per D1 | lead | TODO | feat/f3-ui-strings | C:\Users\hanse\OneDrive\Desktop\aimforge-f3 | - | core/i18n.js | all D1 copy keys exist in both languages; no orphan keys used by T1/T2 | D1, F2 | 0 | |
@@ -37,6 +36,8 @@ agents:                 # name → pane id (parsed from herdr JSON) → cwd
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | F1 | IMPL_DONE→IN_REVIEW | sent to reviewer t1m (codex)
+2026-11-28 | R1,R2 | TODO→IN_PROGRESS | agy unusable; R2→opencode t1n, R1→lead
 2026-11-28 | F1 | TODO→IMPL_DONE | 3 commits on feat/f1-test-harness (809d822); review blocked: lead session outside herdr
 2026-11-28 | - | - | H1 APPROVED by human: mode A (herdr team), 4 weapons incl. new LMG class confirmed, Blender 5.3 installed
 2026-11-28 | - | - | Phase 0 bootstrap committed; PLAN + tasks drafted; waiting H1
