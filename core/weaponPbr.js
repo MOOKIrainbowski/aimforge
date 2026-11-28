@@ -120,9 +120,9 @@ const PATTERNS = {
   stripe(g) {
     g.fillStyle = "#fff";
     g.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
-    g.strokeStyle = "#3c3c3c";
-    g.lineWidth = 14;
-    for (let x = -TEX_SIZE; x < TEX_SIZE * 2; x += 48) {
+    g.strokeStyle = "#090909";
+    g.lineWidth = 20;
+    for (let x = -TEX_SIZE; x < TEX_SIZE * 2; x += 40) {
       g.beginPath();
       g.moveTo(x, 0);
       g.lineTo(x + TEX_SIZE, TEX_SIZE);
@@ -153,7 +153,7 @@ const PATTERNS = {
     g.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
     for (let y = 0; y < TEX_SIZE; y += 2) {
       const wave = Math.sin(y * 0.09 + r() * 0.4) * 0.5 + 0.5;
-      g.fillStyle = `rgba(70,45,25,${0.12 + wave * 0.28})`;
+      g.fillStyle = `rgba(70,45,25,${0.24 + wave * 0.42})`;
       g.fillRect(0, y, TEX_SIZE, 1 + (r() < 0.2 ? 1 : 0));
     }
   },
