@@ -21,9 +21,9 @@ const REF_HALF_FOV_TAN = Math.tan(THREE.MathUtils.degToRad(FOV_REFERENCE) / 2);
 // height for a full-size weapon; each weapon's `viewOffsetY` raises it from
 // there, which is what handguns need — they are short enough to hang below
 // the frame at the shared height and read as dropped rather than carried.
-const HIP_X = 0.4;
-const HIP_Y = -0.58;
-const HIP_DEPTH = -0.62;
+const HIP_X = 0.34;
+const HIP_Y = -0.5;
+const HIP_DEPTH = -0.95;
 
 // Aim: centred under the scope. `.scope-lens` in app/style.css is 44vmin
 // across, so its radius is 22vmin = 0.22 of the viewport's short side; on
@@ -94,8 +94,8 @@ export class Viewmodel {
     this.holder = new THREE.Group();
     this.group.add(this.holder);
 
-    // T4: arms posed per weapon in Blender, riding on the holder with the gun.
-    this.hands = new Hands(this.holder);
+    // T9: arms hang from the camera and reach the gun by IK (core/hands.js).
+    this.hands = new Hands(camera);
     this.equipT = 0;
     if (typeof window !== "undefined") {
       window.addEventListener("keydown", (e) => {
@@ -163,6 +163,7 @@ export class Viewmodel {
     this.modelHeight = model.height;
     this.modelWidth = model.width;
     this.holder.add(this.currentMesh);
+    this.hands.fit(this.holder, this.currentMesh);
 
     // Anchors, in the group's local space before the FOV scale is applied.
     // The muzzle is the far end of the normalised (length 1) model; the
@@ -293,5 +294,6 @@ export class Viewmodel {
     );
 
     this.holder.scale.setScalar(this.weapon.viewLength * fovScale);
+    this.hands.pose(fovScale);
   }
 }
