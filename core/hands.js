@@ -40,7 +40,9 @@ const INSPECT_SEC = 1.6;
 // Rig size in the viewmodel's space. The guns are drawn `viewLength` units
 // long (a rifle is 1.62, ~1.8x life size), so the arms are scaled to match:
 // shoulder-to-wrist reach ~1.0, enough for a rifle's handguard.
-const ARM_SCALE = 2.6;
+const ARM_SCALE = 3.0;
+// (T15) Guns are now drawn at 2.4 units per real metre (weapons.js
+// viewLength); at 3.0 the rig's hand is ~0.46 units ≈ 0.19 m — the same scale.
 // Camera-space shoulders (x and y follow the FOV compensation like the gun).
 // In this space the gun is drawn ~1.8x life size, so the shoulders sit below
 // the hip-held gun: the arms come up to it, never down onto it.
@@ -51,6 +53,14 @@ const POLE = { R: new THREE.Vector3(1, -0.7, 0.1), L: new THREE.Vector3(-1, -0.7
 // Out of reach, a shoulder slides toward the hand instead of the wrist
 // tearing off the forearm; it is out of frame, so the slide is never seen.
 const REACH = 0.985;
+// (T15) A held gun keeps the elbows bent: each shoulder sits this fraction of
+// the arm's full reach from its wrist (≈ 110° at the elbow), in the direction
+// of its nominal camera-space spot. A fixed shoulder left the support arm
+// nearly straight, which read as one long upper arm folding at the wrist.
+const ARM_EXTENSION = 0.82;
+// Support-hand path smoothing (seconds to ~63%): reload keys and the return to
+// the grip ease in instead of stepping.
+const HAND_SMOOTH_SEC = 0.06;
 // A wrist bends ~70° at most and looks strained well before that; past this
 // angle from its rest line the forearm is turned toward the hand instead and
 // the elbow and (off-screen) shoulder move to follow (human report
@@ -160,7 +170,9 @@ export class Hands {
       o.frustumCulled = false;
       // The exported material has no PBR block, which glTF reads as fully
       // metallic (black chrome under the viewmodel light). Matte skin instead.
-      o.material = new THREE.MeshStandardMaterial({ color: 0xc09078, roughness: 0.78, metalness: 0 });
+      // (T15) A little sheen and a warm floor so folds read as form, not as a
+      // flat cut-out (human: no shading made the arm look broken).
+      o.material = new THREE.MeshStandardMaterial({ color: 0xc69478, roughness: 0.62, metalness: 0, emissive: 0x1a0c08 });
       o.castShadow = false;
       o.receiveShadow = false;
     });
@@ -175,6 +187,12 @@ export class Hands {
     root.visible = false;
     this.camera.add(root);
     this.root = root;
+    // (T15) Key light for the arms (and the gun), from above-left, short range so
+    // the range itself is untouched.
+    const key = new THREE.PointLight(0xfff0e6, 2.2, 3.2, 2);
+    key.position.set(-0.6, 0.5, 0.15);
+    this.camera.add(key);
+    this.keyLight = key;
   }
 
   // Bind-pose facts the solver needs, in rig units: bone lengths, the palm
@@ -238,6 +256,7 @@ export class Hands {
     this.holder = holder;
     const grips = this.weapon?.grips;
     this.grip = null;
+    this.smooth = null; // a new gun: snap to its grips, do not ease from the last one
     if (!this.root || !gunMesh || !grips) return;
     // Children too: a freshly cloned gun has no world matrix yet.
     holder.updateWorldMatrix(true, true);
@@ -396,7 +415,7 @@ export class Hands {
   // `fovScale` is the viewmodel's FOV compensation. `override` optionally
   // replaces a hand's target: { L: { contact, normal, fingers, curl } } in
   // holder space (the reload choreography drives the support hand with it).
-  pose(fovScale, override = null) {
+  pose(fovScale, override = null, dt = 0) {
     if (!this.root) return;
     this.root.visible = Boolean(this.grip) && !this.hidden;
     if (!this.root.visible) return;
@@ -412,8 +431,9 @@ export class Hands {
     const holderQ = this.holder.getWorldQuaternion(new THREE.Quaternion());
     const camInv = this.camera.matrixWorld;
     for (const s of ["R", "L"]) {
-      const g = override?.[s] ?? this.grip[s];
+      let g = override?.[s] ?? this.grip[s];
       if (!g) continue;
+      g = this._smoothed(s, g, dt);
       const b = this.bones[s];
       const handQ = frameQuaternion(g.normal, g.fingers, new THREE.Quaternion()).premultiply(holderQ);
       const contactW = g.contact.clone().applyMatrix4(this.holder.matrixWorld);
@@ -424,9 +444,10 @@ export class Hands {
       const shoulder = this.camera.localToWorld(new THREE.Vector3(sh.x * fovScale, sh.y * fovScale, sh.z));
       const a = b.upperLen * scale;
       const c = b.foreLen * scale;
-      const toWrist = wrist.clone().sub(shoulder);
-      const excess = toWrist.length() - (a + c) * REACH;
-      if (excess > 0) shoulder.addScaledVector(toWrist.normalize(), excess);
+      // Keep the elbow bent: the shoulder sits ARM_EXTENSION of the full reach
+      // from the wrist, toward its nominal spot.
+      const fromWrist = shoulder.clone().sub(wrist).normalize();
+      shoulder.copy(wrist).addScaledVector(fromWrist, (a + c) * ARM_EXTENSION);
 
       // Two-bone IK: the elbow on the circle where both bones meet, toward the pole.
       const d = Math.min(wrist.distanceTo(shoulder), a + c - 1e-5);
@@ -482,12 +503,36 @@ export class Hands {
       ctrlLocal.decompose(b.control.position, b.control.quaternion, _v);
 
       // Fingers. An override may name a preset instead of passing one.
-      const curl = (typeof g.curl === "string" ? CURLS[g.curl] : g.curl) ?? CURLS.open;
+      const curl = g.curl;
       for (const f of FINGERS) b.fingers[f].forEach((bone, i) => bone.quaternion.multiply(_q.setFromAxisAngle(X, curl[f][i])));
       b.fingers.thumb.forEach((bone, i) => bone.quaternion.multiply(_q.setFromAxisAngle(X, curl.thumb[i])));
       b.fingers.thumb[0].quaternion.multiply(_q.setFromAxisAngle(Z, (s === "R" ? -1 : 1) * curl.thumbOut));
     }
     this.root.updateMatrixWorld(true);
+  }
+
+  // Eases a hand's target (holder space, so it stays attached to the gun)
+  // toward `g`: contact, palm normal, finger direction and finger curls.
+  // dt = 0 (tests, equip) snaps.
+  _smoothed(s, g, dt) {
+    const curlOf = (c) => (typeof c === "string" ? CURLS[c] : c) ?? CURLS.open;
+    const target = { contact: g.contact, normal: g.normal, fingers: g.fingers, curl: curlOf(g.curl) };
+    this.smooth ??= {};
+    const prev = this.smooth[s];
+    if (!prev || dt <= 0) {
+      this.smooth[s] = {
+        contact: target.contact.clone(), normal: target.normal.clone(), fingers: target.fingers.clone(),
+        curl: JSON.parse(JSON.stringify(target.curl)),
+      };
+      return this.smooth[s];
+    }
+    const k = 1 - Math.exp(-dt / HAND_SMOOTH_SEC);
+    prev.contact.lerp(target.contact, k);
+    prev.normal.lerp(target.normal, k).normalize();
+    prev.fingers.lerp(target.fingers, k).normalize();
+    for (const f of [...FINGERS, "thumb"]) prev.curl[f] = prev.curl[f].map((v, i) => v + (target.curl[f][i] - v) * k);
+    prev.curl.thumbOut += (target.curl.thumbOut - prev.curl.thumbOut) * k;
+    return prev;
   }
 
   // World positions of a few bones, for tools/debug_hands.js.

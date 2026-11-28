@@ -548,15 +548,20 @@ async function setupHeadlessSession(page, weaponId, mode, { magazineLimit = true
     for (const id of WEAPON_ORDER) {
       const model = await loadWeaponModel(id);
       const w = WEAPONS[id];
-      out[id] = { ok: Boolean(model) && typeof w.class === "string" && KINDS.includes(w.reload?.kind), width: model?.width ?? 0, long: ["rifle", "sniper", "shotgun"].includes(w.class) };
+      out[id] = { ok: Boolean(model) && typeof w.class === "string" && KINDS.includes(w.reload?.kind), viewWidth: w.viewWidth ?? 1, viewLength: w.viewLength };
     }
     return out;
   });
   const missing = Object.entries(loaded).filter(([, r]) => !r.ok).map(([id]) => id);
   check("all 12 models load; every weapon has a class and a reload kind", Object.keys(loaded).length === 12 && missing.length === 0, missing.join(", ") || "all ok");
-  // v2 (human 2026-11-28): long guns looked paper-thin in ADS; `viewWidth` brings them to >= 0.075 of their length.
-  const thin = Object.entries(loaded).filter(([, r]) => r.long && r.width < 0.075).map(([id, r]) => `${id} ${r.width.toFixed(3)}`);
-  check("long guns are at least 0.075 of their length wide", thin.length === 0, thin.join(", ") || "all ok");
+  // T15 (human 2026-11-29): stretching width squashed muzzles and scopes, so every gun is drawn at its true
+  // proportions again (viewWidth 1) and real length carries the size instead (F4's ≥ 0.075 width check retired).
+  const stretched = Object.entries(loaded).filter(([, r]) => r.viewWidth !== 1).map(([id, r]) => `${id} ${r.viewWidth}`);
+  check("every gun keeps its true proportions (viewWidth 1)", stretched.length === 0, stretched.join(", ") || "all 1");
+  const lengths = Object.fromEntries(Object.entries(loaded).map(([id, r]) => [id, r.viewLength]));
+  check("long guns are drawn longer than the rifle (real-length order)",
+    lengths.sniper > lengths.rifle2 && lengths.rifle2 >= lengths.lmg && lengths.lmg > lengths.shotgun && lengths.shotgun > lengths.rifle && lengths.rifle > lengths.smg,
+    JSON.stringify(lengths));
 
   // F5: a skin with its own model swaps the viewmodel mesh; a missing file
   // falls back to the weapon's own model.

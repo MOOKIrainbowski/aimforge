@@ -23,8 +23,13 @@ const REF_HALF_FOV_TAN = Math.tan(THREE.MathUtils.degToRad(FOV_REFERENCE) / 2);
 // there, which is what handguns need — they are short enough to hang below
 // the frame at the shared height and read as dropped rather than carried.
 const HIP_X = 0.34;
-const HIP_Y = -0.5;
-const HIP_DEPTH = -0.95;
+// T15: the hold is defined by where the right hand's grip sits in camera
+// space, not the model's centre. With real-length guns (a sniper is 3.3x a
+// pistol) a centred hold would put a long gun's grip at the cheek and a
+// pistol's out at arm's length; anchoring the grip keeps every hand in the
+// same natural place and lets the barrel extend forward.
+const HIP_GRIP_Y = -0.53;
+const HIP_GRIP_Z = -0.62;
 
 // Aim: centred under the scope. `.scope-lens` in app/style.css is 44vmin
 // across, so its radius is 22vmin = 0.22 of the viewport's short side; on
@@ -34,7 +39,8 @@ const HIP_DEPTH = -0.95;
 // proportions - which is what "directly below the scope" has to mean when
 // eight weapons of different sizes share one pose.
 const LENS_RADIUS_FRACTION = 0.44;
-const AIM_DEPTH = -0.52;
+// Aimed: the grip comes in close under the eye (stock at the shoulder).
+const AIM_GRIP_Z = -0.22;
 const AIM_GAP = 0.025;
 
 const POSE_LERP_SEC = 0.13;
@@ -255,7 +261,11 @@ export class Viewmodel {
     // or the player dragging the Field of View slider).
     const fovScale = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) / REF_HALF_FOV_TAN;
 
-    const depth = HIP_DEPTH + (AIM_DEPTH - HIP_DEPTH) * this.aimT;
+    const grip = this.weapon.grips?.right ?? { y: 0, z: 0 };
+    const len = this.weapon.viewLength;
+    const hipDepth = HIP_GRIP_Z - grip.z * len;
+    const aimDepth = AIM_GRIP_Z - grip.z * len;
+    const depth = hipDepth + (aimDepth - hipDepth) * this.aimT;
     const halfHeightAtDepth = Math.abs(depth) * REF_HALF_FOV_TAN;
     const aimY = -(LENS_RADIUS_FRACTION * halfHeightAtDepth + (this.modelHeight * this.weapon.viewLength) / 2 + AIM_GAP);
 
@@ -293,7 +303,7 @@ export class Viewmodel {
     // The per-weapon hip lift is folded into the hip end of the blend, so it
     // fades out as the weapon comes up: the aimed height is derived from the
     // scope lens and must not be nudged out from under it.
-    const hipY = HIP_Y + (this.weapon.viewOffsetY ?? 0);
+    const hipY = HIP_GRIP_Y - grip.y * len + (this.weapon.viewOffsetY ?? 0);
     const x = HIP_X * (1 - this.aimT) + gun.dx;
     const y = hipY + (aimY - hipY) * this.aimT + sway + this.recoilRise.value - actionDip - reloadDip - equipDip;
 
@@ -305,6 +315,6 @@ export class Viewmodel {
     );
 
     this.holder.scale.setScalar(this.weapon.viewLength * fovScale);
-    this.hands.pose(fovScale, reload ? { L: reload.left } : null);
+    this.hands.pose(fovScale, reload ? { L: reload.left } : null, dt);
   }
 }
