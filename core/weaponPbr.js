@@ -250,6 +250,8 @@ export function applyPbr(root) {
     child.material = new THREE.MeshStandardMaterial({
       name: kind,
       color: base,
+      emissive: source.emissive ?? 0x000000,
+      emissiveIntensity: source.emissiveIntensity ?? 1,
       map: source.map ?? null,
       metalness: spec.metalness,
       roughness: spec.roughness,

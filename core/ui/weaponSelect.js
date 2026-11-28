@@ -59,12 +59,19 @@ function buildCard(id) {
 
   // The card is complete and clickable before its picture arrives; the
   // figure holds its own space so nothing reflows when one lands.
-  getWeaponThumbnail(id).then((url) => {
-    if (url) image.src = url;
-    else figure.classList.add("weapon-option-figure-empty");
-  });
+  updateCardImage(id, image, figure);
 
   return card;
+}
+
+function updateCardImage(id, image, figure) {
+  const skin = getSelectedSkin(id);
+  const skinId = skin?.id ?? "default";
+  image.dataset.skin = skinId;
+  getWeaponThumbnail(id, skin).then((url) => {
+    if (url && image.dataset.skin === skinId) image.src = url;
+    else figure.classList.add("weapon-option-figure-empty");
+  });
 }
 
 function renderSkins() {
@@ -89,6 +96,8 @@ function renderSkins() {
       button.addEventListener("click", () => {
         setSelectedSkin(weapon.id, skin?.id ?? null);
         renderSkins();
+        const card = grid.querySelector(`[data-weapon="${weapon.id}"]`);
+        if (card) updateCardImage(weapon.id, card.querySelector("img"), card.querySelector(".weapon-option-figure"));
       });
       return button;
     })

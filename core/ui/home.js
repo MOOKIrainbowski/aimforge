@@ -115,8 +115,10 @@ function renderLoadout() {
   );
   const id = weapon.id;
   loadoutThumb.dataset.weapon = id;
-  getWeaponThumbnail(id).then((url) => {
-    if (url && loadoutThumb.dataset.weapon === id) loadoutThumb.src = url;
+  const skinId = current?.id ?? "default";
+  loadoutThumb.dataset.skin = skinId;
+  getWeaponThumbnail(id, current).then((url) => {
+    if (url && loadoutThumb.dataset.weapon === id && loadoutThumb.dataset.skin === skinId) loadoutThumb.src = url;
   });
 }
 

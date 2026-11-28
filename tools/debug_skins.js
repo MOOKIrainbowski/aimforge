@@ -1,4 +1,6 @@
 const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
+const fs = require("fs");
+const path = require("path");
 
 // T6: every weapon's skin can be chosen (home loadout and the picker), the
 // choice persists across reloads, it reaches the range (material, and the
@@ -51,9 +53,12 @@ function check(label, condition, detail) {
   const afterClick = await page.evaluate(() => ({
     stored: JSON.parse(localStorage.getItem("aimonsite:skins") || "{}"),
     selected: document.querySelector("#loadout-skins .selected")?.dataset.skin,
+    previewSkin: document.querySelector("#loadout-thumb")?.dataset.skin,
   }));
   check("clicking the skin swatch stores it", afterClick.stored.rifle === "rifle_ember", JSON.stringify(afterClick.stored));
   check("and marks it selected", afterClick.selected === "rifle_ember", afterClick.selected);
+  await page.waitForFunction(() => document.querySelector("#loadout-thumb")?.src.startsWith("data:image/png"));
+  check("the home loadout preview renders the selected skin model", afterClick.previewSkin === "rifle_ember");
   await page.reload({ waitUntil: "load" });
   await page.waitForFunction(() => Boolean(window.__aimonsiteDebug), null, { timeout: 15000 });
   const afterReload = await page.evaluate(() => document.querySelector("#loadout-skins .selected")?.dataset.skin);
@@ -65,6 +70,9 @@ function check(label, condition, detail) {
   check("the picker opens over home", await page.$eval("#weapon-screen", (el) => !el.classList.contains("hidden")));
   await page.click('.weapon-option[data-weapon="lmg"]');
   await page.click('#weapon-skins .weapon-skin[data-skin="lmg_iron"]');
+  await page.waitForFunction(() => document.querySelector('.weapon-option[data-weapon="lmg"] img')?.src.startsWith("data:image/png"));
+  const pickerImage = await page.$eval('.weapon-option[data-weapon="lmg"] img', (image) => image.src);
+  check("the picker card renders its selected skin model", pickerImage.startsWith("data:image/png"));
   await page.click("#weapon-confirm");
   await page.waitForTimeout(400);
   const home = await page.evaluate(() => ({
@@ -101,9 +109,9 @@ function check(label, condition, detail) {
     vm.hands.setSkin(null);
     const plain = reloadPose();
     vm.hands.setSkin(vm.weapon.skin);
-    return { ids, profile, skinned, plain };
+    return { ids, model: vm.currentMesh.userData.skinModel, profile, skinned, plain };
   });
-  check("every part of the held weapon wears the skin", range.ids.length > 0 && range.ids.every((id) => id === "lmg_iron"), range.ids.join(","));
+  check("the held weapon is the equipped skin model", range.model === "lmg_iron", String(range.model));
   check("the hands use the skin's animation profile", range.profile === "heavy", String(range.profile));
   check("so the skin reloads differently from the default finish", range.skinned !== range.plain, `${range.skinned} vs ${range.plain}`);
 
@@ -120,6 +128,113 @@ function check(label, condition, detail) {
     return ids;
   });
   check("clearing the skin puts the default finish back in the range", cleared.every((id) => id === null), cleared.join(","));
+
+  console.log("\n6. Skin GLBs preserve reload parts, change the silhouette, and fit the budget");
+  const models = await page.evaluate(async () => {
+    const core = new URL("../core/", location.href).href;
+    const { WEAPON_ORDER, WEAPONS } = await import(`${core}weapons.js`);
+    const { loadWeaponModel } = await import(`${core}weaponAssets.js`);
+    const { getWeaponThumbnail } = await import(`${core}weaponThumb.js`);
+    const THREE = await import("three");
+    const parts = {
+      rifle: ["mag"], carbine: ["mag"], smg: ["mag"], smg2: ["mag"], rifle2: ["mag"],
+      pistol: ["mag", "slide"], pistol2: ["mag", "slide"], sniper: ["mag", "bolt"],
+      shotgun: ["pump"], breacher: ["barrels"], revolver: ["cylinder"], lmg: ["box", "cover"],
+    };
+    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true });
+    renderer.setSize(256, 144);
+    renderer.setClearColor(0x000000, 0);
+    const gl = renderer.getContext();
+    const scene = new THREE.Scene();
+    scene.add(new THREE.AmbientLight(0xffffff, 1.8));
+    const light = new THREE.DirectionalLight(0xffffff, 2.2);
+    light.position.set(-2, 3, 5);
+    scene.add(light);
+    const camera = new THREE.PerspectiveCamera(28, 256 / 144, 0.05, 30);
+    const holder = new THREE.Group();
+    scene.add(holder);
+    const renderMask = (object, frame) => {
+      holder.clear();
+      const model = object.clone();
+      holder.rotation.set(-0.12, 1.83, 0);
+      holder.add(model);
+      holder.updateMatrixWorld(true);
+      camera.position.set(frame.center.x, frame.center.y, frame.center.z + frame.distance);
+      camera.lookAt(frame.center);
+      renderer.render(scene, camera);
+      const rgba = new Uint8Array(256 * 144 * 4);
+      gl.readPixels(0, 0, 256, 144, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      return rgba;
+    };
+    const results = [];
+    const thumbs = [];
+    for (const id of WEAPON_ORDER) {
+      const weapon = WEAPONS[id];
+      const [base, skin] = await Promise.all([loadWeaponModel(id), loadWeaponModel(id, weapon.skin)]);
+      const expected = parts[id];
+      const names = [];
+      skin.object.traverse((o) => { if (o.isMesh) names.push(o.name.toLowerCase()); });
+      const hasParts = expected.every((name) => names.some((n) => n.includes(name)));
+      const baseBox = new THREE.Box3().setFromObject(base.object);
+      const skinBox = new THREE.Box3().setFromObject(skin.object);
+      const baseCenter = baseBox.getCenter(new THREE.Vector3());
+      const baseSize = baseBox.getSize(new THREE.Vector3());
+      const skinSize = skinBox.getSize(new THREE.Vector3());
+      const boundsDelta = Math.max(...["x", "y", "z"].map((axis) => Math.abs(skinSize[axis] / (baseSize[axis] || 1) - 1)));
+      const halfTan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const distance = Math.max(baseSize.y / 2 / halfTan, baseSize.x / 2 / (halfTan * camera.aspect)) * 1.35 + baseSize.z / 2;
+      const frame = { center: baseCenter, distance };
+      const a = renderMask(base.object, frame);
+      const b = renderMask(skin.object, frame);
+      let xor = 0, union = 0;
+      for (let i = 3; i < a.length; i += 4) {
+        const aa = a[i] > 20, bb = b[i] > 20;
+        if (aa || bb) union++;
+        if (aa !== bb) xor++;
+      }
+      const maskDiff = union ? xor / union : 0;
+      const colors = new Set();
+      let emissive = false;
+      skin.object.traverse((o) => {
+        if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+          colors.add(m.color.getHexString());
+          emissive ||= Boolean(m.emissive && m.emissive.getHex() && m.emissiveIntensity > 0);
+        }
+      });
+      results.push({ id, ok: Boolean(skin && skin.object.userData.skinModel === weapon.skin.id), hasParts, boundsDelta, maskDiff, colors: colors.size, emissive });
+      thumbs.push([id, await getWeaponThumbnail(id, null), await getWeaponThumbnail(id, weapon.skin)]);
+    }
+    renderer.dispose();
+    const canvas = document.createElement("canvas");
+    canvas.width = 12 * 256; canvas.height = 2 * 170;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#11151b"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < thumbs.length; i++) {
+      for (let row = 0; row < 2; row++) {
+        const img = new Image(); img.src = thumbs[i][row + 1];
+        await img.decode();
+        const x = i * 256, y = row * 170;
+        ctx.drawImage(img, x, y + 18, 256, 144);
+        ctx.fillStyle = "#fff"; ctx.font = "12px sans-serif";
+        ctx.fillText(`${thumbs[i][0]} · ${row ? "skin" : "default"}`, x + 6, y + 13);
+      }
+    }
+    return { results, sheet: canvas.toDataURL("image/png") };
+  });
+  for (const r of models.results) {
+    check(`${r.id}: model loads and retains its reload nodes`, r.ok && r.hasParts, `parts=${r.hasParts}`);
+    check(`${r.id}: stays within the base bounds ±10%`, r.boundsDelta <= 0.101, `${(r.boundsDelta * 100).toFixed(1)}%`);
+    check(`${r.id}: silhouette mask differs by at least 15%`, r.maskDiff >= 0.15, `${(r.maskDiff * 100).toFixed(1)}%`);
+    check(`${r.id}: has a multi-material palette`, r.colors >= 2, `${r.colors} colors`);
+    if (["rifle_ember", "smg_neon", "pistol2_venom", "smg2_wasp"].includes(r.id)) check(`${r.id}: has its emissive accent`, r.emissive);
+  }
+  const skinDir = path.join(__dirname, "..", "vendor", "models", "skins");
+  const skinFiles = fs.readdirSync(skinDir).filter((f) => f.endsWith(".glb"));
+  check("all 12 skin models are present and under 200 KB", skinFiles.length === 12 && skinFiles.every((f) => fs.statSync(path.join(skinDir, f)).size < 200 * 1024), `${skinFiles.length} files`);
+  const creditText = fs.readFileSync(path.join(__dirname, "..", "vendor", "CREDITS.md"), "utf8");
+  check("generated skin models have a credit and licence record", skinFiles.every((f) => creditText.includes(f)));
+  fs.writeFileSync(path.join(__dirname, "aimonsite_skins.png"), Buffer.from(models.sheet.split(",")[1], "base64"));
+  check("default and skin contact sheet saved", fs.existsSync(path.join(__dirname, "aimonsite_skins.png")));
 
   console.log(`\nPage errors: ${errors.length}`);
   for (const e of errors) console.log(e);
