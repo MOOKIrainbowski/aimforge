@@ -6,11 +6,11 @@
 /* Layout: one scroll — landing hero + bento, then the app home and HUD as framed screens. Dark-first. */
 :root {
   --bg-page:#111318; --bg-card:#1a1d24; --bg-raised:#20242c; --bg-range:#0b0d11; --bg-hud:rgba(15,17,22,.6);
-  --text-primary:#f2f4f8; --text-secondary:#9aa4b8; --text-muted:#5c6270; --text-on-accent:#fff;
+  --text-primary:#f2f4f8; --text-secondary:#9aa4b8; --text-muted:#8f97a8; --text-on-accent:#fff; --accent-text:#6ea2ff; --border-ui:#6b7385;
   --accent:#4f8ef7; --accent-soft:rgba(79,142,247,.12); --accent-border:rgba(79,142,247,.5);
   --target:#ff7a45; --target-soft:rgba(255,122,69,.14); --positive:#4ade80;
   --border:rgba(255,255,255,.08); --border-strong:rgba(255,255,255,.16); --grid-line:rgba(255,255,255,.06);
-  --focus-ring:0 0 0 3px rgba(79,142,247,.55);
+  --focus-ring:0 0 0 2px var(--bg-page), 0 0 0 4px #6ea2ff;
   --display:"Chakra Petch", system-ui, sans-serif; --body:system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   --r-s:6px; --r-m:10px; --r-l:16px; --ease:cubic-bezier(.2,.8,.2,1);
@@ -18,18 +18,18 @@
 }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
   --bg-page:#f5f5f7; --bg-card:#fff; --bg-raised:#fff; --bg-range:#e9ebef; --bg-hud:rgba(255,255,255,.8);
-  --text-primary:#1d1d1f; --text-secondary:#5f6068; --text-muted:#86868b;
+  --text-primary:#1d1d1f; --text-secondary:#4f5057; --text-muted:#5f6068; --accent-text:#1d5fae; --border-ui:#7a7f89;
   --accent:#2a78d6; --accent-soft:rgba(42,120,214,.1); --accent-border:rgba(42,120,214,.5);
   --target:#e2571f; --target-soft:rgba(226,87,31,.12); --positive:#16a34a;
   --border:rgba(0,0,0,.08); --border-strong:rgba(0,0,0,.16); --grid-line:rgba(0,0,0,.07);
-  --focus-ring:0 0 0 3px rgba(42,120,214,.45); color-scheme:light; } }
+  --focus-ring:0 0 0 2px var(--bg-page), 0 0 0 4px #1d5fae; color-scheme:light; } }
 :root[data-theme="light"] {
   --bg-page:#f5f5f7; --bg-card:#fff; --bg-raised:#fff; --bg-range:#e9ebef; --bg-hud:rgba(255,255,255,.8);
-  --text-primary:#1d1d1f; --text-secondary:#5f6068; --text-muted:#86868b;
+  --text-primary:#1d1d1f; --text-secondary:#4f5057; --text-muted:#5f6068; --accent-text:#1d5fae; --border-ui:#7a7f89;
   --accent:#2a78d6; --accent-soft:rgba(42,120,214,.1); --accent-border:rgba(42,120,214,.5);
   --target:#e2571f; --target-soft:rgba(226,87,31,.12); --positive:#16a34a;
   --border:rgba(0,0,0,.08); --border-strong:rgba(0,0,0,.16); --grid-line:rgba(0,0,0,.07);
-  --focus-ring:0 0 0 3px rgba(42,120,214,.45); color-scheme:light; }
+  --focus-ring:0 0 0 2px var(--bg-page), 0 0 0 4px #1d5fae; color-scheme:light; }
 
 body { background:var(--bg-page); color:var(--text-primary); font:15px/1.55 var(--body); }
 .wrap { max-width:1200px; margin:0 auto; padding-left:max(16px, env(safe-area-inset-left,0px)); padding-right:max(16px, env(safe-area-inset-right,0px)); }
@@ -41,7 +41,7 @@ a, button { font:inherit; color:inherit; }
 .btn { display:inline-flex; align-items:center; gap:8px; padding:10px 18px; border-radius:var(--r-m); border:1px solid transparent; cursor:pointer; text-decoration:none; font-weight:600; transition:transform .2s var(--ease), background .2s var(--ease); }
 .btn.primary { background:var(--accent); color:var(--text-on-accent); }
 .btn.primary:hover { transform:translateY(-1px); }
-.btn.ghost { background:transparent; border-color:var(--border-strong); }
+.btn.ghost { background:transparent; border-color:var(--border-ui); }
 .section-head { display:flex; justify-content:space-between; align-items:baseline; gap:16px; flex-wrap:wrap; margin:64px 0 16px; }
 .section-head p { margin:0; color:var(--text-secondary); max-width:60ch; }
 
@@ -54,7 +54,7 @@ a, button { font:inherit; color:inherit; }
 /* landing */
 .nav { display:flex; align-items:center; gap:24px; padding:14px 24px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
 .nav .logo { font-family:var(--display); font-weight:600; font-size:18px; }
-.nav .logo b { color:var(--target); }
+.nav .logo b { color:var(--accent-text); }
 .nav .links { display:flex; gap:18px; color:var(--text-secondary); font-size:14px; }
 .nav .btn { margin-left:auto; padding:8px 14px; }
 .hero { display:grid; grid-template-columns:5fr 7fr; gap:32px; align-items:center; padding:48px 24px; background:linear-gradient(90deg, var(--bg-page) 40%, var(--bg-range)); }
@@ -105,7 +105,7 @@ a, button { font:inherit; color:inherit; }
 .loadout { display:grid; gap:12px; padding:16px; border-radius:var(--r-l); background:var(--bg-card); border:1px solid var(--border); align-content:start; }
 .gun { aspect-ratio:4/3; border-radius:var(--r-m); background:radial-gradient(circle at 50% 60%, var(--bg-raised), var(--bg-range)); display:grid; place-items:center; max-width:100%; }
 .gun svg { width:70%; }
-.chip { display:inline-block; padding:2px 8px; border-radius:var(--r-s); font-size:12px; background:var(--accent-soft); color:var(--accent); font-weight:600; }
+.chip { display:inline-block; padding:2px 8px; border-radius:var(--r-s); font-size:12px; background:var(--accent-soft); color:var(--accent-text); font-weight:600; }
 .stat { display:grid; grid-template-columns:80px 1fr; gap:8px; align-items:center; font-size:12px; color:var(--text-secondary); }
 .stat b { height:6px; border-radius:3px; background:var(--grid-line); position:relative; overflow:hidden; }
 .stat b::after { content:""; position:absolute; inset:0 auto 0 0; width:var(--v); background:var(--accent); }
@@ -114,8 +114,8 @@ a, button { font:inherit; color:inherit; }
 .skins i.on { border-color:var(--accent); }
 .startbar { grid-column:1 / -1; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 16px; border-radius:var(--r-l); background:var(--bg-card); border:1px solid var(--border); }
 .chips { display:flex; gap:6px; flex-wrap:wrap; }
-.chips button { padding:6px 12px; border-radius:var(--r-s); border:1px solid var(--border-strong); background:transparent; cursor:pointer; font:13px var(--mono); }
-.chips button.on { background:var(--accent-soft); border-color:var(--accent-border); color:var(--accent); }
+.chips button { padding:6px 12px; border-radius:var(--r-s); border:1px solid var(--border-ui); background:transparent; cursor:pointer; font:13px var(--mono); }
+.chips button.on { background:var(--accent-soft); border-color:var(--accent-border); color:var(--accent-text); }
 
 /* HUD */
 .hud { position:relative; aspect-ratio:16/8; max-width:100%; background:var(--bg-range); }
@@ -139,12 +139,13 @@ footer { margin:64px 0 40px; color:var(--text-muted); font-size:13px; }
 @media (max-width: 640px) {
   .bento, .drills { grid-template-columns:1fr; }
   .app { grid-template-columns:1fr; }
-  .side { flex-direction:row; justify-content:center; padding:8px; border-right:0; border-bottom:1px solid var(--border); }
+  .side { order:1; flex-direction:row; justify-content:center; padding:8px; border-right:0; border-top:1px solid var(--border); }
   .nav .links { display:none; }
   .hud { aspect-ratio:4/3; }
   .hud .strip { gap:12px; padding:6px 12px; font-size:13px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+@media (prefers-contrast: more) { :root { --border:var(--border-ui); --border-strong:var(--border-ui); --bg-hud:var(--bg-card); } }
 </style>
 
 <div class="wrap">
@@ -158,7 +159,7 @@ footer { margin:64px 0 40px; color:var(--text-muted); font-size:13px; }
     <nav class="nav">
       <span class="logo">Aimon<b>Site</b></span>
       <span class="links"><span>Drills</span><span>Weapons</span><span>Skins</span></span>
-      <a class="btn primary" href="#home">Start training</a>
+      <a class="btn ghost" href="#home">Start training</a>
     </nav>
     <section class="hero">
       <div>
@@ -278,7 +279,7 @@ footer { margin:64px 0 40px; color:var(--text-muted); font-size:13px; }
     const fit = () => { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; W = cv.width = r.width * d; H = cv.height = r.height * d; };
     fit(); addEventListener("resize", fit);
     function draw(now) {
-      const t = (now - t0) / 1000, hz = H * 0.62;
+      const t = Math.max(0, (now - t0) / 1000), hz = H * 0.62; // the first rAF can predate t0
       ctx.fillStyle = css("--bg-range"); ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = css("--grid-line"); ctx.lineWidth = Math.max(1, W / 900);
       for (let i = -12; i <= 12; i++) { ctx.beginPath(); ctx.moveTo(W / 2 + i * W * 0.02, hz); ctx.lineTo(W / 2 + i * W * 0.16, H); ctx.stroke(); }

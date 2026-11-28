@@ -1,6 +1,7 @@
 # DESIGN.md — AimonSite overhaul design handoff [D1]
 
-Source research: `docs/research/ui-trends.md` (R1). Mockup: `docs/design/mockup.html` (also published as an artifact).
+Source research: `docs/research/ui-trends.md` (R1). Mockup: `docs/design/mockup.html`, published at
+https://claude.ai/artifact/6nUaFNUKpWFEwA7T7hAqNw (private to the owner).
 Consumers: F3 (copy keys §8), T1 (landing §5), T2 (app home + HUD §6–7).
 
 ## 1. Direction
@@ -9,8 +10,10 @@ dark matte surfaces, one cold signal blue for anything you can act on, a warm ta
 shoot, and numbers set like instrument readouts. Show the range, not paragraphs about it.
 
 Rules:
-- Every screen has exactly one primary action (blue, filled). Everything else is ghost or text.
-- Orange (`--target`) is reserved for targets, hits and headshot feedback. Never on buttons.
+- One filled primary action (blue) per viewport. The nav's "Start training" is a ghost button; the landing's
+  closing CTA band is a separate viewport and may repeat the filled button. Everything else is ghost or text.
+- Orange (`--target`) is reserved for targets, hits and headshot feedback: never on buttons, never as text, not in
+  the logo (the logo is `--text-primary` with an `--accent-text` mark).
 - Text is captions, not prose: landing body copy ≤ 40% of the current page (T1 acceptance).
 
 ## 2. Tokens (extend `app/style.css :root`; do not rename existing tokens)
@@ -30,7 +33,32 @@ Existing tokens stay (`--bg-page`, `--bg-card`, `--text-*`, `--accent`, `--posit
 | `--ease-out` | `cubic-bezier(.2,.8,.2,1)` | same | all UI motion |
 
 `--accent-2` (purple) is retired from new UI; keep the token for old screens until T2 removes its last use.
-Contrast: body text ≥ 4.5:1, UI borders/icons ≥ 3:1 on both themes (check `--text-secondary` on `--bg-card`).
+Contrast: body text ≥ 4.5:1, UI borders/icons/focus ≥ 3:1 on both themes. Review D1-r1 found several existing
+values below that, so these overrides are part of the contract (verified by script, ratios against the worst
+background the token sits on):
+
+| token | dark | light | note |
+|-------|------|-------|------|
+| `--text-muted` (override) | `#8f97a8` | `#5f6068` | old values failed as text |
+| `--text-secondary` (light override) | — | `#4f5057` | dark value unchanged |
+| `--accent-text` (new) | `#6ea2ff` | `#1d5fae` | accent used *as text* (chips, links); `--accent` stays for fills |
+| `--focus-ring` (replaces the table above) | `0 0 0 2px var(--bg-page), 0 0 0 4px #6ea2ff` | same shape with `#1d5fae` | solid ring |
+| `--border-ui` (new) | `#6b7385` | `#7a7f89` | inputs, buttons, chips, focusable tile edges; `--border` stays for decorative hairlines |
+| `prefers-contrast: more` | `--border` → `--border-ui` | same | and no translucency |
+
+| pair | colours | ratio | needs |
+|------|---------|-------|-------|
+| dark text-muted on bg-raised | `#8f97a8` on `#20242c` | 5.30:1 | ≥ 4.5:1 |
+| dark text-muted on bg-card | `#8f97a8` on `#1a1d24` | 5.75:1 | ≥ 4.5:1 |
+| dark text-secondary on bg-raised | `#9aa4b8` on `#20242c` | 6.20:1 | ≥ 4.5:1 |
+| dark accent-text on bg-card | `#6ea2ff` on `#1a1d24` | 6.65:1 | ≥ 4.5:1 |
+| dark focus ring on bg-range | `#6ea2ff` on `#0b0d11` | 7.66:1 | ≥ 3:1 |
+| dark border-ui on bg-card | `#6b7385` on `#1a1d24` | 3.55:1 | ≥ 3:1 |
+| light text-secondary on bg-range | `#4f5057` on `#e9ebef` | 6.72:1 | ≥ 4.5:1 |
+| light text-muted on bg-range | `#5f6068` on `#e9ebef` | 5.24:1 | ≥ 4.5:1 |
+| light accent-text on bg-range | `#1d5fae` on `#e9ebef` | 5.33:1 | ≥ 4.5:1 |
+| light focus ring on bg-range | `#1d5fae` on `#e9ebef` | 5.33:1 | ≥ 3:1 |
+| light border-ui on bg-range | `#7a7f89` on `#e9ebef` | 3.37:1 | ≥ 3:1 |
 
 ## 3. Type
 - Display: **Chakra Petch** 600 (Google Fonts, `display=swap`), fallback `system-ui, sans-serif`. Headings and big numbers only.
@@ -87,7 +115,7 @@ Contrast: body text ≥ 4.5:1, UI borders/icons ≥ 3:1 on both themes (check `-
 └─────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 - One click from load to playing (select is remembered; Start is always on screen).
-- < 900px: loadout stacks under drills; sidebar becomes a bottom bar.
+- < 900px: loadout stacks under drills. ≤ 640px: the sidebar becomes a bottom bar (rendered after main).
 
 ## 7. HUD + summary (`core/ui/hud.js`, `core/ui/summary.js`, T2)
 - Top strip, centered: timer (mono readout) · score · accuracy. One `--bg-hud` pill, no other HUD panels.
@@ -113,3 +141,11 @@ band "Two minutes a day. Watch the numbers move." KO is written in F3 (natural K
 - Canvas hero has `aria-hidden="true"`; its meaning is in the H1/sub.
 - Text over canvas sits on a `--bg-page` → transparent gradient scrim.
 - 375px and 1440px: no horizontal scroll, 0 console errors.
+
+## Round 1 fixes (review D1-r1)
+- MF-1 contrast: override/new tokens in §2 with script-verified ratios; `--accent-text`, `--border-ui`, solid `--focus-ring`.
+- MF-2 mockup error: animation time clamped at 0 (the first rAF can predate t0); 0 page errors at 375/1440 px, no horizontal scroll.
+- MF-3 primary actions: rule is one filled primary per viewport; nav CTA is ghost (mockup updated).
+- MF-4 logo: no orange; `--text-primary` + `--accent-text` mark.
+- MF-5 mobile: ≤ 640 px the sidebar is a bottom bar (mockup `.side { order: 1 }`).
+- Artifact republished (version 2) at the same URL.
