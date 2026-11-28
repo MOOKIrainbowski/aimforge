@@ -37,6 +37,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | T3 | IN_REVIEW→CHANGES_REQUESTED→IN_REVIEW | T3-r1 MF-1 (applySkin on clones) fixed; round 2 → antigravity
 2026-11-28 | T3 | IN_PROGRESS→IN_REVIEW | 4 commits on feat/t3-models; lint 87/87, test 26/26; files list extended by lead; review → antigravity t1q
 2026-11-28 | T5 | ASSIGNED→IN_PROGRESS | owner worker-b = new opencode t1r in aimforge-t5
 2026-11-28 | T3 | TODO→IN_PROGRESS | owner changed worker-a→lead (Blender + procedural PBR)
