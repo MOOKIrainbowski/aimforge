@@ -1,6 +1,7 @@
 # PLAN — "Viewmodel v2" update (2026-11-28, second batch)
 
-Status: DRAFT — waiting for H1.
+Status: APPROVED at H1 on 2026-11-28. Skin models: lead first compares CC0 models found online with what we can
+kitbash; use the online ones only if clearly better, otherwise build them (human, H1).
 
 ## 1. Human requirements (7) and what the code shows
 
@@ -54,6 +55,31 @@ New weapons, new drills, gameplay/balance changes, new sound recordings.
 
 ## 5. Order
 F4 → (T13 ∥ T11) → T9 → T10 → T12 → QA (T14) → **H3** push/deploy → cleanup (worktrees, branches).
+
+## 6. Task briefs
+
+**T11 — model parts (worker-a).** Input: the current `vendor/models/<model>.glb` (all 12). Output:
+`vendor/models/<weapon id>-v2.glb` (new names: /vendor/ is immutable-cached), built by
+`tools/blender/build_models.py` (add a `parts` mode; keep the T3 mode working). Each v2 file:
+- keeps the rest look identical to v1 (same materials, same bounds; pixel diff of a fixed render ≤ 1%);
+- splits the parts below into their own named child mesh nodes (separate by loose parts, classify by position;
+  cut by a box only where a part is not loose), with each part's node **origin at its pivot** so a plain
+  rotation/translation in three.js animates it:
+
+| weapon | parts (node names) | pivot |
+|--------|--------------------|-------|
+| rifle, carbine, smg, smg2, rifle2 | `mag` | top centre of the mag well |
+| pistol, pistol2 | `mag`, `slide` | mag: top of the grip well; slide: its centre |
+| sniper | `mag`, `bolt` | bolt: its axis at the rear of the receiver |
+| shotgun | `pump` | centre of the fore-end |
+| breacher | `barrels` | hinge under the front of the receiver |
+| revolver | `cylinder` | the crane axis (below-left of the cylinder, parallel to the bore) |
+| lmg | `box` (the belt box), `cover` (top cover) | box: its top centre; cover: rear hinge |
+
+- the build prints, per weapon, every part's pivot and bounds in the weapon's normalised frame (length 1, muzzle −Z)
+  as JSON into `vendor/models/parts.json` (T9/T10 read it for anchors);
+- `tools/debug_models.js` checks each v2 file loads, has its parts, and that the rest-pose render matches v1.
+Do not edit `core/**` (T9 switches `weapons.js` to the v2 files).
 
 ---
 
