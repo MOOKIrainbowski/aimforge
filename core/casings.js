@@ -1,9 +1,8 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-// Spent brass thrown clear of the ejection port on every shot, using the
-// same glTF pipeline as the weapons (vendor/models/casing.glb - "Bullet" by
-// Poly by Google, CC-BY). Casings live in world space rather than on the
+// Spent brass thrown clear of the ejection port on every shot. The case is a
+// lathed bottleneck profile built here (T3: replaces the CC-BY casing.glb, so
+// nothing to load or credit). Casings live in world space rather than on the
 // camera, so they arc away, tumble, hit the floor and stay where they land
 // instead of following the player's view around.
 //
@@ -21,42 +20,26 @@ let template = null;
 let templatePromise = null;
 const active = [];
 
-// Loaded once, lazily, and shared: every casing is a clone of this. Failure
-// is non-fatal - shooting still works, there's just no brass.
+// Built once, lazily, and shared: every casing is a clone of this. Kept as a
+// promise so callers written against the old loaded model work unchanged.
 export function loadCasingModel() {
   if (templatePromise) return templatePromise;
-  const loader = new GLTFLoader();
-  const url = new URL("../vendor/models/casing.glb", import.meta.url).href;
-  templatePromise = loader
-    .loadAsync(url)
-    .then((gltf) => {
-      const root = gltf.scene;
-      const box = new THREE.Box3().setFromObject(root);
-      const size = box.getSize(new THREE.Vector3());
-      root.scale.multiplyScalar(CASING_LENGTH / (Math.max(size.x, size.y, size.z) || 1));
-      root.updateMatrixWorld(true);
-      const centered = new THREE.Box3().setFromObject(root);
-      root.position.sub(centered.getCenter(new THREE.Vector3()));
-
-      root.traverse((child) => {
-        if (!child.isMesh) return;
-        child.castShadow = false;
-        child.receiveShadow = false;
-        // The source material is a flat diffuse brown; a little metalness
-        // and low roughness make it read as brass catching the range light.
-        child.material = new THREE.MeshStandardMaterial({
-          color: 0xc9922f,
-          roughness: 0.34,
-          metalness: 0.85,
-        });
-      });
-      template = root;
-      return root;
-    })
-    .catch((err) => {
-      console.warn("AimonSite: could not load casing model", err);
-      return null;
-    });
+  // Rifle-case profile (radius, height), base to mouth, in units of length.
+  const profile = [
+    [0, 0], [0.155, 0], [0.165, 0.02], [0.13, 0.05], [0.16, 0.08], [0.16, 0.7],
+    [0.105, 0.8], [0.09, 0.84], [0.09, 1], [0.075, 1],
+  ].map(([r, y]) => new THREE.Vector2(r * CASING_LENGTH, (y - 0.5) * CASING_LENGTH));
+  const geometry = new THREE.LatheGeometry(profile, 14);
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({ color: 0xc9922f, roughness: 0.3, metalness: 0.9 })
+  );
+  // Lying along X so it tumbles the way the old model did.
+  mesh.rotation.z = Math.PI / 2;
+  const root = new THREE.Group();
+  root.add(mesh);
+  template = root;
+  templatePromise = Promise.resolve(root);
   return templatePromise;
 }
 
