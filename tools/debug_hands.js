@@ -2,12 +2,14 @@ const { chromium } = require("./playwright"); // in-page pointer lock, see tools
 const fs = require("fs");
 const path = require("path");
 
-// T4 (v2): first-person arms posed per weapon in Blender (vendor/hands/build_hands.py)
-// and played as clips by core/hands.js. Checks the asset, that every weapon's
-// support hand sits on the weapon on screen with the shoulders out of view,
-// that a reload takes the support hand off the gun, that the five skin
-// profiles move the gun differently, and that F inspects. Writes
-// tools/aimonsite_hands.png (four weapons) for a human to look at.
+// T9: first-person arms posed at runtime by core/hands.js (camera-rooted
+// shoulders, palm contacts raycast onto the gun, two-bone IK). Checks, for all
+// 12 weapons: both palms land on the gun's surface, the wrists stay joined to
+// the forearms, the hands are on screen at hip, nothing of the arms enters
+// the scope lens circle in ADS (human report 2026-11-28), the shoulders stay
+// out of frame, few hand vertices sit inside the gun, and a reload takes the
+// support hand off. Then the five skin profiles and F inspect. Writes
+// tools/aimonsite_hands.png (hip + ADS of four weapons) for a human to look at.
 
 const ORIGIN = process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`;
 let failures = 0;
@@ -18,10 +20,7 @@ function check(label, condition, detail) {
 
 (async () => {
   console.log("\n1. Asset");
-  const glbPath = path.join(__dirname, "..", "vendor", "hands", "arms.glb");
-  const glb = fs.readFileSync(glbPath);
-  const json = JSON.parse(glb.slice(20, 20 + glb.readUInt32LE(12)));
-  const clips = new Set(json.animations.map((a) => a.name));
+  const glb = fs.readFileSync(path.join(__dirname, "..", "vendor", "hands", "arms.glb"));
   check("arms.glb under 1 MB", glb.length < 1024 * 1024, `${(glb.length / 1024).toFixed(0)} KB`);
   const credits = fs.readFileSync(path.join(__dirname, "..", "vendor", "hands", "CREDITS.md"), "utf8");
   check("credited as CC0 with its source", /CC0/.test(credits) && /opengameart\.org\/content\/fps-arms-rigged-only/.test(credits));
@@ -34,84 +33,141 @@ function check(label, condition, detail) {
   await page.goto(`${ORIGIN}/app/index.html?debug=1&duration=60000`, { waitUntil: "load" });
   await page.waitForFunction(() => Boolean(window.__aimonsiteDebug), null, { timeout: 15000 });
   const ids = await page.evaluate(async () => (await import(new URL("../core/weapons.js", location.href).href)).WEAPON_ORDER);
-  check("a hold and a reload clip for every weapon", ids.every((id) => clips.has(`hold_${id}`) && clips.has(`reload_${id}`)), `${clips.size} clips`);
 
-  console.log("\n2. Every weapon: support hand on the gun, shoulders out of view");
+  console.log("\n2. Every weapon: hands on the gun, lens clear in ADS");
   await page.click("#home-start");
   await page.waitForTimeout(200);
   await page.mouse.click(480, 270);
   await page.waitForTimeout(500);
   const shots = [];
+  const settle = (aimed) =>
+    page.evaluate((a) => {
+      const { viewmodel: vm, camera } = window.__aimonsiteDebug;
+      vm.setAimed(a);
+      for (let i = 0; i < 40; i++) vm.update(1 / 30);
+      camera.updateMatrixWorld(true);
+    }, aimed);
   for (const id of ids) {
     const r = await page.evaluate(async (wid) => {
       const { viewmodel: vm, camera } = window.__aimonsiteDebug;
+      const THREE = await import("three");
       await vm.setWeapon(wid);
       await vm.hands.ready;
-      for (let i = 0; i < 30; i++) vm.update(1 / 30); // settle the equip motion
-      camera.updateMatrixWorld(true);
-      const THREE = await import("three");
-      const ndc = (name) => {
-        const bone = vm.hands.root.getObjectByName(name);
-        const p = bone.getWorldPosition(new THREE.Vector3());
-        const behind = p.clone().applyMatrix4(camera.matrixWorldInverse).z > 0;
-        p.project(camera);
-        return { x: p.x, y: p.y, behind };
-      };
-      const pistol = vm.weapon.class === "pistol";
-      // The middle knuckle, i.e. the palm on the grip (the hand bone itself is the wrist).
-      const handName = pistol ? "f_middle01R" : "f_middle01L";
-      const world = (name) => vm.hands.root.getObjectByName(name).getWorldPosition(new THREE.Vector3());
-      // On the gun: world distance from the hand bone to the weapon's bounds, relative to its size.
-      const box = new THREE.Box3().setFromObject(vm.currentMesh);
-      const onGun = box.distanceToPoint(world(handName)) / box.getSize(new THREE.Vector3()).length();
-      // What is actually drawn: a sample of the skinned vertices, posed and
-      // projected. Share of them inside the frame (in front of the camera).
-      const skinned = [];
-      vm.hands.root.traverse((o) => o.isSkinnedMesh && skinned.push(o));
-      const drawnShare = () => {
+      const settle = (aimed) => {
+        vm.setAimed(aimed);
+        for (let i = 0; i < 40; i++) vm.update(1 / 30);
         camera.updateMatrixWorld(true);
-        let seen = 0, total = 0;
-        const v = new THREE.Vector3();
-        for (const mesh of skinned) {
-          mesh.skeleton.update();
-          mesh.updateMatrixWorld(true);
-          const count = mesh.geometry.attributes.position.count;
-          for (let i = 0; i < count; i += 25) {
-            mesh.getVertexPosition(i, v);
-            v.applyMatrix4(mesh.matrixWorld);
-            total++;
-            const inFront = v.clone().applyMatrix4(camera.matrixWorldInverse).z < 0;
-            v.project(camera);
-            if (inFront && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1) seen++;
-          }
-        }
-        return total ? seen / total : 0;
       };
-      const hipShare = drawnShare();
-      const sL = ndc("upper_armL"), sR = ndc("upper_armR");
-      vm.setAimed(true);
-      for (let i = 0; i < 30; i++) vm.update(1 / 30);
-      camera.updateMatrixWorld(true);
-      const adsShare = drawnShare();
-      vm.setAimed(false);
-      for (let i = 0; i < 30; i++) vm.update(1 / 30);
-      const before = world("handL");
+      settle(false);
+      const hands = vm.hands;
+      const B = (n) => hands.root.getObjectByName(n);
+      const mesh = hands.mesh;
+      const handBones = new Set();
+      mesh.skeleton.bones.forEach((b, i) => {
+        if (/^(hand[LR]$|palm_|f_|thumb)/.test(b.name)) handBones.add(i);
+      });
+      // Posed vertices (every 7th), world space, flagged when mostly hand.
+      const verts = () => {
+        mesh.skeleton.update();
+        mesh.updateMatrixWorld(true);
+        const out = [];
+        const si = mesh.geometry.attributes.skinIndex;
+        const sw = mesh.geometry.attributes.skinWeight;
+        const v = new THREE.Vector3();
+        for (let i = 0; i < si.count; i += 7) {
+          let hw = 0;
+          for (let k = 0; k < 4; k++) if (handBones.has(si.getComponent(i, k))) hw += sw.getComponent(i, k);
+          mesh.getVertexPosition(i, v);
+          out.push({ p: v.clone().applyMatrix4(mesh.matrixWorld), hand: hw > 0.5 });
+        }
+        return out;
+      };
+      const project = (p) => {
+        const inFront = p.clone().applyMatrix4(camera.matrixWorldInverse).z < 0;
+        const n = p.clone().project(camera);
+        return { inFront, x: n.x, y: n.y };
+      };
+      const onScreen = (p) => {
+        const q = project(p);
+        return q.inFront && Math.abs(q.x) <= 1 && Math.abs(q.y) <= 1;
+      };
+      // Palms on their contacts; forearm ends on the wrists.
+      const scale = hands.rig.scale.x / hands.baseScale; // world units per rig unit
+      const g = hands.grip;
+      const palmGap = {};
+      const wristGap = {};
+      for (const s of ["R", "L"]) {
+        const b = hands.bones[s];
+        const handQ = b.hand.getWorldQuaternion(new THREE.Quaternion());
+        const handP = b.hand.getWorldPosition(new THREE.Vector3());
+        const contact = g[s].contact.clone().applyMatrix4(vm.holder.matrixWorld);
+        const palm = b.palm.clone().multiplyScalar(scale).applyQuaternion(handQ).add(handP);
+        palmGap[s] = palm.distanceTo(contact) / vm.weapon.viewLength;
+        const foreQ = b.fore.getWorldQuaternion(new THREE.Quaternion());
+        const foreEnd = new THREE.Vector3(0, b.foreLen * scale, 0).applyQuaternion(foreQ).add(b.fore.getWorldPosition(new THREE.Vector3()));
+        wristGap[s] = foreEnd.distanceTo(handP) / (b.foreLen * scale);
+      }
+      // Hand vertices inside the gun: odd ray-crossing count along +x.
+      const ray = new THREE.Raycaster();
+      const hip = verts();
+      const handVerts = hip.filter((x) => x.hand);
+      let inside = 0;
+      for (const { p } of handVerts) {
+        ray.set(p, new THREE.Vector3(1, 0, 0));
+        if (ray.intersectObject(vm.currentMesh, true).length % 2 === 1) inside++;
+      }
+      const handsShare = handVerts.filter(({ p }) => onScreen(p)).length / Math.max(1, handVerts.length);
+      const sL = project(B("upper_armL").getWorldPosition(new THREE.Vector3()));
+      const sR = project(B("upper_armR").getWorldPosition(new THREE.Vector3()));
+      // ADS: a scoped weapon (adsFov ≤ 20, the sniper) shows the lens, 44vmin
+      // across (app/style.css): radius 0.44 of the half-height in NDC, a
+      // circle of 0.44 in (x·aspect, y). Every other weapon keeps the sight
+      // picture around the crosshair clear: radius 0.25.
+      const radius = vm.weapon.adsFov <= 20 ? 0.44 : 0.25;
+      settle(true);
+      const aspect = innerWidth / innerHeight;
+      // Only what is actually seen counts: a vertex the gun hides from the
+      // eye (a finger wrapped behind the handguard) is not in the way.
+      const eye = camera.getWorldPosition(new THREE.Vector3());
+      const inLens = verts().filter(({ p }) => {
+        const q = project(p);
+        if (!q.inFront || (q.x * aspect) ** 2 + q.y ** 2 >= radius ** 2) return false;
+        const dist = p.distanceTo(eye);
+        ray.set(eye, p.clone().sub(eye).normalize());
+        const hit = ray.intersectObject(vm.currentMesh, true)[0];
+        return !hit || hit.distance > dist - 1e-3;
+      }).length;
+      settle(false);
+      const before = B("handL").getWorldPosition(new THREE.Vector3());
       vm.setReloadProgress(0.5);
-      const during = world("handL");
+      vm.update(0);
+      const during = B("handL").getWorldPosition(new THREE.Vector3());
       vm.setReloadProgress(null);
-      return { cls: vm.weapon.class, visible: vm.hands.root.visible, onGun, hipShare, adsShare, sL, sR, reloadMove: before.distanceTo(during) };
+      vm.update(0);
+      return {
+        visible: hands.root.visible, hit: [g.R.hit, g.L.hit], palmGap, wristGap,
+        insideShare: inside / Math.max(1, handVerts.length), handsShare, sL, sR, inLens, radius,
+        reloadMove: before.distanceTo(during) / vm.weapon.viewLength,
+      };
     }, id);
-    const pistol = r.cls === "pistol";
-    check(`${id}: ${pistol ? "grip" : "support"} hand is on the gun`, r.visible && r.onGun < 0.07, `gap ${(r.onGun * 100).toFixed(1)}% of the gun's size`);
-    // Acceptance (T4 row, amended 2026-11-28): every weapon shows its hands at hip; long guns also in ADS.
-    // Handguns leave the frame in ADS by design: the aimed pose centres the slide under the scope lens.
-    check(`${id}: hands drawn on screen at hip`, r.hipShare >= 0.03, `${(r.hipShare * 100).toFixed(1)}% of arm vertices in frame`);
-    if (!pistol) check(`${id}: and in ADS`, r.adsShare >= 0.03, `${(r.adsShare * 100).toFixed(1)}% of arm vertices in frame`);
-    else console.log(`  (${id}: handgun, ADS share ${(r.adsShare * 100).toFixed(1)}% — not required)`);
-    const out = (s) => s.behind || s.y < -0.6 || Math.abs(s.x) > 1;
-    check(`${id}: shoulders stay out of the frame`, out(r.sL) && out(r.sR), JSON.stringify({ L: r.sL, R: r.sR }, (k, v) => (typeof v === "number" ? +v.toFixed(2) : v)));
-    check(`${id}: a reload takes the support hand off the gun`, r.reloadMove > 0.02, r.reloadMove.toFixed(3));
-    if (["rifle", "lmg", "shotgun", "pistol2"].includes(id)) shots.push(await page.screenshot());
+    const fmt = (o) => JSON.stringify(o, (k, val) => (typeof val === "number" ? +val.toFixed(3) : val));
+    check(`${id}: both palm rays hit the gun`, r.visible && r.hit[0] && r.hit[1], fmt(r.hit));
+    check(`${id}: palms sit on their contacts`, r.palmGap.R < 0.01 && r.palmGap.L < 0.01, fmt(r.palmGap));
+    check(`${id}: wrists joined to the forearms`, r.wristGap.R < 0.05 && r.wristGap.L < 0.05, fmt(r.wristGap));
+    check(`${id}: hand vertices inside the gun under 12%`, r.insideShare < 0.12, `${(r.insideShare * 100).toFixed(1)}%`);
+    check(`${id}: hands drawn on screen at hip`, r.handsShare >= 0.2, `${(r.handsShare * 100).toFixed(0)}% of hand vertices in frame`);
+    check(`${id}: ADS — no visible arm vertex inside the ${r.radius === 0.44 ? "scope lens" : "crosshair zone"} (r ${r.radius})`, r.inLens === 0, `${r.inLens} vertices`);
+    const out = (s) => !s.inFront || s.y < -1 || Math.abs(s.x) > 1;
+    check(`${id}: shoulders stay out of the frame`, out(r.sL) && out(r.sR), fmt({ L: r.sL, R: r.sR }));
+    check(`${id}: a reload takes the support hand off the gun`, r.reloadMove > 0.05, r.reloadMove.toFixed(3));
+    if (["rifle", "pistol", "shotgun", "sniper"].includes(id)) {
+      await page.evaluate(() => window.__aimonsiteDebug.step());
+      shots.push(await page.screenshot());
+      await settle(true);
+      await page.evaluate(() => window.__aimonsiteDebug.step());
+      shots.push(await page.screenshot());
+      await settle(false);
+    }
   }
 
   console.log("\n3. Skin profiles and inspect");
@@ -139,13 +195,14 @@ function check(label, condition, detail) {
   check("F (inspect) turns the gun", motion.inspectTurn > 0.3, motion.inspectTurn.toFixed(2));
   check("without a skin the weapon's own profile is used", motion.profile === "standard", motion.profile);
 
-  // Contact sheet: the four screenshots side by side.
+  // Contact sheet: hip and ADS of four weapons.
   const sheet = await browser.newPage({ viewport: { width: 1920, height: 540 } });
   await sheet.setContent(`<body style="margin:0;display:grid;grid-template-columns:1fr 1fr;background:#000">${shots.map((b) => `<img style="width:960px" src="data:image/png;base64,${b.toString("base64")}">`).join("")}</body>`);
   await sheet.screenshot({ path: path.join(__dirname, "aimonsite_hands.png"), fullPage: true });
 
   console.log(`\nPage errors: ${errors.length}`);
   for (const e of errors) console.log(e);
+  check("no page errors", errors.length === 0);
   console.log(failures === 0 ? "All checks passed." : `${failures} check(s) FAILED.`);
   await browser.close();
   process.exit(failures === 0 ? 0 : 1);
