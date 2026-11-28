@@ -42,8 +42,8 @@ const FILES = Object.freeze({
   music: "music/menu.ogg",
 });
 
-// The SMG recordings are each a five-round full-auto string (hits ~85 ms apart,
-// 1.3 s long), not one shot. Played whole per round they drift out of step with
+// The SMG recordings are each a full-auto string (hits ~85 ms apart, ~1.3 s
+// long), not one shot. Played whole per round they drift out of step with
 // the gun's own 950 rpm and read as late (human report 2026-11-28, T13). Only
 // the first round is used: this many ms from its onset, faded out at the end.
 const SINGLE_SHOT_MS = Object.freeze({ smg: 80 });
@@ -100,13 +100,14 @@ export function loadSample(path) {
 
 // First sample above 10% of the clip's peak, less 1 ms so the attack's own
 // rise is kept.
+// Every channel counts: a stereo clip may carry the attack on one side only.
 function findOnset(buffer) {
-  const data = buffer.getChannelData(0);
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
   let peak = 0;
-  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+  for (const data of channels) for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
   const threshold = peak * 0.1;
-  for (let i = 0; i < data.length; i++) {
-    if (Math.abs(data[i]) > threshold) return Math.max(0, i / buffer.sampleRate - 0.001);
+  for (let i = 0; i < buffer.length; i++) {
+    if (channels.some((data) => Math.abs(data[i]) > threshold)) return Math.max(0, i / buffer.sampleRate - 0.001);
   }
   return 0;
 }
