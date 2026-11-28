@@ -137,7 +137,9 @@ const DEG = Math.PI / 180;
 // model frame (length 1, muzzle −Z, y up), read off side occupancy maps.
 // `y`/`z` aim a ray at the mesh from the side the palm presses on; the palm
 // lands where the ray hits. right.kind "trigger": palm on the grip's right
-// side, `rake` = how far the grip leans back (deg). left.kind "under": palm up
+// side, `rake` = the hand's long axis below the bore (deg; negative = up:
+// with the forearm coming from below, a real grip points the hand forward
+// and up and the pistol grip's angle takes the rest). left.kind "under": palm up
 // under the handguard/pump, fingers yawed `yaw` deg to the right; "side": palm
 // on the left of a pistol grip or magazine, raked like the grip.
 export const WEAPONS = {
@@ -154,7 +156,7 @@ export const WEAPONS = {
     viewOffsetY: 0,
     viewWidth: 2.2,
     reload: { kind: "mag" },
-    grips: { right: { kind: "trigger", y: -0.02, z: 0.21, rake: 20 }, left: { kind: "under", y: 0.083, z: -0.15, yaw: 35 } },
+    grips: { right: { kind: "trigger", y: -0.02, z: 0.21, rake: -25 }, left: { kind: "under", y: 0.083, z: -0.15, yaw: 35 } },
     fireMode: "auto",
     rpm: 640,
     pellets: 1,
@@ -214,7 +216,7 @@ export const WEAPONS = {
     viewOffsetY: 0,
     viewWidth: 1.3,
     reload: { kind: "mag" },
-    grips: { right: { kind: "trigger", y: -0.05, z: 0.22, rake: 25 }, left: { kind: "under", y: 0.082, z: -0.09, yaw: 35 } },
+    grips: { right: { kind: "trigger", y: -0.05, z: 0.22, rake: -25 }, left: { kind: "under", y: 0.082, z: -0.09, yaw: 35 } },
     fireMode: "auto",
     rpm: 780,
     pellets: 1,
@@ -262,7 +264,7 @@ export const WEAPONS = {
     viewOffsetY: 0,
     viewWidth: 1.15,
     reload: { kind: "mag" },
-    grips: { right: { kind: "trigger", y: -0.06, z: 0.07, rake: 25 }, left: { kind: "under", y: 0.094, z: -0.28, yaw: 35 } },
+    grips: { right: { kind: "trigger", y: -0.06, z: 0.07, rake: -25 }, left: { kind: "under", y: 0.094, z: -0.28, yaw: 35 } },
     fireMode: "auto",
     rpm: 950,
     pellets: 1,
@@ -314,7 +316,7 @@ export const WEAPONS = {
     viewOffsetY: 0,
     viewWidth: 1.4,
     reload: { kind: "boltMag" },
-    grips: { right: { kind: "trigger", y: -0.05, z: 0.26, rake: 28 }, left: { kind: "under", y: 0.01, z: 0.0, yaw: 30 } },
+    grips: { right: { kind: "trigger", y: -0.05, z: 0.26, rake: -25 }, left: { kind: "under", y: 0.01, z: 0.04, yaw: 30 } },
     fireMode: "bolt",
     rpm: 60,
     pellets: 1,
@@ -359,7 +361,7 @@ export const WEAPONS = {
     viewOffsetY: 0,
     viewWidth: 1.9,
     reload: { kind: "tube" },
-    grips: { right: { kind: "trigger", y: -0.005, z: 0.29, rake: 35 }, left: { kind: "under", y: 0.0, z: -0.12, yaw: 30 } },
+    grips: { right: { kind: "trigger", y: -0.005, z: 0.29, rake: -25 }, left: { kind: "under", y: 0.0, z: -0.12, yaw: 30 } },
     fireMode: "pump",
     rpm: 90,
     pellets: 9,
@@ -397,7 +399,7 @@ export const WEAPONS = {
     viewOffsetY: 0,
     viewWidth: 1,
     reload: { kind: "breakOpen" },
-    grips: { right: { kind: "trigger", y: -0.05, z: 0.41, rake: 25 }, left: { kind: "under", y: 0.034, z: -0.12, yaw: 30 } },
+    grips: { right: { kind: "trigger", y: -0.05, z: 0.41, rake: -25 }, left: { kind: "under", y: 0.034, z: -0.12, yaw: 30 } },
     fireMode: "pump",
     rpm: 150,
     pellets: 12,
@@ -437,7 +439,7 @@ export const WEAPONS = {
     viewOffsetY: 0.11,
     viewWidth: 1,
     reload: { kind: "mag" },
-    grips: { right: { kind: "trigger", y: -0.06, z: 0.37, rake: 16 }, left: { kind: "side", y: -0.12, z: 0.38, rake: 20 } },
+    grips: { right: { kind: "trigger", y: -0.06, z: 0.37, rake: -25 }, left: { kind: "side", y: -0.12, z: 0.38, rake: -15 } },
     fireMode: "semi",
     rpm: 420,
     pellets: 1,
@@ -482,7 +484,7 @@ export const WEAPONS = {
     viewOffsetY: 0.24,
     viewWidth: 1,
     reload: { kind: "revolver" },
-    grips: { right: { kind: "trigger", y: -0.09, z: 0.4, rake: 15 }, left: { kind: "side", y: -0.16, z: 0.42, rake: 25 } },
+    grips: { right: { kind: "trigger", y: -0.09, z: 0.4, rake: -25 }, left: { kind: "side", y: -0.16, z: 0.42, rake: -15 } },
     fireMode: "semi",
     rpm: 190,
     pellets: 1,
@@ -526,7 +528,7 @@ export const WEAPONS = {
     viewOffsetY: 0.11,
     viewWidth: 1,
     reload: { kind: "mag" },
-    grips: { right: { kind: "trigger", y: -0.08, z: 0.31, rake: 12 }, left: { kind: "side", y: -0.16, z: 0.33, rake: 20 } },
+    grips: { right: { kind: "trigger", y: -0.08, z: 0.31, rake: -25 }, left: { kind: "side", y: -0.16, z: 0.33, rake: -15 } },
     fireMode: "burst",
     burst: { count: 3, intervalMs: 60 },
     spinUpMs: 0,
@@ -566,7 +568,7 @@ export const WEAPONS = {
     viewOffsetY: 0,
     viewWidth: 1,
     reload: { kind: "mag" },
-    grips: { right: { kind: "trigger", y: -0.07, z: 0.42, rake: 5 }, left: { kind: "side", y: -0.08, z: 0.0, rake: 30 } },
+    grips: { right: { kind: "trigger", y: -0.07, z: 0.42, rake: -25 }, left: { kind: "side", y: 0.03, z: -0.05, rake: -15 } },
     fireMode: "auto",
     burst: null,
     spinUpMs: 0,
@@ -616,7 +618,7 @@ export const WEAPONS = {
     viewOffsetY: 0,
     viewWidth: 1.4,
     reload: { kind: "mag" },
-    grips: { right: { kind: "trigger", y: -0.055, z: 0.27, rake: 30 }, left: { kind: "under", y: 0.008, z: -0.04, yaw: 30 } },
+    grips: { right: { kind: "trigger", y: -0.055, z: 0.27, rake: -25 }, left: { kind: "under", y: 0.008, z: -0.04, yaw: 30 } },
     fireMode: "semi",
     burst: null,
     spinUpMs: 0,
@@ -657,7 +659,7 @@ export const WEAPONS = {
     viewOffsetY: 0.02,
     viewWidth: 1,
     reload: { kind: "box" },
-    grips: { right: { kind: "trigger", y: -0.03, z: 0.14, rake: 20 }, left: { kind: "under", y: 0.06, z: -0.18, yaw: 35 } },
+    grips: { right: { kind: "trigger", y: -0.012, z: 0.14, rake: -25 }, left: { kind: "under", y: 0.06, z: -0.18, yaw: 35 } },
     fireMode: "auto",
     burst: null,
     spinUpMs: 900,

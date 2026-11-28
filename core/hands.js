@@ -51,6 +51,14 @@ const POLE = { R: new THREE.Vector3(1, -0.7, 0.1), L: new THREE.Vector3(-1, -0.7
 // Out of reach, a shoulder slides toward the hand instead of the wrist
 // tearing off the forearm; it is out of frame, so the slide is never seen.
 const REACH = 0.985;
+// A wrist bends ~70° at most and looks strained well before that; past this
+// angle from its rest line the forearm is turned toward the hand instead and
+// the elbow and (off-screen) shoulder move to follow (human report
+// 2026-11-28: handgun arms folded into a "valley" at the wrist).
+const WRIST_MAX = THREE.MathUtils.degToRad(28);
+// And the elbow is never folded tighter than this (interior angle): a held
+// gun keeps the arm open; the shoulder swings back instead.
+const ELBOW_MIN = THREE.MathUtils.degToRad(105);
 // Air left between palm and gun so the skin does not z-fight the surface.
 const PALM_GAP = 0.004;
 
@@ -193,6 +201,8 @@ export class Hands {
       b.foreLen = wp(b.fore).distanceTo(wp(b.hand));
       const handZ = Z.clone().applyQuaternion(wq(b.hand)).applyQuaternion(wq(b.fore).invert());
       b.twist0 = Math.atan2(handZ.x, handZ.z);
+      // The forearm's rest line seen from the hand: a straight, relaxed wrist.
+      b.restFore = Y.clone().applyQuaternion(wq(b.fore)).applyQuaternion(wq(b.hand).invert());
       b.palm = this._palmPoint(b.hand);
       for (const o of [b.clavicle, b.upper, b.fore, b.hand, b.control, ...Object.values(b.fingers).flat()]) {
         this.bind.set(o, { p: o.position.clone(), q: o.quaternion.clone() });
@@ -283,7 +293,75 @@ export class Hands {
       contact.addScaledVector(normal, -PALM_GAP - (g.gap ?? 0));
       this.grip[s] = { contact, normal, fingers, curl: CURLS[g.curl ?? g.kind] ?? CURLS.open, hit };
     }
+    // Fingers close on the gun itself (human report 2026-11-28: the support
+    // hand looked like the gun was resting on it, not held).
+    this._wrapFingers(gunMesh);
     for (const [m, side] of sides) m.side = side;
+  }
+
+  // Curls each finger joint, base to tip, until its segment touches the gun:
+  // the hand closes around whatever shape it holds instead of a fixed preset.
+  // Run once per fit, with the hand posed on the gun (the hand-to-gun relation
+  // does not change while it holds the grip). The trigger finger may only
+  // bend a little, so it rests along the guard rather than wrapping the grip.
+  _wrapFingers(gunMesh) {
+    this.pose(1);
+    const ray = new THREE.Raycaster();
+    const scale = this.rig.scale.x / this.baseScale; // world units per rig unit
+    const margin = 0.012 * scale; // finger skin radius, with a little air
+    const STEP = 0.08;
+    const MAX = [1.5, 1.7, 1.25];
+    const TRIGGER_MAX = [0.45, 0.8, 0.6];
+    for (const s of ["R", "L"]) {
+      const g = this.grip[s];
+      if (!g) continue;
+      const b = this.bones[s];
+      const preset = g.curl;
+      const curl = { thumbOut: preset.thumbOut };
+      for (const f of [...FINGERS, "thumb"]) {
+        const chain = b.fingers[f];
+        const angles = [0, 0, 0];
+        chain.forEach((bone, i) => bone.quaternion.copy(this.bind.get(bone).q));
+        if (f === "thumb") chain[0].quaternion.multiply(_q.setFromAxisAngle(Z, (s === "R" ? -1 : 1) * preset.thumbOut));
+        const base = chain.map((bone) => bone.quaternion.clone());
+        const segLen = [0, 1].map((i) => chain[i].getWorldPosition(new THREE.Vector3()).distanceTo(chain[i + 1].getWorldPosition(new THREE.Vector3())));
+        segLen.push(segLen[1] * 0.85); // the last bone has no child: its tip
+        for (let i = 0; i < 3; i++) {
+          const bone = chain[i];
+          // The segment's skin, not just its bone: rays along the bone from
+          // its axis and from its palm side and both flanks.
+          const touches = () => {
+            bone.updateMatrixWorld(true);
+            const q = bone.getWorldQuaternion(new THREE.Quaternion());
+            const axis = bone.getWorldPosition(new THREE.Vector3());
+            const dir = Y.clone().applyQuaternion(q);
+            const side = X.clone().applyQuaternion(q).multiplyScalar(margin * 0.8);
+            const palm = Z.clone().applyQuaternion(q).multiplyScalar(margin * 0.8);
+            ray.far = segLen[i] + margin;
+            for (const from of [axis, axis.clone().add(palm), axis.clone().add(side), axis.clone().sub(side)]) {
+              ray.set(from, dir);
+              if (ray.intersectObject(gunMesh, true).length > 0) return true;
+            }
+            return false;
+          };
+          const max = s === "R" && f === "index" ? TRIGGER_MAX[i] : MAX[i];
+          // Already inside the gun at rest: open the joint until it is clear.
+          while (angles[i] - STEP >= -0.6 && touches()) {
+            angles[i] -= STEP;
+            bone.quaternion.copy(base[i]).multiply(_q.setFromAxisAngle(X, angles[i]));
+          }
+          while (angles[i] + STEP <= max) {
+            bone.quaternion.copy(base[i]).multiply(_q.setFromAxisAngle(X, angles[i] + STEP));
+            if (touches()) break;
+            angles[i] += STEP;
+          }
+          bone.quaternion.copy(base[i]).multiply(_q.setFromAxisAngle(X, angles[i]));
+          bone.updateMatrixWorld(true);
+        }
+        curl[f] = angles;
+      }
+      g.curl = curl;
+    }
   }
 
   // The skin's profile, or the weapon's own when it wears its default finish.
@@ -349,11 +427,6 @@ export class Hands {
       const toWrist = wrist.clone().sub(shoulder);
       const excess = toWrist.length() - (a + c) * REACH;
       if (excess > 0) shoulder.addScaledVector(toWrist.normalize(), excess);
-      // Move the clavicle so the upper arm's head lands on the shoulder.
-      const head = b.upper.getWorldPosition(new THREE.Vector3());
-      const clavW = b.clavicle.getWorldPosition(new THREE.Vector3()).add(shoulder.clone().sub(head));
-      b.clavicle.position.copy(b.clavicle.parent.worldToLocal(clavW));
-      b.clavicle.updateMatrixWorld(true);
 
       // Two-bone IK: the elbow on the circle where both bones meet, toward the pole.
       const d = Math.min(wrist.distanceTo(shoulder), a + c - 1e-5);
@@ -362,7 +435,35 @@ export class Hands {
       const h = Math.sqrt(Math.max(0, a * a - along * along));
       const pole = POLE[s].clone().transformDirection(camInv);
       pole.addScaledVector(axis, -pole.dot(axis)).normalize();
-      const elbow = shoulder.clone().addScaledVector(axis, along).addScaledVector(pole, h);
+      let elbow = shoulder.clone().addScaledVector(axis, along).addScaledVector(pole, h);
+
+      // Wrist limit: keep the forearm within WRIST_MAX of the hand's rest
+      // line; the elbow sits behind the wrist on that line and the shoulder,
+      // off screen, swings to stay one upper arm away from it.
+      const rest = b.restFore.clone().applyQuaternion(handQ);
+      const fore = wrist.clone().sub(elbow).normalize();
+      const bend = fore.angleTo(rest);
+      if (bend > WRIST_MAX) {
+        const toward = new THREE.Quaternion().setFromUnitVectors(fore, rest);
+        fore.applyQuaternion(new THREE.Quaternion().slerp(toward, (bend - WRIST_MAX) / bend));
+        elbow = wrist.clone().addScaledVector(fore, -c);
+        const up = shoulder.clone().sub(elbow).normalize();
+        // Interior angle between the upper arm (elbow→shoulder) and the
+        // forearm (elbow→wrist, i.e. `fore`): open it to ELBOW_MIN by turning
+        // the upper arm away from the forearm.
+        const open = up.angleTo(fore);
+        if (open < ELBOW_MIN) {
+          const back = fore.clone().negate();
+          const t = (ELBOW_MIN - open) / Math.max(1e-6, Math.PI - open);
+          up.applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(up, back), t));
+        }
+        shoulder.copy(elbow).addScaledVector(up, a);
+      }
+      // Move the clavicle so the upper arm's head lands on the shoulder.
+      const head = b.upper.getWorldPosition(new THREE.Vector3());
+      const clavW = b.clavicle.getWorldPosition(new THREE.Vector3()).add(shoulder.clone().sub(head));
+      b.clavicle.position.copy(b.clavicle.parent.worldToLocal(clavW));
+      b.clavicle.updateMatrixWorld(true);
       aimBone(b.upper, elbow.clone().sub(shoulder));
       aimBone(b.fore, wrist.clone().sub(elbow));
 
