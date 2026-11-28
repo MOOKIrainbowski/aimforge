@@ -1,6 +1,9 @@
 import { getAggregateStats } from "../stats.js";
 import { loadRangeConfig, saveRangeConfig } from "../rangeConfig.js";
-import { t } from "../i18n.js";
+import { t, onLanguageChange } from "../i18n.js";
+import { loadSettings } from "../settings.js";
+import { getWeapon, isWeaponId, DEFAULT_WEAPON_ID } from "../weapons.js";
+import { getWeaponThumbnail } from "../weaponThumb.js";
 
 const homeScreen = document.getElementById("home-screen");
 const modeCards = Array.from(document.querySelectorAll(".mode-card"));
@@ -69,7 +72,121 @@ function toggleRangeConfig(key, button) {
   setSwitch(button, config[key], "common.on", "common.off");
 }
 
+// --- Loadout panel (D1 §6): the equipped weapon and its skin. Read from the
+// saved settings each time home is shown, since the weapon is changed in the
+// range (B) or from the picker and main.js persists it there.
+const loadoutThumb = document.getElementById("loadout-thumb");
+const loadoutName = document.getElementById("loadout-name");
+const loadoutClass = document.getElementById("loadout-class");
+const loadoutSpecs = document.getElementById("loadout-specs");
+const loadoutSkins = document.getElementById("loadout-skins");
+const loadoutChange = document.getElementById("loadout-change");
+
+function equippedWeapon() {
+  const id = loadSettings().weaponId;
+  return getWeapon(isWeaponId(id) ? id : DEFAULT_WEAPON_ID);
+}
+
+function renderLoadout() {
+  const weapon = equippedWeapon();
+  loadoutName.textContent = t(`weapon.${weapon.id}`);
+  loadoutClass.textContent = t(`weapon.class.${weapon.class}`);
+  const mode = weapon.burst ? `${weapon.burst.count}× ${weapon.rpm}` : `${weapon.rpm}`;
+  loadoutSpecs.textContent = `${mode} rpm · ${weapon.magazine}`;
+  // Swatches only: choosing a skin is wired by T6 (core/skins.js).
+  loadoutSkins.replaceChildren(
+    ...[null, weapon.skin].map((skin) => {
+      const swatch = document.createElement("span");
+      swatch.className = "loadout-swatch";
+      swatch.title = skin ? t(`skin.${skin.id}`) : t("home.loadout.skinDefault");
+      if (skin) swatch.style.background = skin.material.albedoTint;
+      return swatch;
+    })
+  );
+  const id = weapon.id;
+  loadoutThumb.dataset.weapon = id;
+  getWeaponThumbnail(id).then((url) => {
+    if (url && loadoutThumb.dataset.weapon === id) loadoutThumb.src = url;
+  });
+}
+
+// --- Drill previews: small 2D-canvas loops of each drill, the same language
+// as the landing page. Run only while home is visible so they never cost a
+// frame in the range.
+const previews = Array.from(document.querySelectorAll(".mode-vis"));
+const PREVIEW = {
+  gridshot: { cross: true, targets: [[0.3, 0.38, 0.11], [0.56, 0.3, 0.11], [0.74, 0.6, 0.11]] },
+  tracking: { move: true, targets: [[0.5, 0.45, 0.13]] },
+  switching: { targets: [[0.22, 0.42, 0.09], [0.48, 0.28, 0.09], [0.76, 0.46, 0.09], [0.4, 0.66, 0.09]] },
+  reaction: { pulse: true, targets: [[0.5, 0.48, 0.16]] },
+};
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let previewFrame = 0;
+let previewStart = null;
+
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function drawPreview(canvas, t) {
+  const spec = PREVIEW[canvas.dataset.preview];
+  const r = canvas.getBoundingClientRect();
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const W = Math.max(1, Math.round(r.width * dpr));
+  const H = Math.max(1, Math.round(r.height * dpr));
+  if (canvas.width !== W || canvas.height !== H) {
+    canvas.width = W;
+    canvas.height = H;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = cssVar("--bg-range");
+  ctx.fillRect(0, 0, W, H);
+  const n = spec.targets.length;
+  const active = Math.floor(t / 1.1) % n;
+  spec.targets.forEach(([x, y, rad], i) => {
+    let px = x, py = y, rr = rad;
+    if (spec.move) { px = 0.5 + 0.28 * Math.sin(t * 1.3); py = 0.45 + 0.08 * Math.sin(t * 2.1); }
+    if (spec.pulse) rr = rad * (Math.sin(t * 2) > 0.6 ? 1 : 0.55);
+    ctx.globalAlpha = spec.cross && i === active && t % 1.1 > 0.75 ? 0.35 : 1;
+    ctx.fillStyle = cssVar("--target");
+    ctx.beginPath();
+    ctx.arc(px * W, py * H, rr * H, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+  if (spec.cross) {
+    const a = spec.targets[active], b = spec.targets[(active + n - 1) % n];
+    const k = reducedMotion ? 1 : Math.min(1, (t % 1.1) / 0.6) ** 0.5;
+    const x = (b[0] + (a[0] - b[0]) * k) * W, y = (b[1] + (a[1] - b[1]) * k) * H, s = H * 0.06;
+    ctx.strokeStyle = cssVar("--text-primary");
+    ctx.lineWidth = Math.max(1.5, H / 120);
+    ctx.beginPath();
+    ctx.moveTo(x - s, y); ctx.lineTo(x - s / 3, y); ctx.moveTo(x + s / 3, y); ctx.lineTo(x + s, y);
+    ctx.moveTo(x, y - s); ctx.lineTo(x, y - s / 3); ctx.moveTo(x, y + s / 3); ctx.lineTo(x, y + s);
+    ctx.stroke();
+  }
+}
+
+function previewLoop(now) {
+  if (previewStart === null) previewStart = now;
+  const t = Math.max(0, (now - previewStart) / 1000);
+  for (const canvas of previews) drawPreview(canvas, t);
+  previewFrame = reducedMotion ? 0 : requestAnimationFrame(previewLoop);
+}
+
+function startPreviews() {
+  if (!previewFrame) previewFrame = requestAnimationFrame(previewLoop);
+}
+
+function stopPreviews() {
+  cancelAnimationFrame(previewFrame);
+  previewFrame = 0;
+}
+
 export function initHome(onStart) {
+  // The picker lives in main.js's state machine; T6 listens for this event.
+  loadoutChange.addEventListener("click", () => document.dispatchEvent(new CustomEvent("aimonsite:openWeaponPicker")));
+  onLanguageChange(renderLoadout);
   humanSwitch.addEventListener("click", () => toggleRangeConfig("humanTargets", humanSwitch));
   magazineSwitch.addEventListener("click", () => toggleRangeConfig("magazineLimit", magazineSwitch));
 
@@ -115,14 +232,19 @@ export function initHome(onStart) {
 
   renderBestScores();
   renderRangeSwitches();
+  renderLoadout();
+  if (!homeScreen.classList.contains("hidden")) startPreviews();
 }
 
 export function showHome() {
   renderBestScores();
   renderRangeSwitches();
+  renderLoadout();
   homeScreen.classList.remove("hidden");
+  startPreviews();
 }
 
 export function hideHome() {
   homeScreen.classList.add("hidden");
+  stopPreviews();
 }

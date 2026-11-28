@@ -94,12 +94,25 @@ async function open(page) {
   });
   await installRoutes(page);
 
-  console.log("\n1. There is nothing about weapons on the home screen");
+  console.log("\n1. The loadout panel shows the equipped weapon (D1 §6)");
   await open(page);
-  // The loadout row is gone: the weapon is chosen in the range with B, where
-  // its handling is the thing you are choosing on. debug_weapons.js section 9
-  // covers the picker itself.
-  check("no loadout row", await page.$eval("#home-screen", (el) => el.querySelector("#home-loadout") === null));
+  // T2 brought the loadout back as a read-out beside the drills: the weapon is
+  // still changed in the range with B (debug_weapons.js section 9) or, once T6
+  // wires it, from this panel.
+  await page.waitForFunction(() => document.getElementById("loadout-thumb").getAttribute("src"), null, { timeout: 10000 }).catch(() => {});
+  const loadout = await page.evaluate(() => ({
+    name: document.getElementById("loadout-name").textContent,
+    cls: document.getElementById("loadout-class").textContent,
+    specs: document.getElementById("loadout-specs").textContent,
+    swatches: document.querySelectorAll("#loadout-skins .loadout-swatch").length,
+    thumb: Boolean(document.getElementById("loadout-thumb").getAttribute("src")),
+    previews: [...document.querySelectorAll(".mode-vis")].filter((c) => c.width > 1).length,
+  }));
+  check("names the equipped weapon and its class", loadout.name.length > 0 && loadout.cls.length > 0, `${loadout.name} / ${loadout.cls}`);
+  check("shows rate and magazine", /rpm/.test(loadout.specs), loadout.specs);
+  check("offers the default finish and the skin", loadout.swatches === 2, String(loadout.swatches));
+  check("shows a rendered thumbnail", loadout.thumb);
+  check("every drill tile has a live preview", loadout.previews === 4, String(loadout.previews));
 
   console.log("\n2. Starting a drill goes straight into the range");
   await page.click('.mode-card[data-mode="gridshot"]');

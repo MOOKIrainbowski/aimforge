@@ -2118,3 +2118,96 @@ button {
   border-radius: 8px;
   font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+
+/* ==========================================================================
+   T2 — D1 "calibrated range" restyle (docs/design/DESIGN.md §2, §6, §7).
+   Appended last so it overrides the older rules above without rewriting them.
+   ========================================================================== */
+:root {
+  --text-muted: #8f97a8;
+  --accent-text: #6ea2ff;
+  --border-ui: #6b7385;
+  --bg-range: #0b0d11;
+  --target: #ff7a45;
+  --focus-ring: 0 0 0 2px var(--bg-page), 0 0 0 4px #6ea2ff;
+  --display: "Chakra Petch", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-theme="light"] {
+  --text-secondary: #4f5057;
+  --text-muted: #5f6068;
+  --accent-text: #1d5fae;
+  --border-ui: #7a7f89;
+  --bg-range: #e9ebef;
+  --target: #e2571f;
+  --focus-ring: 0 0 0 2px var(--bg-page), 0 0 0 4px #1d5fae;
+}
+@media (prefers-contrast: more) {
+  :root { --border: var(--border-ui); --border-strong: var(--border-ui); }
+}
+:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* Home: drills 8/12, loadout 4/12, config full width. */
+.home-dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: 24px;
+  align-items: start;
+  padding: 32px 0 48px;
+}
+.home-hero, .home-config { grid-column: 1 / -1; }
+.home-hero { margin-bottom: 0; }
+.home-title { font-family: var(--display); font-weight: 600; letter-spacing: 0; }
+.home-mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 0; }
+.home-mode-grid .mode-card { padding: 12px; padding-bottom: 14px; gap: 6px; border: 2px solid var(--border-ui); background: var(--bg-card); }
+.home-mode-grid .mode-card.selected { border-color: var(--accent); background: var(--accent-soft); }
+.mode-vis { width: 100%; aspect-ratio: 5 / 2; border-radius: 10px; display: block; background: var(--bg-range); margin-bottom: 4px; }
+.home-mode-grid .mode-name { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.home-mode-grid .mode-best {
+  position: static; align-self: flex-end; margin-top: -24px;
+  font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-primary);
+}
+
+.home-loadout {
+  display: grid; gap: 10px; align-content: start;
+  padding: 16px; border-radius: 16px; background: var(--bg-card); border: 1px solid var(--border);
+}
+.loadout-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; color: var(--text-secondary); }
+.loadout-gun { aspect-ratio: 16 / 9; border-radius: 10px; background: var(--bg-range); display: grid; place-items: center; overflow: hidden; }
+.loadout-gun img { width: 100%; height: 100%; object-fit: contain; }
+.loadout-gun img:not([src]) { visibility: hidden; }
+.loadout-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.loadout-name { font-family: var(--display); font-weight: 600; font-size: 20px; margin: 0; }
+.loadout-chip { padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--accent-text); }
+.loadout-specs { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text-secondary); font-size: 13px; }
+.loadout-skins { display: flex; gap: 8px; }
+.loadout-swatch { width: 28px; height: 28px; border-radius: 6px; border: 2px solid var(--border-ui); background: var(--bg-raised, var(--bg-input)); }
+.loadout-swatch:first-child { border-color: var(--accent); }
+
+.home-config { border-radius: 16px; box-shadow: none; padding: 20px 24px; }
+.home-config .start-button { background: var(--accent); box-shadow: none; }
+
+@media (max-width: 900px) {
+  .home-dashboard { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .home-mode-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* HUD (D1 §7): one status pill, digits as readouts. */
+#hud {
+  top: 14px; gap: 22px; padding: 8px 18px; border-radius: 999px;
+  border: 1px solid var(--border);
+  font: 600 15px/1 var(--mono); font-variant-numeric: tabular-nums;
+}
+.hud-weapon { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+/* The home screen sits outside the containers that declare a font, so some
+   of its text fell back to the browser serif. */
+body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.loadout-name { color: var(--text-primary); }
+.loadout-swatch:first-child { background: #3a3f48; }
+/* D1 §6: at phone width the rail is a bottom bar, after the content. */
+@media (max-width: 640px) {
+  #home-screen { flex-direction: column-reverse; }
+  .app-sidebar { border-bottom: 0; border-top: 1px solid var(--border); }
+}

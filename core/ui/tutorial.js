@@ -79,11 +79,15 @@ function placeCard(rect) {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
+  // A side only counts if the card actually fits there: beside the target it
+  // needs its full width, or clampX would slide it back over the highlight (T2's
+  // two-column home made exactly that happen for the drills step).
+  const fitsBeside = (space) => (space >= card.offsetWidth + GAP + EDGE ? space : -1);
   const [side, room] = [
     ["below", vh - rect.bottom],
     ["above", rect.top],
-    ["right", vw - rect.right],
-    ["left", rect.left],
+    ["right", fitsBeside(vw - rect.right)],
+    ["left", fitsBeside(rect.left)],
   ].sort((a, b) => b[1] - a[1])[0];
 
   // Capped to the room on that side before it is measured, so a card that is
