@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { getWeapon } from "./weapons.js";
 import { loadWeaponModel } from "./weaponAssets.js";
+import { Hands } from "./hands.js";
+
+const EQUIP_SEC = 0.35;
 
 // The FOV the poses below are authored against. The viewmodel is a child of
 // the camera, so narrowing the FOV for ADS would otherwise magnify the gun
@@ -91,6 +94,16 @@ export class Viewmodel {
     this.holder = new THREE.Group();
     this.group.add(this.holder);
 
+    // T4: arms posed per weapon in Blender, riding on the holder with the gun.
+    this.hands = new Hands(this.holder);
+    this.equipT = 0;
+    if (typeof window !== "undefined") {
+      window.addEventListener("keydown", (e) => {
+        // F inspects, only while actually in the range (pointer locked).
+        if (e.code === "KeyF" && !e.repeat && document.pointerLockElement && this.reloadT === null) this.hands.inspect();
+      });
+    }
+
     // A light that travels with the weapon so it's always lit consistently
     // regardless of which way the camera is facing. The range's own lights
     // are aimed at the range, not at the player's face, and the models'
@@ -99,7 +112,9 @@ export class Viewmodel {
     // Low intensity + short range so it has negligible effect on the range
     // itself, which is much farther away.
     const fillLight = new THREE.PointLight(0xfff2e0, 1.4, 2.5, 2);
-    fillLight.position.set(0, 0.2, 0.35);
+    // Above and ahead of the hold rather than at the wrist: the T4 hands sit
+    // where the light used to be and burned out to white at that range.
+    fillLight.position.set(0, 0.45, -0.15);
     this.group.add(fillLight);
 
     this.weapon = getWeapon("rifle");
@@ -134,8 +149,9 @@ export class Viewmodel {
   async setWeapon(id) {
     this.weapon = getWeapon(id);
     const token = ++this.loadToken;
-    const model = await loadWeaponModel(this.weapon.id);
+    const [model] = await Promise.all([loadWeaponModel(this.weapon.id), this.hands.setWeapon(this.weapon)]);
     if (token !== this.loadToken) return;
+    this.equipT = 1;
 
     if (this.currentMesh) this.holder.remove(this.currentMesh);
     if (!model) {
@@ -190,6 +206,7 @@ export class Viewmodel {
 
   setReloadProgress(t) {
     this.reloadT = t;
+    this.hands.setReloadProgress(t);
   }
 
   // World-space position of the barrel tip, for tracer origins.
@@ -235,18 +252,34 @@ export class Viewmodel {
     // view and cants it over, the way a magazine change reads.
     const actionDip = this.actionT === null ? 0 : Math.sin(this.actionT * Math.PI) * 0.05;
     const actionRoll = this.actionT === null ? 0 : Math.sin(this.actionT * Math.PI) * 0.28;
-    const reloadDip = this.reloadT === null ? 0 : Math.sin(this.reloadT * Math.PI) * 0.3;
-    const reloadRoll = this.reloadT === null ? 0 : Math.sin(this.reloadT * Math.PI) * 0.5;
+    // The skin's animation profile (core/hands.js) shapes these, so each skin
+    // reloads, works its action and inspects differently.
+    const prof = this.hands.params;
+    const reloadWave = this.reloadT === null ? 0 : Math.sin(this.reloadT * Math.PI);
+    const reloadDip = reloadWave * 0.3 * prof.dip;
+    const reloadRoll = reloadWave * 0.5 * prof.roll;
+    const reloadYaw = reloadWave * prof.yaw;
+    const actionTilt = this.actionT === null ? 0 : Math.sin(this.actionT * Math.PI) * prof.tilt;
+    // F: turn the gun to show its side, then bring it back.
+    const inspect = this.hands.update(dt);
+    const inspectWave = inspect === null ? 0 : Math.sin(inspect * Math.PI);
+    // Equip: the new weapon comes up from below the frame.
+    this.equipT = Math.max(0, this.equipT - dt / EQUIP_SEC);
+    const equipDip = this.equipT * this.equipT * 0.35;
 
     // The per-weapon hip lift is folded into the hip end of the blend, so it
     // fades out as the weapon comes up: the aimed height is derived from the
     // scope lens and must not be nudged out from under it.
     const hipY = HIP_Y + (this.weapon.viewOffsetY ?? 0);
     const x = HIP_X * (1 - this.aimT);
-    const y = hipY + (aimY - hipY) * this.aimT + sway + this.recoilRise.value - actionDip - reloadDip;
+    const y = hipY + (aimY - hipY) * this.aimT + sway + this.recoilRise.value - actionDip - reloadDip - equipDip;
 
     this.group.position.set(x * fovScale, y * fovScale, depth - this.recoilBack.value);
-    this.group.rotation.set(this.recoilPitch.value, 0, this.recoilRoll.value + actionRoll + reloadRoll);
+    this.group.rotation.set(
+      this.recoilPitch.value + actionTilt + inspectWave * 0.25,
+      reloadYaw + inspectWave * 0.9,
+      this.recoilRoll.value + actionRoll + reloadRoll + inspectWave * 0.35
+    );
 
     this.holder.scale.setScalar(this.weapon.viewLength * fovScale);
   }
