@@ -2211,3 +2211,12 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
   #home-screen { flex-direction: column-reverse; }
   .app-sidebar { border-bottom: 0; border-top: 1px solid var(--border); }
 }
+/* D1 §6: Start is always on screen (review T2-r1 MF-1). */
+.start-bar {
+  position: sticky; bottom: 0; z-index: 3;
+  display: flex; justify-content: flex-end;
+  padding: 12px max(16px, env(safe-area-inset-right, 0px)) 16px;
+  background: linear-gradient(to top, var(--bg-page) 70%, transparent);
+}
+.start-bar .start-button { width: auto; min-width: 240px; background: var(--accent); box-shadow: none; }
+@media (max-width: 640px) { .start-bar .start-button { width: 100%; } }

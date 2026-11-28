@@ -113,6 +113,17 @@ async function open(page) {
   check("offers the default finish and the skin", loadout.swatches === 2, String(loadout.swatches));
   check("shows a rendered thumbnail", loadout.thumb);
   check("every drill tile has a live preview", loadout.previews === 4, String(loadout.previews));
+  // D1 §6: Start is on screen without scrolling, at desktop and narrow widths.
+  for (const [w, h] of [[1440, 900], [900, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(150);
+    const box = await page.evaluate(() => {
+      const r = document.getElementById("home-start").getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, vh: innerHeight };
+    });
+    check(`Start is visible without scrolling at ${w}×${h}`, box.top >= 0 && box.bottom <= box.vh, JSON.stringify(box));
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   console.log("\n2. Starting a drill goes straight into the range");
   await page.click('.mode-card[data-mode="gridshot"]');
