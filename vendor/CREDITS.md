@@ -26,3 +26,6 @@ The previous CC-BY revolver, breacher and casing (Zsky / Poly by Google) were re
 
 ## Audio
 Listed in `vendor/audio/CREDITS.md` (T5).
+
+## Hands
+Listed in `vendor/hands/CREDITS.md` (T4).

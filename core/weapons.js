@@ -435,7 +435,8 @@ export const WEAPONS = {
     model: "revolver",
     modelYaw: 90 * DEG,
     viewLength: 1.05,
-    viewOffsetY: 0.09,
+    // Raised in T4 so the hand on its rear grip shows at hip (it sat below the frame).
+    viewOffsetY: 0.24,
     fireMode: "semi",
     rpm: 190,
     pellets: 1,
