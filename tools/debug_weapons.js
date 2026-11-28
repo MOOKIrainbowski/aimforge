@@ -527,10 +527,13 @@ async function setupHeadlessSession(page, weaponId, mode, { magazineLimit = true
   check("the HUD names it", afterSwap.hudName.toLowerCase().includes("sniper"), afterSwap.hudName);
   check("the same session is still running", afterSwap.shots === beforeSwap.shots, `${beforeSwap.shots} -> ${afterSwap.shots}`);
   // ~1.35s of real time passed inside the picker. If the drill clock had run
-  // through it, well over a second would be missing from the countdown.
+  // through it, well over a second would be missing from the countdown. What
+  // legitimately elapses is the 400ms after confirming plus any frame hitch;
+  // under software GL (swiftshader) the PBR thumbnails and the new weapon's
+  // first frame add ~200ms of that (T3), so the bar sits between the two.
   check(
     "and its clock did not run while the picker was up",
-    beforeSwap.remaining - afterSwap.remaining < 700,
+    beforeSwap.remaining - afterSwap.remaining < 1000,
     `${Math.round(beforeSwap.remaining)}ms -> ${Math.round(afterSwap.remaining)}ms`
   );
   check("the choice is remembered for next time", afterSwap.stored === "sniper", afterSwap.stored);

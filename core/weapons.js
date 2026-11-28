@@ -5,13 +5,14 @@
 // a weapon is one entry plus a .glb rather than edits scattered across
 // modules.
 //
-// Model orientation notes — the source .glb files come from two different
-// authoring pipelines and do not agree on which axis the barrel runs along:
+// Model orientation notes — the source .glb files come from different
+// exports and do not all agree on which axis the barrel runs along:
 //   - Quaternius exports (FBX2glTF): Y-up, barrel along +X  -> yaw +90deg
-//   - Zsky exports (obj2gltf):       Y-up, barrel along -Z  -> yaw 0
-//     ...except the revolver, which is modelled facing +Z   -> yaw 180deg
+//   - Quaternius exports with the muzzle down -X            -> yaw -90deg (smg2)
+//   - the LMG, kitbashed in Blender from a model built along +Z -> yaw 180deg
 // `modelYaw` is that correction, measured per file rather than assumed (see
-// tools/ for the bounding-box/bulk analysis used to find each barrel end).
+// tools/blender/build_models.py, which measures each barrel end and is
+// calibrated against the original eight).
 // It is a fact about the asset, not a stylistic choice.
 
 const DEG = Math.PI / 180;
@@ -356,7 +357,7 @@ export const WEAPONS = {
     burst: null,
     spinUpMs: 0,
     model: "breacher",
-    modelYaw: 0,
+    modelYaw: 90 * DEG,
     viewLength: 1.45,
     viewOffsetY: 0,
     fireMode: "pump",
@@ -432,7 +433,7 @@ export const WEAPONS = {
     burst: null,
     spinUpMs: 0,
     model: "revolver",
-    modelYaw: 180 * DEG,
+    modelYaw: 90 * DEG,
     viewLength: 1.05,
     viewOffsetY: 0.09,
     fireMode: "semi",
@@ -463,8 +464,7 @@ export const WEAPONS = {
     },
   },
 
-  // --- Added in F2. Models reuse an existing .glb (with that file's modelYaw)
-  // until T3 ships their own; every other number is final.
+  // --- Added in F2; their models arrived in T3 (see vendor/CREDITS.md).
 
   // Viper: a burst handgun. One click fires three rounds 60ms apart; rpm
   // gates bursts, not rounds. Low ADS error so a burst lands as a group.
@@ -473,9 +473,9 @@ export const WEAPONS = {
     class: "pistol",
     anim: "standard",
     skin: { id: "pistol2_venom", material: { albedoTint: "#5fbf3a", pattern: "hex", metalness: 0.4, roughness: 0.4 }, anim: "speed" },
-    model: "pistol",
+    model: "pistol2",
     modelYaw: 90 * DEG,
-    viewLength: 0.9,
+    viewLength: 0.8,
     viewOffsetY: 0.11,
     fireMode: "burst",
     burst: { count: 3, intervalMs: 60 },
@@ -510,8 +510,8 @@ export const WEAPONS = {
     class: "smg",
     anim: "standard",
     skin: { id: "smg2_wasp", material: { albedoTint: "#f2c230", pattern: "stripe", metalness: 0.4, roughness: 0.4 }, anim: "speed" },
-    model: "smg",
-    modelYaw: 90 * DEG,
+    model: "smg2",
+    modelYaw: -90 * DEG,
     viewLength: 1.22,
     viewOffsetY: 0,
     fireMode: "auto",
@@ -557,7 +557,7 @@ export const WEAPONS = {
     class: "rifle",
     anim: "standard",
     skin: { id: "rifle2_slate", material: { albedoTint: "#4f5b66", pattern: "solid", metalness: 0.7, roughness: 0.3 }, anim: "tactical" },
-    model: "rifle",
+    model: "rifle2",
     modelYaw: 90 * DEG,
     viewLength: 1.75,
     viewOffsetY: 0,
@@ -595,8 +595,8 @@ export const WEAPONS = {
     class: "lmg",
     anim: "standard",
     skin: { id: "lmg_iron", material: { albedoTint: "#3d4148", pattern: "worn", metalness: 0.8, roughness: 0.5 }, anim: "heavy" },
-    model: "rifle",
-    modelYaw: 90 * DEG,
+    model: "lmg",
+    modelYaw: 180 * DEG,
     viewLength: 1.85,
     viewOffsetY: 0.02,
     fireMode: "auto",

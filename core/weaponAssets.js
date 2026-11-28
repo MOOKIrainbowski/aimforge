@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { getWeapon } from "./weapons.js";
+import { applyPbr } from "./weaponPbr.js";
 
-// Real, CC0/CC-BY low-poly weapon models (Quaternius and Zsky, via
-// poly.pizza) - generic/original designs, not replicas of any branded
-// weapon. Resolved against this module's own URL (not the page's) so the
+export { applySkin, SKIN_PATTERNS } from "./weaponPbr.js";
+
+// Real, CC0 low-poly weapon models (Quaternius via poly.pizza, one kitbashed
+// in Blender; see vendor/CREDITS.md), PBR-textured at load by weaponPbr.js.
+// Generic/original designs, not replicas of any branded weapon. Resolved against this module's own URL (not the page's) so the
 // same relative path works whether this loads from app/index.html or
 // desktop/renderer/index.html.
 const MODEL_DIR = "../vendor/models/";
@@ -63,7 +66,11 @@ export function loadWeaponModel(id) {
   const url = new URL(`${MODEL_DIR}${weapon.model}.glb`, import.meta.url).href;
   const promise = loader
     .loadAsync(url)
-    .then((gltf) => normalize(gltf.scene, weapon))
+    .then((gltf) => {
+      const model = normalize(gltf.scene, weapon);
+      applyPbr(model.object);
+      return model;
+    })
     .catch((err) => {
       // A missing/corrupt model must not take the range down with it - the
       // session stays playable, just without a visible gun.
