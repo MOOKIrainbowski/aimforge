@@ -37,6 +37,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | T5 | IN_REVIEW→MERGED | T5-r1 approve (lead review, licences verified); debug_audio added to npm test; main lint 90/90, test 27/27
 2026-11-28 | - | - | H4 roster change by human: codex+agy out; lead+opencode split work; T5 review moved to lead
 2026-11-28 | T4 | TODO→IN_PROGRESS | worker-a (opencode t1n) in aimforge-t4; hands = OGA "fps arms (rigged only)" CC0 per R2, Blender CLI at C:/Program Files/Blender Foundation/Blender 5.3/blender.exe
 2026-11-28 | T5 | IN_PROGRESS→IN_REVIEW | worker-b STATUS DONE; scope ok; 50 clips 2.15 MiB; review → antigravity
