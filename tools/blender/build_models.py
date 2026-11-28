@@ -29,10 +29,9 @@ PARTS_SOURCES = {
     "rifle2": "rifle2.glb", "lmg": "lmg.glb",
 }
 # Canonical box: (t0,t1,h0,h1,s0,s1) where t runs stock->muzzle, h bottom->top and
-# s across the side. Face centres inside the box become the named part; the rest of
-# the mesh is untouched. Boxes are deliberately generous around each moving piece:
-# these are hard-edged low-poly meshes with many loose quads, so a position test is
-# more stable than trying to infer loose-part connectivity per weapon.
+# s across the side. Boxes identify which welded mesh island is the moving piece.
+# Whole islands move; when a piece is stitched into a bigger island, the largest
+# connected in-box cluster moves so its boundary follows existing edge loops.
 PARTS_BOXES = {
     "rifle": {"mag": (.46, .58, 0, .55, 0, 1)},
     "carbine": {"mag": (.40, .54, 0, .52, 0, 1)},
@@ -43,7 +42,7 @@ PARTS_BOXES = {
     "shotgun": {"pump": (.35, .55, .30, .75, 0, 1)},
     "breacher": {"barrels": (.60, 1.0, .65, 1.0, 0, 1)},
     "pistol": {"mag": (.12, .32, 0, .55, 0, 1), "slide": (.30, .98, .68, 1.0, 0, 1)},
-    "pistol2": {"mag": (.15, .35, 0, .60, 0, 1), "slide": (.25, .98, .72, 1.0, 0, 1)},
+    "pistol2": {"mag": (.15, .35, 0, .60, 0, 1), "slide": (.25, .98, .72, .94, 0, 1)},
     "revolver": {"cylinder": (.20, .48, .50, .88, 0, 1)},
     "lmg": {"cover": (.30, .60, .72, 1.0, 0, 1)},  # belt box is already its own object
 }
@@ -144,50 +143,136 @@ def attach_pivot(name, pivot, part_objs):
     bpy.context.view_layer.update()
     return empty
 
-def face_components(o):
-    """Face indices grouped by shared vertices. These are low-poly models with
-    hundreds of loose quads; a component is the smallest unit that can move
-    without duplicating a shared vertex (which would recalculate corner normals
-    and visibly change the rest pose)."""
-    linked = {}
-    for f in o.data.polygons:
-        for vi in f.vertices:
-            linked.setdefault(vi, []).append(f.index)
-    seen, groups = set(), []
-    for f in o.data.polygons:
-        if f.index in seen:
-            continue
-        stack, group = [f.index], []
-        seen.add(f.index)
-        while stack:
-            i = stack.pop()
-            group.append(i)
-            for vi in o.data.polygons[i].vertices:
-                for j in linked[vi]:
-                    if j not in seen:
-                        seen.add(j)
-                        stack.append(j)
-        groups.append(group)
-    return groups
+def vertex_key(o, vi):
+    """Position key for a vertex. glTF duplicates vertices at hard edges, so
+    vertex *indices* are not island boundaries: a single magazine can be 30+
+    index components. Only coincident positions make a real mesh island."""
+    return tuple(round(c, 5) for c in (o.matrix_world @ o.data.vertices[vi].co))
 
-def split_part(part, box, fr, exclude):
-    """Separate whole connected components whose faces lie mostly in `box`,
-    then hang the new meshes off a pivot Empty. Returns the Blender-world pivot."""
-    cands, cpts = {}, []
+def face_components(o, face_ids=None):
+    """Whole welded face islands: faces connected through coincident vertices.
+    A part must never be assembled from individual faces — that leaves slivers
+    and holes and carries flat triangles of the neighbouring body with it."""
+    ids = list(range(len(o.data.polygons))) if face_ids is None else list(face_ids)
+    parent = {}
+    def find(a):
+        while parent.get(a, a) != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+    for i in ids:
+        # Union all welded corners of a face; identical position keys are the
+        # same node even when glTF gave them different vertex indices.
+        ks = list({vertex_key(o, vi) for vi in o.data.polygons[i].vertices})
+        for k in ks:
+            parent.setdefault(k, k)
+        for k in ks[1:]:
+            union(ks[0], k)
+    groups = {}
+    for i in ids:
+        k = find(vertex_key(o, o.data.polygons[i].vertices[0]))
+        groups.setdefault(k, []).append(i)
+    return list(groups.values())
+
+def inside_box(box, c):
+    return all(box[2 * k] <= c[k] <= box[2 * k + 1] for k in range(3))
+
+def edge_loop_patches(o, inside_ids, island_size):
+    """A part stitched into a bigger island: each connected group of faces in
+    the region has a border made only of existing mesh edges. Small scattered
+    groups are body fragments at the box edge, not part of the moving piece."""
+    return [c for c in face_components(o, inside_ids)
+            if len(c) >= max(8, math.ceil(0.01 * island_size))]
+
+def face_area(o, i):
+    scale = o.matrix_world.to_scale()
+    return o.data.polygons[i].area * sum(s * s for s in scale) / 3
+
+def refine_islands(o, chosen, box, fr, small, source_groups):
+    """Absorb fragments under 1% of the part's area so neither side is left
+    with a stray sliver; whole islands only, boundary stays on real edges.
+    The browser check uses the same area test on the exported GLB."""
+    all_ids = set(range(len(o.data.polygons)))
+    # The GLB exporter triangulates quads and splits by material, so a fragment
+    # can land just outside the authored box. A small margin keeps the two
+    # views in agreement without moving any significant geometry.
+    margin = 0.02
+    def near(c):
+        return all(box[2 * k] - margin <= c[k] <= box[2 * k + 1] + margin for k in range(3))
+    for _ in range(3):
+        originals = {frozenset(g) for g in source_groups}
+        owner = {i: g for g in source_groups for i in g}
+        for ids in face_components(o, chosen):
+            c = [fr["canonical"](o.matrix_world @ o.data.polygons[i].center) for i in ids]
+            mid = tuple(sum(p[k] for p in c) / len(c) for k in range(3))
+            if sum(face_area(o, i) for i in ids) >= small:
+                continue
+            if frozenset(ids) in originals:
+                if not near(mid):
+                    chosen.difference_update(ids)
+                continue
+            # Part of a small source island: move the WHOLE island rather than
+            # leaving the other half as a body sliver. A large island is body
+            # geometry — send the fragment back instead of dragging the frame.
+            full = owner[ids[0]]
+            if len(full) <= 24 and sum(face_area(o, i) for i in full) <= small * 5:
+                chosen.update(full)
+            else:
+                chosen.difference_update(ids)
+        for ids in face_components(o, all_ids - chosen):
+            c = [fr["canonical"](o.matrix_world @ o.data.polygons[i].center) for i in ids]
+            mid = tuple(sum(p[k] for p in c) / len(c) for k in range(3))
+            # Only a whole source island may join the part; absorbing a subset
+            # would leave a new sliver island behind in the body.
+            if sum(face_area(o, i) for i in ids) < small and near(mid) and (
+                    frozenset(ids) in originals):
+                chosen.update(ids)
+    return chosen
+
+def split_part(part, box, fr, exclude, claimed):
+    """Separate whole welded islands (or an edge-loop patch when the piece is
+    stitched into a larger island), then hang the meshes off a pivot Empty."""
+    cands, cpts, plans = {}, [], {}
     for o in meshes():
         if o.name in exclude:
             continue
-        idxs = []
-        for group in face_components(o):
-            inside = 0
-            for i in group:
-                c = fr["canonical"](o.matrix_world @ o.data.polygons[i].center)
-                if all(box[2 * k] <= c[k] <= box[2 * k + 1] for k in range(3)):
-                    inside += 1
-            # Half-in/half-out components must move as a whole: selecting only
-            # their boxed faces splits shared vertices and changes shading.
-            if inside >= len(group) / 2:
-                idxs.extend(group)
+        whole, patches = set(), []
+        source_groups = face_components(o)
+        for group in source_groups:
+            centers = [fr["canonical"](o.matrix_world @ o.data.polygons[i].center) for i in group]
+            flags = [inside_box(box, c) for c in centers]
+            if not any(flags):
+                continue
+            if sum(flags) * 2 >= len(group):
+                whole.update(group)  # most of the island is this part: move it whole
+            else:
+                inside_ids = [i for i, flag in zip(group, flags) if flag]
+                patches.extend(edge_loop_patches(o, inside_ids, len(group)))
+        plans[o.name] = (whole, patches, source_groups)
+    # Only the dominant stitched patch moves; smaller in-box clusters are frame
+    # details (pistol grip ears, sight teeth) and must stay with the body.
+    best = max((p for whole, patches, _ in plans.values() for p in patches), key=len, default=None)
+    choices = {}
+    for o in meshes():
+        if o.name in plans:
+            whole, patches, _ = plans[o.name]
+            chosen = set(whole)
+            if best is not None and any(p is best for p in patches):
+                chosen.update(best)
+            choices[o.name] = chosen
+    # One threshold for the whole part, not per object: a small island in a
+    # mesh with few selected faces must be measured against the entire part.
+    small = 0.01 * sum(face_area(o, i) for o in meshes() if o.name in choices for i in choices[o.name])
+    for o in meshes():
+        if o.name not in choices:
+            continue
+        idxs = sorted(refine_islands(o, choices[o.name], box, fr, small,
+                                     plans[o.name][2]) - claimed[o.name])
+        claimed[o.name].update(idxs)
         for i in idxs:
             for vi in o.data.polygons[i].vertices:
                 cpts.append(fr["canonical"](o.matrix_world @ o.data.vertices[vi].co))
@@ -375,8 +460,9 @@ def run_parts():
             attach_pivot("box", pivot, [box_obj])
             exclude.add("box_mesh")
             entries["box"] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
+        claimed = {o.name: set() for o in meshes()}  # a face can only belong to one part
         for part, box in PARTS_BOXES.get(wid, {}).items():
-            pivot, cpts = split_part(part, box, fr, exclude)
+            pivot, cpts = split_part(part, box, fr, exclude, claimed)
             entries[part] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
         unique_materials()
         manifest["parts"][wid] = entries
