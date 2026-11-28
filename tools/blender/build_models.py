@@ -53,7 +53,7 @@ BOOLEAN_MAGS = {
 # cutting. Bolt rifles' "mag" box is the stock: add a closed box magazine just
 # ahead of the trigger guard (canonical t=0 is the stock, t=1 the muzzle).
 GENERATED_MAGS = {
-    "pistol": (.12, .32, 0, .55, 0, 1),
+    "pistol": (.00, .24, 0, .45, 0, 1),  # raked grip: t follows the source well
     "pistol2": (.15, .35, 0, .60, 0, 1),
     "rifle2": (.37, .44, 0, 1, 0, 1),
     "sniper": (.37, .44, 0, 1, 0, 1),
@@ -527,11 +527,47 @@ def prism_from_rings(name, rings, fr, mat):
 def rect_ring(t0, t1, h, s0, s1):
     return [(t0, h, s0), (t1, h, s0), (t1, h, s1), (t0, h, s1)]
 
+def grip_slice(h, fr, tlimit=.26):
+    """Source grip outline at canonical height h, before the slide begins."""
+    pts = []
+    for o in meshes():
+        cv = [fr["canonical"](o.matrix_world @ v.co) for v in o.data.vertices]
+        for p in o.data.polygons:
+            tri = [cv[i] for i in p.vertices[:3]]
+            hs = [c[1] for c in tri]
+            if min(hs) > h or max(hs) < h:
+                continue
+            for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
+                if abs(a[1] - b[1]) < 1e-9 or (a[1] - h) * (b[1] - h) > 0:
+                    continue
+                f = (h - a[1]) / (b[1] - a[1])
+                pts.append((a[0] + f * (b[0] - a[0]), a[2] + f * (b[2] - a[2])))
+    sel = [p for p in pts if 0 <= p[0] <= tlimit]
+    if not sel:
+        raise RuntimeError(f"no grip outline at canonical h={h}")
+    return (min(p[0] for p in sel), max(p[0] for p in sel),
+            min(p[1] for p in sel), max(p[1] for p in sel))
+
 def generate_mag(wid, fr, exclude, norm):
     """Add a purpose-built magazine where the source has only grip or stock."""
     mat = dark_material()
     box = GENERATED_MAGS[wid]
-    if wid in ("pistol", "pistol2"):
+    if wid == "pistol":
+        # T11 r5: the grip is raked, so a vertical prism pokes through its front
+        # face. Trace the source outline at several heights and inset each ring
+        # by 85%; the slightly wider foot is part of the same closed mesh.
+        levels = [.02, .10, .20, .30, .40]
+        slices = [grip_slice(h, fr) for h in levels]
+        def ring(slice_h, out_h, scale):
+            tlo, thi, slo, shi = slices[levels.index(slice_h)]
+            tc, sc = (tlo + thi) / 2, (slo + shi) / 2
+            dt, ds = (thi - tlo) * scale, (shi - slo) * scale
+            return rect_ring(tc - dt / 2, tc + dt / 2, out_h,
+                             sc - ds / 2, sc + ds / 2)
+        rings = [ring(.02, 0.0, .95)]  # baseplate: flush with the grip bottom
+        rings += [ring(h, h, .85) for h in levels]
+        objs = [prism_from_rings("mag_src", rings, fr, mat)]
+    elif wid == "pistol2":
         (t0, t1), (h0, h1), (s0, s1) = canonical_bounds_in_box(box, fr)
         tc, sc = (t0 + t1) / 2, (s0 + s1) / 2
         dt, ds, h = t1 - t0, s1 - s0, h1 - h0

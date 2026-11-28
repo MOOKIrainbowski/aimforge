@@ -15,6 +15,7 @@ const MODEL_BUDGET_BYTES = 1.5 * 1024 * 1024;
 const PIXEL_DIFF_LIMIT = 0.01;   // 1% mean channel error
 const PART_TOLERANCE = 0.01;     // normalized model length = 1
 const GENERATED_MAG_IDS = new Set(["pistol", "pistol2", "rifle2", "sniper"]); // T11 r4
+const SIDE_MAG_PIXEL_LIMIT = 40;  // T11 r5: baseplate only, not a visible block
 
 let failures = 0;
 function check(label, condition, detail) {
@@ -94,9 +95,9 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
     probeScene.add(probeSun);
     const probeCamera = new THREE.OrthographicCamera(-0.62, 0.62, 0.35, -0.35, 0.1, 50);
     probeCamera.position.set(0, 0, 10);
-    const pixels = (object) => {
+    const pixels = (object, angles = [0.18, -0.5, 0]) => {
       const holder = new THREE.Group();
-      holder.rotation.set(0.18, -0.5, 0);
+      holder.rotation.set(...angles);
       holder.add(object);
       probeScene.add(holder);
       probeScene.updateMatrixWorld(true);
@@ -242,8 +243,8 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       if (t < -0.05 || t > 1.05) return false;
       return p.distanceTo(a.clone().addScaledVector(d, Math.max(0, Math.min(1, t)))) < 0.005;
     };
-    const pixelBox = (bounds) => {
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, -0.5, 0));
+    const pixelBox = (bounds, angles = [0.18, -0.5, 0]) => {
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...angles));
       const lo = new THREE.Vector3(...bounds.min), hi = new THREE.Vector3(...bounds.max);
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const v of [lo, hi, new THREE.Vector3(lo.x, lo.y, hi.z), new THREE.Vector3(lo.x, hi.y, lo.z),
@@ -408,6 +409,14 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       const box2 = new THREE.Box3().setFromObject(v2);
       const boxErr = Math.max(box1.min.distanceTo(box2.min), box1.max.distanceTo(box2.max));
       const v1Pixels = pixels(v1), v2Pixels = pixels(v2);
+      // Round 5: the three-quarter pose hid the pistol's magazine behind the
+      // grip. A pure side view is the one that exposes a block in front of it.
+      const sideAngles = [0, -Math.PI / 2, 0];
+      const v1Side = id === "pistol" ? pixels(v1, sideAngles) : null;
+      const v2Side = id === "pistol" ? pixels(v2, sideAngles) : null;
+      const sideDiff = v1Side ? diff(v1Side, v2Side) : null;
+      const magSideChange = id === "pistol" && entries.mag
+        ? changedPixels(v1Side, v2Side, pixelBox(entries.mag.bounds, sideAngles)) : null;
       let magChange = { inside: 0, outside: 0 };
       if (NEW_MAG_WEAPONS.has(id) && entries.mag) {
         magChange = changedPixels(v1Pixels, v2Pixels, pixelBox(entries.mag.bounds));
@@ -441,7 +450,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
         ms: performance.now() - v0, parts, boxErr,
         gripMissing: gripMissingKeys.length, gripMissingKeys: gripMissingKeys.slice(0, 3),
         gripAreaErr, gripFaceKeysChanged, magChange, magGeom,
-        pixelDiff: diff(v1Pixels, v2Pixels),
+        pixelDiff: diff(v1Pixels, v2Pixels), sideDiff, magSideChange,
         pbr: v2mats.length > 0 && v2mats.every((m) => m.isMeshStandardMaterial && m.roughnessMap && m.normalMap && m.envMap),
         meshes: v2mats.length,
       };
@@ -474,6 +483,14 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
     } else {
       check(`${id}: v2 rest pose matches v1 (<=1% pixel diff)`, r.pixelDiff <= PIXEL_DIFF_LIMIT,
         `${(r.pixelDiff * 100).toFixed(3)}%`);
+    }
+    if (id === "pistol") {
+      check(`${id}: v2 side rest pose matches v1 (<=1% pixel diff)`, r.sideDiff <= PIXEL_DIFF_LIMIT,
+        `${(r.sideDiff * 100).toFixed(3)}%`);
+      const mc = r.magSideChange;
+      check(`${id}: only the baseplate differs from v1 in the side view`,
+        Boolean(mc && mc.inside <= SIDE_MAG_PIXEL_LIMIT && mc.outside === 0),
+        `inside ${mc?.inside}/${SIDE_MAG_PIXEL_LIMIT}, outside ${mc?.outside}`);
     }
     if (GENERATED_MAG_IDS.has(id)) {
       const m = r.magGeom;
