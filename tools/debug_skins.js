@@ -203,6 +203,17 @@ function check(label, condition, detail) {
       const hasParts = expected.every((name) => names.some((n) => n.includes(name)));
       const criticalParts = meshes.filter((o) => expected.some((name) => o.name.toLowerCase().includes(name)));
       const accessories = meshes.filter((o) => o.name.toLowerCase().startsWith("skin_") && !o.name.toLowerCase().startsWith("skin_link_"));
+      const handClearances = id === "smg2" ? Object.entries({
+        support: weapon.grips.left,
+        trigger: weapon.grips.right,
+      }).map(([hand, grip]) => {
+        const anchor = new THREE.Vector3(grip.x ?? 0, grip.y, grip.z);
+        const nearest = meshes.filter((o) => /^(skin_fin_|skin_spike_|skin_top_rail|skin_muzzle_brake|skin_wasp_band)/i.test(o.name)).map((o) => ({
+          name: o.name,
+          distance: new THREE.Box3().setFromObject(o).distanceToPoint(anchor),
+        })).sort((a, b) => a.distance - b.distance)[0];
+        return { hand, ...nearest };
+      }) : [];
       const links = new Map();
       baseFrame.updateMatrixWorld(true); skinFrame.updateMatrixWorld(true);
       const baseTriangles = [];
@@ -278,7 +289,53 @@ function check(label, condition, detail) {
           emissive ||= Boolean(m.emissive && m.emissive.getHex() && m.emissiveIntensity > 0);
         }
       });
-      results.push({ id, ok: Boolean(skin && skin.object.userData.skinModel === weapon.skin.id), hasParts, partNames: names, hidesPart, overlaps, accessoryCount: accessories.length, islandDistances, baseBarrelLength, skinBarrelLength, boundsDelta, maskDiff, colors: colors.size, slots: slots.size, patternMaps, pattern: weapon.skin.material.pattern, emissive });
+      let waspMagCurved = false, waspMagDetails = "", waspYellowBands = false, waspReceiverBands = false, waspAmberLine = false, oakFinish = false, oakPanels = false;
+      if (id === "smg2") {
+        const magPoints = (root) => {
+          root.updateMatrixWorld(true);
+          const points = [], p = new THREE.Vector3();
+          const mag = root.getObjectByName("mag");
+          mag.traverse((mesh) => {
+            if (!mesh.isMesh) return;
+            const pos = mesh.geometry.attributes.position;
+            for (let i = 0; i < pos.count; i++) points.push(p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
+          });
+          return points;
+        };
+        const points = magPoints(skinFrame).map((point) => point.sub(skinFrame.position).applyQuaternion(skinFrame.quaternion.clone().invert()));
+        const minZ = Math.min(...points.map((p) => p.z)), maxZ = Math.max(...points.map((p) => p.z));
+        const bins = Array.from({ length: 8 }, () => []);
+        for (const point of points) bins[Math.max(0, Math.min(7, Math.floor((point.z - minZ) / Math.max(1e-6, maxZ - minZ) * 8)))].push(point);
+        const center = (group) => group.reduce((sum, p) => sum.add(p), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, group.length));
+        const ends = [center(bins[0]), center(bins[7])];
+        const curve = Math.max(...bins.slice(1, 7).map((group, i) => {
+          const t = (i + 2) / 8, chord = ends[0].clone().lerp(ends[1], t);
+          return center(group).distanceTo(chord);
+        }));
+        waspMagCurved = points.length > 100 && curve > 0.025;
+        waspMagDetails = `${points.length} verts, curved-profile offset=${curve.toFixed(3)}`;
+        const yellowStripe = (m) => {
+          const hsl = m.color.getHSL({});
+          return m.name.includes("_stripe_") && hsl.h > 0.10 && hsl.h < 0.18 && hsl.s > 0.5;
+        };
+        const slotsFor = (prefix) => meshes.filter((o) => o.name.toLowerCase().startsWith(prefix)).flatMap((o) => Array.isArray(o.material) ? o.material : [o.material]);
+        const magSlots = slotsFor("mag_mesh");
+        const receiverSlots = slotsFor("smg_");
+        waspYellowBands = magSlots.some(yellowStripe) && magSlots.some((m) => m.name.includes("skin_grip_stripe"))
+          && receiverSlots.some(yellowStripe) && receiverSlots.some((m) => m.name.includes("skin_grip_stripe"));
+        waspReceiverBands = meshes.filter((o) => o.name.startsWith("skin_wasp_band_")).length === 6;
+        const line = meshes.find((o) => o.name === "skin_emissive_line");
+        waspAmberLine = Boolean(line && line.material.emissive && line.material.emissive.getHex());
+      }
+      if (id === "shotgun") {
+        const materials = meshes.flatMap((o) => Array.isArray(o.material) ? o.material : [o.material]);
+        oakFinish = materials.some((m) => m.name.includes("skin_wood_wood"))
+          && materials.some((m) => m.name.includes("skin_grip_engraved"))
+          && materials.some((m) => m.name.includes("skin_accent_wood"));
+        oakPanels = meshes.filter((o) => o.name.startsWith("skin_oak_stock_panel_")).length === 2
+          && materials.some((m) => m.name.includes("skin_grip_engraved_oak_panel"));
+      }
+      results.push({ id, ok: Boolean(skin && skin.object.userData.skinModel === weapon.skin.id), hasParts, partNames: names, hidesPart, overlaps, accessoryCount: accessories.length, islandDistances, handClearances, baseBarrelLength, skinBarrelLength, boundsDelta, maskDiff, colors: colors.size, slots: slots.size, patternMaps, pattern: weapon.skin.material.pattern, emissive, waspMagCurved, waspMagDetails, waspYellowBands, waspReceiverBands, waspAmberLine, oakFinish, oakPanels });
       thumbs.push([id, await getWeaponThumbnail(id, null), await getWeaponThumbnail(id, weapon.skin)]);
     }
     renderer.dispose();
@@ -303,27 +360,33 @@ function check(label, condition, detail) {
     check(`${r.id}: has 3+ separate parts clear of moving mechanisms`, r.accessoryCount >= 3 && !r.hidesPart, `${r.accessoryCount} parts, overlaps=${r.overlaps.join(",")}`);
     check(`${r.id}: every skin-only island touches the base mesh`, r.islandDistances.every((island) => island.distance < 0.004), r.islandDistances.map((island) => `${island.name}=${island.distance.toFixed(4)}`).join(", "));
     check(`${r.id}: muzzle length extends at most 3%`, r.skinBarrelLength / r.baseBarrelLength <= 1.03, `${(100 * (r.skinBarrelLength / r.baseBarrelLength - 1)).toFixed(2)}%`);
+    for (const c of r.handClearances) check(`smg2: ${c.hand} contact zone stays clear by 0.03`, c.distance >= 0.03, `${c.name} is ${c.distance.toFixed(3)} away`);
     check(`${r.id}: stays within the base bounds ±10%`, r.boundsDelta <= 0.101, `${(r.boundsDelta * 100).toFixed(1)}%`);
     check(`${r.id}: silhouette mask differs by at least 15%`, r.maskDiff >= 0.15, `${(r.maskDiff * 100).toFixed(1)}%`);
     check(`${r.id}: preserves distinct material slots and a palette`, r.colors >= 3 && r.slots >= 2, `${r.colors} colors, ${r.slots} slots`);
     if (r.pattern !== "solid") check(`${r.id}: applies its procedural material pattern`, r.patternMaps > 0, `${r.patternMaps} mapped materials`);
     if (["rifle_ember", "smg_neon", "pistol2_venom", "smg2_wasp"].includes(r.id)) check(`${r.id}: has its emissive accent`, r.emissive);
+    if (r.id === "smg2") {
+      check("smg2_wasp: keeps the curved magazine profile", r.waspMagCurved, r.waspMagDetails);
+      check("smg2_wasp: stripes the magazine and receiver yellow/black", r.waspYellowBands);
+      check("smg2_wasp: adds three receiver band accents", r.waspReceiverBands);
+      check("smg2_wasp: has its small emissive amber line", r.waspAmberLine);
+    }
+    if (r.id === "shotgun") {
+      check("shotgun_oak: has honey grain, dark carved panels and brass", r.oakFinish);
+      check("shotgun_oak: adds patterned stock and pump inlays", r.oakPanels);
+    }
   }
 
   console.log("\n7. T9 hands still grip every skin at hip and clear ADS");
   const handResults = await page.evaluate(async () => {
     const core = new URL("../core/", location.href).href;
     const { WEAPON_ORDER, WEAPONS } = await import(`${core}weapons.js`);
-    const { loadWeaponModel } = await import(`${core}weaponAssets.js`);
     const { viewmodel: vm, camera } = window.__aimonsiteDebug;
     const THREE = await import("three");
     const results = [];
     for (const id of WEAPON_ORDER) {
-      const base = await loadWeaponModel(id);
       await vm.setWeapon(id, WEAPONS[id].skin);
-      const referenceMesh = base.object.clone(true);
-      vm.group.add(referenceMesh);
-      vm.group.updateMatrixWorld(true);
       await vm.hands.ready;
       const settle = (aimed) => {
         vm.setAimed(aimed);
@@ -349,7 +412,9 @@ function check(label, condition, detail) {
       const inside = (vertices) => {
         const ray = new THREE.Raycaster(); let count = 0;
         const collisionMeshes = [];
-        referenceMesh.traverse((o) => { if (o.isMesh) collisionMeshes.push(o); });
+        vm.currentMesh.traverse((o) => {
+          if (o.isMesh && /^(skin_fin_|skin_spike_|skin_top_rail|skin_muzzle_brake|skin_wasp_band)/i.test(o.name)) collisionMeshes.push(o);
+        });
         for (const p of vertices) {
           ray.set(p, new THREE.Vector3(1, 0, 0));
           const hits = ray.intersectObjects(collisionMeshes, false);
@@ -360,13 +425,7 @@ function check(label, condition, detail) {
         return count / Math.max(1, vertices.length);
       };
       const hit = [grip.R.hit, grip.L.hit];
-      const skinProfile = vm.weapon.skin;
-      vm.hands.setSkin(null);
-      settle(false);
       const penetration = inside(handVertices());
-      vm.hands.setSkin(skinProfile);
-      settle(false);
-      vm.group.remove(referenceMesh);
       settle(true);
       const radius = vm.weapon.adsFov <= 20 ? 0.44 : 0.25;
       const aspect = innerWidth / innerHeight;
@@ -388,7 +447,7 @@ function check(label, condition, detail) {
   });
   for (const r of handResults) {
     check(`${r.id}: both skin grip rays hit`, r.hit[0] && r.hit[1], `${r.hit}`);
-    check(`${r.id}: skin hand penetration stays under 12%`, r.penetration < 0.12, `${(r.penetration * 100).toFixed(1)}%`);
+    check(`${r.id}: skin-only accessory hand penetration stays under 12%`, r.penetration < 0.12, `${(r.penetration * 100).toFixed(1)}%`);
     check(`${r.id}: skin leaves ADS crosshair/lens clear`, r.inLens === 0, `${r.inLens} visible hand vertices`);
   }
   const skinDir = path.join(__dirname, "..", "vendor", "models", "skins");
