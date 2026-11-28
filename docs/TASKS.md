@@ -38,6 +38,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | - | fix merged | mouse trapped in a screen corner during tests: headless Chromium pointer lock calls ClipCursor (caught by GetClipCursor watcher at 1280x800/960x540). tools/playwright.js fakes lock in-page; all 35 harnesses use it; AGENTS.md rule added. Verified: full suite with watcher, clip never changed
 2026-11-28 | T7 | follow-up merged | revolver/breacher renamed *-cc0.glb (vercel immutable /vendor/ cache); codex r1 CR (query ignored by CDN), r2 approve; main lint 97/97 test 32/32. Ready for H3
 2026-11-28 | T7 | →MERGED | T7-r1 approve; main lint 97/97 + desktop shell, test 32/32; next: H3 push/deploy, then T8 cleanup
 2026-11-28 | T6 | →MERGED | T6-r2 approve; main test 30/30
