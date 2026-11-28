@@ -1,0 +1,312 @@
+<title>AimonSite Calibrated Range</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&display=swap">
+<style>
+/* Layout: one scroll — landing hero + bento, then the app home and HUD as framed screens. Dark-first. */
+:root {
+  --bg-page:#111318; --bg-card:#1a1d24; --bg-raised:#20242c; --bg-range:#0b0d11; --bg-hud:rgba(15,17,22,.6);
+  --text-primary:#f2f4f8; --text-secondary:#9aa4b8; --text-muted:#5c6270; --text-on-accent:#fff;
+  --accent:#4f8ef7; --accent-soft:rgba(79,142,247,.12); --accent-border:rgba(79,142,247,.5);
+  --target:#ff7a45; --target-soft:rgba(255,122,69,.14); --positive:#4ade80;
+  --border:rgba(255,255,255,.08); --border-strong:rgba(255,255,255,.16); --grid-line:rgba(255,255,255,.06);
+  --focus-ring:0 0 0 3px rgba(79,142,247,.55);
+  --display:"Chakra Petch", system-ui, sans-serif; --body:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --r-s:6px; --r-m:10px; --r-l:16px; --ease:cubic-bezier(.2,.8,.2,1);
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg-page:#f5f5f7; --bg-card:#fff; --bg-raised:#fff; --bg-range:#e9ebef; --bg-hud:rgba(255,255,255,.8);
+  --text-primary:#1d1d1f; --text-secondary:#5f6068; --text-muted:#86868b;
+  --accent:#2a78d6; --accent-soft:rgba(42,120,214,.1); --accent-border:rgba(42,120,214,.5);
+  --target:#e2571f; --target-soft:rgba(226,87,31,.12); --positive:#16a34a;
+  --border:rgba(0,0,0,.08); --border-strong:rgba(0,0,0,.16); --grid-line:rgba(0,0,0,.07);
+  --focus-ring:0 0 0 3px rgba(42,120,214,.45); color-scheme:light; } }
+:root[data-theme="light"] {
+  --bg-page:#f5f5f7; --bg-card:#fff; --bg-raised:#fff; --bg-range:#e9ebef; --bg-hud:rgba(255,255,255,.8);
+  --text-primary:#1d1d1f; --text-secondary:#5f6068; --text-muted:#86868b;
+  --accent:#2a78d6; --accent-soft:rgba(42,120,214,.1); --accent-border:rgba(42,120,214,.5);
+  --target:#e2571f; --target-soft:rgba(226,87,31,.12); --positive:#16a34a;
+  --border:rgba(0,0,0,.08); --border-strong:rgba(0,0,0,.16); --grid-line:rgba(0,0,0,.07);
+  --focus-ring:0 0 0 3px rgba(42,120,214,.45); color-scheme:light; }
+
+body { background:var(--bg-page); color:var(--text-primary); font:15px/1.55 var(--body); }
+.wrap { max-width:1200px; margin:0 auto; padding-left:max(16px, env(safe-area-inset-left,0px)); padding-right:max(16px, env(safe-area-inset-right,0px)); }
+h1,h2,h3 { font-family:var(--display); font-weight:600; text-wrap:balance; margin:0; }
+.label { font-size:11px; letter-spacing:.08em; text-transform:uppercase; font-weight:600; color:var(--text-secondary); }
+.mono { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+a, button { font:inherit; color:inherit; }
+:focus-visible { outline:none; box-shadow:var(--focus-ring); border-radius:var(--r-s); }
+.btn { display:inline-flex; align-items:center; gap:8px; padding:10px 18px; border-radius:var(--r-m); border:1px solid transparent; cursor:pointer; text-decoration:none; font-weight:600; transition:transform .2s var(--ease), background .2s var(--ease); }
+.btn.primary { background:var(--accent); color:var(--text-on-accent); }
+.btn.primary:hover { transform:translateY(-1px); }
+.btn.ghost { background:transparent; border-color:var(--border-strong); }
+.section-head { display:flex; justify-content:space-between; align-items:baseline; gap:16px; flex-wrap:wrap; margin:64px 0 16px; }
+.section-head p { margin:0; color:var(--text-secondary); max-width:60ch; }
+
+/* screen frame used to present each mock */
+.frame { border:1px solid var(--border); border-radius:var(--r-l); overflow:hidden; background:var(--bg-page); }
+.frame-bar { display:flex; gap:6px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--border); background:var(--bg-card); }
+.frame-bar i { width:8px; height:8px; border-radius:50%; background:var(--border-strong); }
+.frame-bar span { margin-left:8px; font:12px var(--mono); color:var(--text-muted); }
+
+/* landing */
+.nav { display:flex; align-items:center; gap:24px; padding:14px 24px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+.nav .logo { font-family:var(--display); font-weight:600; font-size:18px; }
+.nav .logo b { color:var(--target); }
+.nav .links { display:flex; gap:18px; color:var(--text-secondary); font-size:14px; }
+.nav .btn { margin-left:auto; padding:8px 14px; }
+.hero { display:grid; grid-template-columns:5fr 7fr; gap:32px; align-items:center; padding:48px 24px; background:linear-gradient(90deg, var(--bg-page) 40%, var(--bg-range)); }
+.hero h1 { font-size:clamp(36px, 5.4vw, 66px); line-height:1; margin:12px 0 16px; }
+.hero .sub { color:var(--text-secondary); margin:0 0 24px; max-width:36ch; }
+.hero .ctas { display:flex; gap:12px; flex-wrap:wrap; }
+.readouts { display:flex; gap:28px; margin-top:32px; flex-wrap:wrap; }
+.readouts div { display:grid; }
+.readouts .mono { font-size:28px; font-weight:600; line-height:1; }
+.readouts small { color:var(--text-muted); font-size:12px; }
+.range { position:relative; aspect-ratio:16/10; max-width:100%; border-radius:var(--r-l); overflow:hidden; background:var(--bg-range); border:1px solid var(--border); }
+.range canvas { width:100%; height:100%; display:block; }
+.range .tag { position:absolute; left:12px; bottom:12px; padding:4px 8px; border-radius:var(--r-s); background:var(--bg-hud); font:12px var(--mono); color:var(--text-secondary); }
+
+.bento { display:grid; grid-template-columns:2fr 1fr 1fr; grid-template-rows:auto auto; gap:16px; padding:0 24px 24px; }
+.tile { display:grid; grid-template-rows:auto 1fr; gap:12px; padding:16px; border-radius:var(--r-l); background:var(--bg-card); border:1px solid var(--border); text-decoration:none; transition:transform .2s var(--ease), border-color .2s var(--ease); min-width:0; }
+.tile:hover { transform:translateY(-2px); border-color:var(--accent-border); }
+.tile .vis { border-radius:var(--r-m); background:var(--bg-range); aspect-ratio:16/10; max-width:100%; position:relative; overflow:hidden; }
+.tile p { margin:4px 0 0; color:var(--text-secondary); font-size:13px; }
+.tile.big { grid-row:span 2; }
+.tile.wide { grid-column:2 / span 2; }
+.modes { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:8px; height:100%; box-sizing:border-box; }
+.modes span { border-radius:var(--r-s); background:var(--bg-card); display:grid; place-items:center; font:12px var(--mono); color:var(--text-secondary); position:relative; }
+.dot { width:14px; height:14px; border-radius:50%; background:var(--target); box-shadow:0 0 0 4px var(--target-soft); }
+.weapons { display:flex; align-items:flex-end; justify-content:center; gap:6px; height:100%; padding:12px; box-sizing:border-box; }
+.weapons i { width:10%; background:var(--text-muted); border-radius:2px; opacity:.55; }
+.weapons i.new { background:var(--accent); opacity:1; }
+.swatches { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; padding:12px; height:100%; box-sizing:border-box; align-content:center; }
+.swatches i { aspect-ratio:1; border-radius:var(--r-s); }
+.heat { display:grid; grid-template-columns:repeat(24,1fr); gap:2px; padding:12px; height:100%; box-sizing:border-box; align-content:center; }
+.heat i { aspect-ratio:1; border-radius:2px; background:var(--accent); }
+.band { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; margin:0 24px 24px; padding:20px 24px; border-radius:var(--r-l); background:var(--accent-soft); border:1px solid var(--accent-border); }
+.band h2 { font-size:22px; }
+
+/* app home */
+.app { display:grid; grid-template-columns:64px 1fr; min-height:520px; }
+.side { border-right:1px solid var(--border); display:flex; flex-direction:column; align-items:center; gap:12px; padding:16px 0; background:var(--bg-card); }
+.side i { width:32px; height:32px; border-radius:var(--r-m); background:var(--bg-raised); border:1px solid var(--border); }
+.side i.on { background:var(--accent-soft); border-color:var(--accent-border); }
+.main { display:grid; grid-template-columns:8fr 4fr; gap:24px; padding:24px; align-content:start; }
+.drills { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.drill { text-align:left; display:grid; gap:8px; padding:12px; border-radius:var(--r-l); background:var(--bg-card); border:2px solid var(--border); cursor:pointer; min-width:0; }
+.drill.sel { border-color:var(--accent); background:var(--accent-soft); }
+.drill .vis { aspect-ratio:16/9; border-radius:var(--r-m); background:var(--bg-range); position:relative; overflow:hidden; max-width:100%; }
+.drill .row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+.drill small { color:var(--text-secondary); }
+.drill .best { font-size:18px; font-weight:600; }
+.loadout { display:grid; gap:12px; padding:16px; border-radius:var(--r-l); background:var(--bg-card); border:1px solid var(--border); align-content:start; }
+.gun { aspect-ratio:4/3; border-radius:var(--r-m); background:radial-gradient(circle at 50% 60%, var(--bg-raised), var(--bg-range)); display:grid; place-items:center; max-width:100%; }
+.gun svg { width:70%; }
+.chip { display:inline-block; padding:2px 8px; border-radius:var(--r-s); font-size:12px; background:var(--accent-soft); color:var(--accent); font-weight:600; }
+.stat { display:grid; grid-template-columns:80px 1fr; gap:8px; align-items:center; font-size:12px; color:var(--text-secondary); }
+.stat b { height:6px; border-radius:3px; background:var(--grid-line); position:relative; overflow:hidden; }
+.stat b::after { content:""; position:absolute; inset:0 auto 0 0; width:var(--v); background:var(--accent); }
+.skins { display:flex; gap:8px; }
+.skins i { width:28px; height:28px; border-radius:var(--r-s); border:2px solid var(--border); }
+.skins i.on { border-color:var(--accent); }
+.startbar { grid-column:1 / -1; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 16px; border-radius:var(--r-l); background:var(--bg-card); border:1px solid var(--border); }
+.chips { display:flex; gap:6px; flex-wrap:wrap; }
+.chips button { padding:6px 12px; border-radius:var(--r-s); border:1px solid var(--border-strong); background:transparent; cursor:pointer; font:13px var(--mono); }
+.chips button.on { background:var(--accent-soft); border-color:var(--accent-border); color:var(--accent); }
+
+/* HUD */
+.hud { position:relative; aspect-ratio:16/8; max-width:100%; background:var(--bg-range); }
+.hud canvas { width:100%; height:100%; display:block; }
+.hud .strip { position:absolute; top:14px; left:50%; transform:translateX(-50%); display:flex; gap:24px; padding:8px 18px; border-radius:999px; background:var(--bg-hud); border:1px solid var(--border); font-family:var(--mono); font-variant-numeric:tabular-nums; }
+.hud .strip small { color:var(--text-muted); margin-right:6px; font-family:var(--body); font-size:11px; text-transform:uppercase; letter-spacing:.08em; }
+.hud .ammo { position:absolute; right:20px; bottom:16px; font:600 26px var(--mono); }
+.hud .ammo small { font-size:14px; color:var(--text-secondary); }
+.notes { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:16px; }
+.notes div { padding:14px; border-radius:var(--r-m); border:1px solid var(--border); font-size:13px; color:var(--text-secondary); }
+.notes b { display:block; color:var(--text-primary); margin-bottom:4px; }
+footer { margin:64px 0 40px; color:var(--text-muted); font-size:13px; }
+
+@media (max-width: 900px) {
+  .hero, .main { grid-template-columns:1fr; }
+  .bento { grid-template-columns:1fr 1fr; }
+  .tile.big { grid-row:auto; grid-column:1 / -1; }
+  .tile.wide { grid-column:1 / -1; }
+  .notes { grid-template-columns:1fr; }
+}
+@media (max-width: 640px) {
+  .bento, .drills { grid-template-columns:1fr; }
+  .app { grid-template-columns:1fr; }
+  .side { flex-direction:row; justify-content:center; padding:8px; border-right:0; border-bottom:1px solid var(--border); }
+  .nav .links { display:none; }
+  .hud { aspect-ratio:4/3; }
+  .hud .strip { gap:12px; padding:6px 12px; font-size:13px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+
+<div class="wrap">
+  <div class="section-head">
+    <div><div class="label">Design direction · D1</div><h2 style="font-size:32px;margin-top:6px">Calibrated range</h2></div>
+    <p>Dark matte range, one blue for actions, orange only for things you shoot, numbers set like instrument readouts. Below: landing page, app home and HUD.</p>
+  </div>
+
+  <div class="frame" aria-label="Landing page mockup">
+    <div class="frame-bar"><i></i><i></i><i></i><span>aimonsite / index.html</span></div>
+    <nav class="nav">
+      <span class="logo">Aimon<b>Site</b></span>
+      <span class="links"><span>Drills</span><span>Weapons</span><span>Skins</span></span>
+      <a class="btn primary" href="#home">Start training</a>
+    </nav>
+    <section class="hero">
+      <div>
+        <div class="label">Aim trainer · runs in your browser</div>
+        <h1>Measure your aim. Then fix it.</h1>
+        <p class="sub">Four drills, twelve weapons, real recoil. No install.</p>
+        <div class="ctas"><a class="btn primary" href="#home">Start training</a><a class="btn ghost" href="#hud">Watch a drill ▸</a></div>
+        <div class="readouts">
+          <div><span class="mono">4</span><small>drills</small></div>
+          <div><span class="mono">12</span><small>weapons</small></div>
+          <div><span class="mono">0</span><small>installs</small></div>
+        </div>
+      </div>
+      <div class="range" aria-hidden="true"><canvas id="hero"></canvas><span class="tag">gridshot · 412 ms avg</span></div>
+    </section>
+    <div class="bento">
+      <a class="tile big" href="#home">
+        <div class="vis" style="aspect-ratio:auto;min-height:220px"><div class="modes">
+          <span><i class="dot"></i></span><span>tracking</span><span>switching</span><span>reaction</span>
+        </div></div>
+        <div><h3>Four drills</h3><p>Flicks, tracking, target switching and pure reaction time.</p></div>
+      </a>
+      <a class="tile" href="#home">
+        <div class="vis"><div class="weapons" id="weapons"></div></div>
+        <div><h3>Twelve weapons</h3><p>Pistol to belt-fed LMG, each with its own recoil.</p></div>
+      </a>
+      <a class="tile" href="#home">
+        <div class="vis"><div class="swatches" id="swatches"></div></div>
+        <div><h3>One skin each</h3><p>Every skin changes the finish and the reload.</p></div>
+      </a>
+      <a class="tile wide" href="#home">
+        <div class="vis" style="aspect-ratio:32/7"><div class="heat" id="heat"></div></div>
+        <div><h3>Every shot is kept</h3><p>History, hit heatmaps and a coach that reads them.</p></div>
+      </a>
+    </div>
+    <div class="band"><h2>Two minutes a day. Watch the numbers move.</h2><a class="btn primary" href="#home">Start training</a></div>
+  </div>
+
+  <div class="section-head" id="home">
+    <div><div class="label">App home · T2</div><h2 style="font-size:24px;margin-top:6px">One click to play</h2></div>
+    <p>Drills as large tiles, the loadout beside them, Start always on screen. The last selection is remembered.</p>
+  </div>
+  <div class="frame" aria-label="App home mockup">
+    <div class="frame-bar"><i></i><i></i><i></i><span>aimonsite / app</span></div>
+    <div class="app">
+      <div class="side"><i class="on"></i><i></i><i></i><i></i></div>
+      <div class="main">
+        <div class="drills" id="drills"></div>
+        <aside class="loadout">
+          <div class="label">Loadout</div>
+          <div class="gun"><svg viewBox="0 0 200 70" aria-hidden="true"><path fill="var(--text-secondary)" d="M10 28h120l8-6h40v10h12v8h-12v6h-40l-6 6h-30l-8 22h-22l6-22h-20l-6 14h-18l4-20H10z"/><rect x="120" y="18" width="24" height="6" rx="2" fill="var(--text-muted)"/><rect x="60" y="44" width="10" height="20" rx="2" fill="var(--text-muted)"/></svg></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Anvil</h3><span class="chip">LMG</span></div>
+          <div class="stat">Fire rate<b style="--v:62%"></b></div>
+          <div class="stat">Control<b style="--v:78%"></b></div>
+          <div class="stat">Mobility<b style="--v:28%"></b></div>
+          <div class="label">Skin</div>
+          <div class="skins"><i class="on" style="background:#3a3f48"></i><i style="background:linear-gradient(135deg,#6b5a3a,#a8894e)"></i></div>
+          <button class="btn ghost" type="button">Change weapon</button>
+        </aside>
+        <div class="startbar">
+          <div class="chips" role="group" aria-label="Duration"><button type="button">30s</button><button type="button" class="on">60s</button><button type="button">120s</button></div>
+          <button class="btn primary" type="button">Start ▸</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-head" id="hud">
+    <div><div class="label">HUD · T2</div><h2 style="font-size:24px;margin-top:6px">Only what you need mid-drill</h2></div>
+    <p>One status pill at the top, ammo by the weapon, a small hit marker. Headshots flash orange; sound does the rest.</p>
+  </div>
+  <div class="frame" aria-label="HUD mockup">
+    <div class="hud"><canvas id="hudc"></canvas>
+      <div class="strip"><span><small>time</small>0:42</span><span><small>score</small>18,420</span><span><small>acc</small>87.4%</span></div>
+      <div class="ammo">24<small> / 30</small></div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><b>Blue = act</b>Buttons, selection, focus. Exactly one filled button per screen.</div>
+    <div><b>Orange = shoot</b>Targets, hits, headshots. Never used on controls.</div>
+    <div><b>Mono = measure</b>Scores, times and accuracy use tabular monospace digits.</div>
+  </div>
+  <footer>AimonSite overhaul · design handoff D1 · details in docs/design/DESIGN.md</footer>
+</div>
+
+<script>
+(() => {
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // static fills for bento + home tiles
+  const w = document.getElementById("weapons");
+  [30, 44, 38, 52, 60, 48, 70, 56, 64, 72, 66, 80].forEach((h, i) => {
+    const b = document.createElement("i"); b.style.height = h + "%"; if (i % 3 === 2) b.className = "new"; w.append(b);
+  });
+  const sw = document.getElementById("swatches");
+  ["#3a3f48,#5b6270", "#6b5a3a,#a8894e", "#1f3b5c,#4f8ef7", "#4a1f1f,#ff7a45", "#2d3b2a,#6b8f5e", "#2b2b30,#c9ccd4",
+   "#3d2a4a,#9b7bc4", "#1e3a3a,#4fb3b3", "#4a3a1f,#e0b04f", "#222,#555", "#5c1f3b,#e05f9a", "#30363d,#8b949e"]
+    .forEach((c) => { const s = document.createElement("i"); s.style.background = `linear-gradient(135deg,${c})`; sw.append(s); });
+  const heat = document.getElementById("heat");
+  for (let i = 0; i < 72; i++) { const c = document.createElement("i"); c.style.opacity = (0.12 + 0.88 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.3))).toFixed(2); heat.append(c); }
+  const drills = [["Gridshot", "Flick between three live targets.", "18,420"], ["Tracking", "Stay on a moving target.", "91%"],
+                  ["Switching", "Clear targets in the fastest order.", "1.92 s"], ["Reaction", "Fire the moment it turns.", "212 ms"]];
+  const dg = document.getElementById("drills");
+  drills.forEach(([n, c, b], i) => {
+    const el = document.createElement("button"); el.type = "button"; el.className = "drill" + (i === 0 ? " sel" : "");
+    el.innerHTML = `<div class="vis"><canvas data-drill="${i}" style="width:100%;height:100%;display:block"></canvas></div>
+      <div class="row"><h3>${n}</h3><span class="mono best">${b}</span></div><small>${c}</small>`;
+    el.onclick = () => { dg.querySelectorAll(".drill").forEach((d) => d.classList.remove("sel")); el.classList.add("sel"); };
+    dg.append(el);
+  });
+
+  // range renderer: perspective floor grid + targets
+  function range(cv, opts) {
+    const ctx = cv.getContext("2d");
+    let W, H, t0 = performance.now(), targets = opts.targets.map((p) => ({ ...p, born: 0 }));
+    const fit = () => { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; W = cv.width = r.width * d; H = cv.height = r.height * d; };
+    fit(); addEventListener("resize", fit);
+    function draw(now) {
+      const t = (now - t0) / 1000, hz = H * 0.62;
+      ctx.fillStyle = css("--bg-range"); ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = css("--grid-line"); ctx.lineWidth = Math.max(1, W / 900);
+      for (let i = -12; i <= 12; i++) { ctx.beginPath(); ctx.moveTo(W / 2 + i * W * 0.02, hz); ctx.lineTo(W / 2 + i * W * 0.16, H); ctx.stroke(); }
+      for (let j = 1; j < 9; j++) { const y = hz + (H - hz) * Math.pow(j / 9, 1.8); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      ctx.fillStyle = css("--grid-line"); ctx.fillRect(W * 0.08, H * 0.12, W * 0.84, hz - H * 0.12);
+      const tgt = css("--target");
+      const active = opts.cross ? Math.floor(t / 1.1) % targets.length : -1;
+      targets.forEach((p, i) => {
+        const pulse = still ? 1 : 1 + 0.06 * Math.sin(t * 3 + i);
+        const hit = i === active && (t % 1.1) > 0.75;
+        ctx.beginPath(); ctx.arc(p.x * W, p.y * H, p.r * H * pulse, 0, Math.PI * 2);
+        ctx.fillStyle = tgt; ctx.globalAlpha = hit ? 0.35 : 1; ctx.fill(); ctx.globalAlpha = 1;
+      });
+      if (opts.cross) {
+        const a = targets[active], b = targets[(active + targets.length - 1) % targets.length];
+        const k = still ? 1 : Math.min(1, ((t % 1.1) / 0.6)) ** 0.5;
+        const x = (b.x + (a.x - b.x) * k) * W, y = (b.y + (a.y - b.y) * k) * H, s = H * 0.03;
+        ctx.strokeStyle = css("--text-primary"); ctx.lineWidth = Math.max(2, H / 260);
+        ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x - s / 3, y); ctx.moveTo(x + s / 3, y); ctx.lineTo(x + s, y);
+        ctx.moveTo(x, y - s); ctx.lineTo(x, y - s / 3); ctx.moveTo(x, y + s / 3); ctx.lineTo(x, y + s); ctx.stroke();      }
+      if (!still) requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+  }
+  range(document.getElementById("hero"), { cross: true, targets: [{ x: .32, y: .36, r: .045 }, { x: .58, y: .28, r: .045 }, { x: .74, y: .48, r: .045 }] });
+  range(document.getElementById("hudc"), { cross: true, targets: [{ x: .42, y: .42, r: .04 }, { x: .6, y: .32, r: .04 }, { x: .52, y: .55, r: .04 }] });
+  document.querySelectorAll("canvas[data-drill]").forEach((cv, i) => range(cv, { cross: i === 0,
+    targets: [[{ x: .3, y: .35, r: .08 }, { x: .55, y: .3, r: .08 }, { x: .72, y: .5, r: .08 }], [{ x: .5, y: .4, r: .09 }],
+              [{ x: .25, y: .4, r: .06 }, { x: .5, y: .3, r: .06 }, { x: .75, y: .42, r: .06 }, { x: .4, y: .5, r: .06 }], [{ x: .5, y: .38, r: .1 }]][i] }));
+})();
+</script>
