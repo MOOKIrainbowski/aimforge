@@ -1,3 +1,62 @@
+# PLAN — "Viewmodel v2" update (2026-11-28, second batch)
+
+Status: DRAFT — waiting for H1.
+
+## 1. Human requirements (7) and what the code shows
+
+| # | Requirement | Finding in the code (measured) |
+|---|-------------|--------------------------------|
+| 1 | Reload looks like "gun dips and comes back" | `viewmodel.js` reload = one sine dip/roll of the whole group; `hands.js` blends one `reload_<id>` pose (support hand off). Models are a single mesh (no separate magazine), so nothing can move on the gun. |
+| 2 | Skins barely change anything ("Temu quality") | A skin is only a tint + procedural pattern on the same mesh (`weaponPbr.js`); tints are close to the default palette. Preview cards always render the default finish. |
+| 3 | Hands overlap the gun / float | Poses are baked once in Blender with the arm root fixed to the gun; support hand sits *on top* of the handguard, palms intersect, pistols float. |
+| 4 | ADS: arm covers the scope | Screenshots: in ADS the forearm/elbow fills the centre for 10 of 12 weapons (sniper lens fully covered). Cause: arms ride on the gun holder; when the gun moves to the lens the elbow swings to the camera. |
+| 5 | Rifles/sniper look paper-thin in ADS | Normalised models are length 1 with width ≈ 0.03–0.05; nothing scales width. |
+| 6 | SMG sound plays a beat late | `vendor/audio/guns/smg_{1,2,3}.ogg` are each a **5-shot full-auto burst** (hits at ~10/100/185/270/355 ms, 1.3 s long). Every shot replays the whole burst out of phase with 950 rpm. Other clips also start 10–35 ms late (leading silence). |
+| 7 | "Enter the Range" stuck in the corner | `.start-bar` is a fixed bottom-right bar (T2 review fix) that floats over the config panel. |
+
+## 2. Design
+
+- **Hands v3 = runtime two-bone IK.** The shoulders hang from the *camera* (fixed, outside the frame); each hand is
+  solved every frame to a grip anchor on the gun (`grips.right` on the pistol grip, `grips.left` under the handguard,
+  palm up and wrapped), elbows pulled down/outward with pole targets. Finger curls stay baked in Blender (one
+  `fingers_<grip type>` clip). Because the hands follow anchors, recoil, ADS and every reload keyframe move the hands
+  correctly by construction, and in ADS the elbows stay low and wide → nothing enters the lens (#3, #4).
+- **Weapon parts.** Blender splits each model into named parts: `mag` (or `cylinder`, `pump`, `bolt`, `barrels`,
+  `box`/`cover` for the LMG). Re-exported under new file names (`*-v2.glb`, /vendor/ is immutable-cached).
+- **Reload choreography per weapon** (`core/reloadAnim.js`, data in `weapons.js` `reload.kind` + timings): a keyframe
+  track drives the gun pose, the part transforms and the left-hand target. Kinds:
+  mag swap (rifle, carbine, smg, smg2, rifle2, pistol, pistol2: tilt, mag out + drop, new mag in, slap, charge/slide),
+  bolt + mag (sniper), tube feed (shotgun: shells one by one, pump), break-open (breacher: barrels open, two shells, close),
+  revolver (cylinder swing-out, eject, speed-loader, flick shut), box-mag (LMG: cover up, box out/in, belt, cover down).
+  Foley (mag out/in, shell, cycle, belt) fires on the keyframes. Skin `anim` profiles keep shaping speed/flair.
+- **Skins = own models.** Per skin a kitbashed `.glb` built in Blender from the base gun plus skin-only parts
+  (shrouds, muzzle devices, stocks, fins, rails, optics covers…) with a bold multi-material scheme (two-tone,
+  emissive accents, gradients, engraving). Sourced parts only if CC0 (credited). `skin.model` in `weapons.js`;
+  loader swaps the model, not just the material. Picker cards, the home loadout preview and the range all show the
+  skinned gun.
+- **Width.** `viewWidth` per weapon (sniper/rifles ~1.6–1.8×) applied in `weaponAssets.js` normalise, so anchors and
+  hands follow.
+- **Audio.** Gun clips start at their measured onset (no leading silence); SMG clips cut to the first shot with a
+  short fade (`sound.sampleMs`), synth tail kept. Test asserts first-shot onset ≤ 5 ms after the trigger.
+- **Home CTA.** "Enter the Range" moves into the loadout panel as its primary button (under the gun preview),
+  full width; mobile keeps a sticky bottom bar.
+
+## 3. Non-goals
+New weapons, new drills, gameplay/balance changes, new sound recordings.
+
+## 4. Risks
+- **R-art**: hand/gun fit and skin looks are judged by eye → each task attaches a contact sheet; the human sees
+  screenshots before merge (H2) for T9 and T12.
+- **R-ik**: runtime IK can flip elbows → pole targets + a test that samples arm vertices against the lens circle and the
+  gun's bounds (penetration) for all 12 weapons at hip, ADS and 5 reload phases.
+- **R-size**: 12 skin models + 12 v2 models ≈ +1.5 MB; loaded on demand, budget checked in debug_models.
+- **R-agents**: codex quota low → codex only reviews small tasks; opencode reviews lead tasks, lead reviews opencode tasks.
+
+## 5. Order
+F4 → (T13 ∥ T11) → T9 → T10 → T12 → QA (T14) → **H3** push/deploy → cleanup (worktrees, branches).
+
+---
+
 # PLAN — "Overhaul" update (2026-11-28)
 
 Status: APPROVED at H1 on 2026-11-28 (mode A: herdr team — lead=Claude Code, workers=OpenCode, reviewer=Codex, research=agy).
