@@ -319,6 +319,6 @@ export class Viewmodel {
     );
 
     this.holder.scale.setScalar(this.weapon.viewLength * fovScale);
-    this.hands.pose(fovScale, reload ? { L: reload.left } : null, dt);
+    this.hands.pose(fovScale, reload ? { L: reload.left, ...(reload.right ? { R: reload.right } : {}) } : null, dt);
   }
 }
