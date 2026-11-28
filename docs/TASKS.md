@@ -37,6 +37,7 @@ notes: >-
 
 | ID | title | tier | owner | state | prev_state | branch | worktree | port | files (globs, no overlap) | test_files | tests_by | acceptance | verify | depends_on | review_round | notes |
 |----|-------|------|-------|-------|------------|--------|----------|------|---------------------------|------------|----------|------------|--------|------------|--------------|-------|
+| T15 | Real-length guns, true proportions (viewWidth 1), natural arms (forearm-first IK, bent elbows, shading, smoothing) | core | lead | IMPL_DONE | | feat/t15-arms-scale | C:\Users\hanse\OneDrive\Desktop\aimforge-t15 | 8170 | core/weapons.js, core/viewmodel.js, core/hands.js, core/reloadAnim.js, tools/debug_weapons.js, tools/debug_hands.js, tools/debug_reload.js, tools/debug_models.js | - | worker | viewWidth 1 for all; real-length order; no arm vertex inside the gun (<2%); hands <12%; wrist ≤30°, elbow ≥104°; ADS clear; reloads pass | PORT=8170 npm test | - | 0 | human feedback 2026-11-29; backups/2026-11-29-t15-arms-scale |
 
 `tier`: `core` (Claude Code: lead / worker-core) or `standard` (OpenCode workers), AGENTS.md §1.4.
 `tests_by`: `worker` (tests inside `files`) or `reviewer` (TEST step writes `test_files` first, AGENTS.md §3.4).
@@ -48,6 +49,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-29 | T15 | new→IMPL_DONE | human feedback (left arm broken-looking, overlaps, toy-size Warden/sniper, revert width); lead core task in worktree; suite 33/33; worktree folder was deleted externally once mid-task (re-applied). Review → fresh Claude Opus session (Codex LOW)
 2026-11-29 | - | kit update | human updated agent_rules; installed the new kit (AGENTS.md P1–P4 + aimforge §0/notes, CLAUDE.md role gate, ORCHESTRATOR, RATIONALE, roles, templates) and this board format; old rows archived below. Human confirmed: worktrees per kit P1, plus a backups/ snapshot before each batch
 2026-11-29 | v2 | H3 deployed | human approved; pushed main 0bd9fcf (89 commits); Vercel production success; live /core/reloadAnim.js, rifle-v2.glb, skins/*.glb 200, v1 rifle.glb 404 as intended; live debug_hands, debug_reload, debug_skins, debug_home, debug_audio, debug_landing all pass
 2026-11-29 | T12,T14 | →MERGED/DONE | T12 r3 (wasp, oak) by codex, then codex quota ran out (1%); lead fixed r4-code MF (emissive check) + S-1 (thumb teardown) and the venom silhouette on v2 bases; worker-a cross-review r5/r6 approve. T14: backups/2026-11-29-t14-qa snapshot (new rule), v1 sources → tools/blender/src (vendor ships v2 only), debug_hands joint-angle asserts, skins reload check (12/12 parts move, grips hit), home skin preview OK; main lint 97/97, suite 33/33. Worktrees/branches t12 removed (empty aimforge-t12 dir still held by a codex shell). Next: H3 push/deploy
