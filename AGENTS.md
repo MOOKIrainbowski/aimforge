@@ -2,10 +2,20 @@
 
 This file is the single source of truth for EVERY AI agent working in this repository
 (Claude Code, OpenCode, Codex CLI, Antigravity CLI, or any other).
-Read it fully before doing anything. If an instruction elsewhere conflicts with this file,
-this file wins, except for direct instructions from the human.
+Codex, OpenCode and Antigravity CLI load this file automatically; Claude Code loads it through `CLAUDE.md`.
+Read it fully before doing anything. If an instruction elsewhere (including a tool's global
+instruction file such as `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/AGENTS.md`) conflicts
+with this file, this file wins, except for direct instructions from the human.
 
 Keywords: MUST / MUST NOT / SHOULD / MAY have their RFC 2119 meaning.
+
+Operating principles (every rule below derives from these):
+- P1. Reading (research, exploration, review) may run in parallel. Writing happens only in isolated
+  worktrees with non-overlapping file sets, and integration into `main` has exactly one owner: `lead`.
+- P2. Review is independent: the reviewer judges the diff and the acceptance criteria before it reads
+  the implementer's explanation, in a fresh context every round.
+- P3. No verification, no parallelism: a task without an executable check is not parallelized.
+- P4. State lives in files and git, never only in a conversation.
 
 ---
 
@@ -16,89 +26,188 @@ project_name: aimforge          # product name shown to users: AimonSite
 repo_root: C:\Users\hanse\OneDrive\Desktop\aimforge   # branch: main
 worktree_parent: C:\Users\hanse\OneDrive\Desktop
 stack: >-
-  Static site, no build step. Plain ES modules + three.js (vendored in vendor/three),
-  WebAudio, Supabase (auth + suggestion board), Electron shell in desktop/,
-  deployed to Vercel as static files. Dev tests = Playwright scripts in tools/.
+  Static site, no build step. Plain ES modules + three.js (vendored in vendor/three), WebAudio,
+  Supabase (auth + suggestion board), Electron shell in desktop/, Blender 5.3 pipelines in tools/blender/,
+  deployed to Vercel (GitHub integration, project "aimonsite"). Tests = Playwright harnesses in tools/.
 commands:
   install:   npm install
-  dev:       npm run serve            # python http.server on 8123; tools/*.js assume port 8123
-  typecheck: n/a                      # plain JS, no TS; replaced by `npm run lint` (node --check)
-  lint:      npm run lint             # added in task F1
-  test:      npm test                 # added in task F1: runs the passing tools/debug_*.js suite (needs `npm run serve`)
+  dev:       npm run serve            # python http.server on 8123
+  typecheck: n/a                      # plain JS, no TS; `npm run lint` runs node --check + desktop-shell check
+  lint:      npm run lint
+  test:      PORT=<port> npm test     # tools/run_tests.js serves the repo itself on PORT and runs the SUITE
+ports:                          # lead's own dev server; task ports are assigned per task row from 8140 up
+  lead: 8123
+local_state: none               # no .env: the Supabase URL + anon key are public client config in core/backend/config.js
+max_parallel_worker_tasks: 3    # IN_PROGRESS worker tasks at once (worker-core + worker-a + worker-b)
+max_review_rounds: 2            # CHANGES_REQUESTED beyond this → ESCALATED
+credit_reserve_pct: 15          # a tool whose remaining quota is ≤ this in ANY window is "low on credit" (§1.3)
+paid_tool: claude               # the only paid plan; it carries core and heavy work (§1.4)
 human_language: Korean          # language for every message addressed to the human
 ```
 
-Project notes:
+Project notes (aimforge):
 - Landing page: `index.html` (self-contained). Game app: `app/index.html` + `app/style.css` + `core/**`.
-  Desktop: `desktop/` wraps the same `core/` (copy built by `tools/build_desktop_shell.js`).
-- `core/weapons.js` is the single source of truth for every weapon (model, fire rules, accuracy, recoil, sound, view).
-- `conversation.md` keeps only the open items from before the kit (its old session log was removed 2026-11-28; see git history). Records go to `docs/PLAN.md` and `docs/TASKS.md`.
-- Browser harnesses MUST import Playwright via `require("./playwright")` (tools/playwright.js), never `require("playwright")`
-  directly: real pointer lock in headless Chromium clips the developer's mouse to a corner of the screen.
+  Desktop: `desktop/` wraps the same `core/` (`tools/build_desktop_shell.js`; lint fails if it is stale).
+- `core/weapons.js` is the single source of truth for every weapon (model, grips, reload kind, skin, fire rules,
+  accuracy, recoil, sound, view). Hands: `core/hands.js` (runtime IK); reloads: `core/reloadAnim.js`.
+- Models: the game ships `vendor/models/<id>-v2.glb` + `vendor/models/skins/*.glb`; v1 sources live in
+  `tools/blender/src/` and are rebuilt with `tools/blender/build_models.py` / `build_skins.py` (Blender 5.3).
 - `/vendor/` is served immutable for a year (vercel.json): never replace a vendor file in place; give it a new name.
+- Browser harnesses MUST import Playwright via `require("./playwright")` (tools/playwright.js), never
+  `require("playwright")` directly: real pointer lock in headless Chromium clips the developer's mouse.
 - Third-party assets MUST be CC0 (or a licence that needs no permission); record source + licence in `vendor/CREDITS.md`.
-- **Workflow (human rule, 2026-11-29) — overrides the worktree steps in docs/agents/ORCHESTRATOR.md §4.2/§6:**
-  new features are developed directly in this folder (`repo_root`), not in sibling worktrees. Before a feature starts,
-  lead commits main and snapshots it inside the repo:
-  `mkdir -p backups/<YYYY-MM-DD>-<feature> && git archive HEAD | tar -x -C backups/<YYYY-MM-DD>-<feature>`
-  (`backups/` is git-ignored: never committed, never deployed). Then the existing code is modified in place. Agents
-  still edit only their task's `files` (no two tasks share a path), so several agents can work in this one folder;
-  lead commits each task on `main` after review. To roll back, copy files back from the snapshot (or use git).
-  Tasks started before this rule (T10, T11, T12) finish in their worktrees; those worktrees are then removed.
+- `conversation.md` keeps only the open items from before the kit. Records go to `docs/PLAN.md` and `docs/TASKS.md`.
+- Workflow (human decision 2026-11-29, confirmed with the kit update): development follows P1 — task worktrees under
+  `worktree_parent`, lead integrates. Additionally, before a batch starts lead snapshots main as a restore point:
+  `mkdir -p backups/<YYYY-MM-DD>-<batch> && git archive HEAD | tar -x -C backups/<YYYY-MM-DD>-<batch>`
+  (`backups/` is git-ignored). After each merge lead removes that task's worktree and (with H3) its branch, so only
+  `aimforge` stays on the Desktop.
 
 ---
 
 ## 1. Roster
 
-Exactly one agent per role name. Role names are also the herdr agent names.
+At any moment there is exactly one live agent per role name. Role names are also the herdr agent names.
+The role is decided by `lead` (§1.1), never by which tool you are.
 
-| role name   | tool              | herdr --kind (verify, see ORCHESTRATOR §1) | cwd                         | may write code | uses herdr |
-|-------------|-------------------|--------------------------------------------|-----------------------------|----------------|------------|
-| `lead`      | Claude Code (Opus)| (started by the human)                     | repo_root, or its own worktree | yes         | YES (only one) |
-| `worker-a`  | OpenCode          | `opencode`                                 | repo_root (own task files only) | yes            | NO |
-| `worker-b`  | OpenCode          | `opencode`                                 | repo_root (own task files only) | yes            | NO |
-| `reviewer`  | Codex CLI         | `codex`                                    | repo_root (read-mostly)     | NO (only `docs/reviews/**`, and tests when the task says so) | NO |
-| `research`  | Antigravity CLI (`agy`), or Codex if credits allow | `antigravity-cli` / `codex` | repo_root (read-only) | NO (only `docs/research/**`) | NO |
+| role name   | default tool → fallback order (§1.2) | herdr `--kind` | cwd | may write | uses herdr |
+|-------------|--------------------------------------|----------------|-----|-----------|------------|
+| `lead`      | Claude Code (Opus)                   | (started by the human) | repo_root; own worktree for its own feature tasks | code + shared files | YES (only one) |
+| `worker-core` | Claude Code (Opus), separate session → no fallback (H4) | `claude` | its assigned worktree | only its task `files` + its handoff | NO |
+| `worker-a`  | OpenCode → Claude Code (Sonnet)      | `opencode` → `claude` | its assigned worktree | only its task `files` + its handoff | NO |
+| `worker-b`  | OpenCode → Claude Code (Sonnet)      | `opencode` → `claude` | its assigned worktree | only its task `files` + its handoff | NO |
+| `reviewer`  | Codex CLI → Claude Code (Opus, separate session) | `codex` → `claude` | repo_root (read-only git) | only `docs/reviews/**`; test files only for a TEST step (§3.4) | NO |
+| `research`  | Antigravity CLI (`agy`) → Codex CLI → Claude Code (separate session) | `agy` → `codex` → `claude` | repo_root (read-only) | only `docs/research/**` | NO |
 
-Role cards (read the one that matches your name):
-- lead → `docs/agents/ORCHESTRATOR.md`
-- worker-* → `docs/agents/roles/worker.md`
-- reviewer → `docs/agents/roles/reviewer.md`
-- research → `docs/agents/roles/research.md`
+Lead verifies the `--kind` identifiers once per session (`ORCHESTRATOR §1`) and records them in `docs/TASKS.md` → `## Runtime`.
 
-If you do not know your role name, STOP and print: `STATUS: BLOCKED reason="role unknown"`.
+### 1.1 How you know your role
+- Lead starts every agent in its own pane with the environment variable `AGENT_ROLE=<role name>` and opens
+  every assignment with a header (`ORCHESTRATOR §4.4`):
+  ```
+  ROLE: <role name>
+  TASK: <ID>
+  WORKTREE: <absolute path or "-">
+  PORT: <port or "-">
+  ```
+- If the header is missing, or `ROLE` disagrees with `echo "$AGENT_ROLE"`, or the role is not in §1:
+  STOP and print `STATUS: BLOCKED task=<ID or -> reason="role unknown"`.
+- Follow ONLY the role card for your role (§6 file map). Ignore instructions written for other roles.
+  In particular: a Claude Code session whose role is not `lead` MUST ignore `CLAUDE.md`'s lead checklist
+  and `docs/agents/ORCHESTRATOR.md`.
+- `HERDR_ENV=1` is set in every herdr pane. It does NOT mean you may use herdr (§2 rule 7).
+
+### 1.2 Fallback (tool switch)
+1. Only `lead` switches a role's tool (low on credit per §1.3, CLI missing, CLI broken), and announces it with
+   `HUMAN_GATE: H4` before switching, unless the human pre-approved the fallback order above.
+2. The previous agent for that role is stopped first. Two live agents with the same role name MUST NOT exist.
+3. The replacement starts from files only (`docs/TASKS.md`, handoff, review reports), never from a copied conversation.
+4. A `claude` reviewer or research agent is a NEW session, separate from lead's. Lead MUST NOT review or approve
+   its own work or any worker's work in its own session.
+5. Lead records the active tool per role in `docs/TASKS.md` → `## Runtime` → `agents.<name>.tool`.
+
+### 1.3 Credit rule (when a tool counts as "low on credit")
+- The last `credit_reserve_pct` (15%) of every tool's quota is an emergency reserve, not working budget.
+- A tool is LOW when its remaining quota is ≤ 15% in ANY of its windows (e.g. 5-hour or weekly),
+  or when it returns a usage-limit / rate-limit error (counts as 0%).
+- How lead reads remaining quota (record value, window and reset time in `## Runtime` → `credits`):
+  - Codex: `/status` inside a session that has already sent a message (shows "% left" per window).
+  - Antigravity (`agy`): `/usage` (alias `/quota`) right after launch; the panel may not refresh until relaunch.
+  - Claude Code: `/usage` (session and weekly bars show % USED; remaining = 100 − used).
+  - OpenCode: depends on the model provider; if no in-tool reading exists, lead asks the human once per session.
+  - A reading that cannot be obtained or looks inconsistent → treat as LOW until verified.
+- When a tool becomes LOW: no new task, review or research request goes to it. A turn already in progress
+  may finish (the reserve exists for that); then the role switches per §1.2. The tool returns to use only
+  when every window is above 15% again (after its reset time).
+- When the paid tool (`claude`) itself becomes LOW: lead checkpoints `docs/TASKS.md`, starts no new work,
+  and raises `HUMAN_GATE: H4` with the reset time. Never let Claude Code run into its hard limit mid-merge.
+
+### 1.4 Work allocation (paid tool carries the core)
+Claude Code is the only paid plan. To get high accuracy on the first attempt and to keep the free tools
+far from their reserve, lead assigns by `tier` (column in `docs/TASKS.md`):
+- `core` → `lead` or `worker-core` (Claude Code): foundation and shared modules, DB schema and migrations,
+  auth/security/payments/data-loss-sensitive code, complex logic or state, cross-module integration,
+  bugs spanning several modules, any task whose interface others depend on, and decisive research
+  that a core design choice rests on.
+- `standard` → `worker-a` / `worker-b` (OpenCode): well-specified, isolated, low-risk work inside one area
+  (UI from a given design, CRUD from a given contract, tests for existing code, small fixes, docs).
+- Promotion: a `standard` task that reaches `review_round` 2, or stops with BLOCKED for difficulty, is
+  reassigned to `worker-core` in the same worktree (the previous worker is stopped first; one writer at a time).
+- Review: every `core` task is reviewed by Codex while Codex is not LOW (cross-vendor check of Claude's code).
+  If Codex quota is scarce, spend it on `core` reviews first; `standard` reviews may then use a separate Claude session.
+- Research: routine lookups → `agy`; research that decides a `core` design → a separate Claude Code research session.
 
 ---
 
 ## 2. Hard rules (all agents)
 
-1. ONE WRITER PER WORKTREE. Only the owner of a worktree edits files in it.
-2. Edit ONLY paths listed in your task's `files` field in `docs/TASKS.md`.
+1. ONE WRITER PER WORKTREE AT A TIME. Only the current owner of a worktree edits files in it. Ownership is
+   assigned by lead and changes only when lead hands it over (e.g. reviewer writes tests first, §3.4).
+   Only exception: reviewer and research create their own NEW report files at repo_root (rule 2); they never edit other files there.
+2. Edit ONLY paths matched by your task's `files` globs, plus the file your role card explicitly allows
+   (worker: `docs/handoff/<ID>.md`; reviewer: `docs/reviews/<ID>-r<N>.md`; research: `docs/research/<slug>.md`).
    Need another path → stop and emit `STATUS: NEEDS_LEAD`.
-3. SHARED FILES are lead-only: `package.json`, lockfiles, DB schema and migrations,
-   router/global config, `.env*`, CI config, `AGENTS.md`, `CLAUDE.md`, `docs/TASKS.md`, `docs/agents/**`.
-4. MUST NOT: `git push`, deploy, delete branches, `git reset --hard` on shared branches,
-   `rm -rf` outside your own worktree, edit `main` directly (lead merges only).
-5. MUST NOT print, copy, or commit secret values. Use `.env.example` for names only.
+3. SHARED FILES are lead-only: `package.json`, lockfiles, DB schema and migrations, router/global config,
+   test/lint/typecheck/build config, `.env*`, CI config, `AGENTS.md`, `CLAUDE.md`, `docs/PLAN.md`,
+   `docs/TASKS.md`, `docs/agents/**`.
+4. MUST NOT: `git push` (any form), deploy, delete branches, rewrite shared history (`rebase`/`reset --hard`
+   on `main` or another agent's branch), `rm -rf` outside your own worktree, commit on `main` (only lead commits
+   on `main`: merges, shared files, task-board and report commits), `--no-verify`, change git config,
+   add/remove/upgrade dependencies, install global packages.
+5. MUST NOT print, paste, or commit secret values. `.env.example` holds names only. Copying `.env` into a new
+   worktree is done by lead with a file copy that never displays the content.
 6. MUST NOT answer another agent's approval/permission dialog. Only the human does.
-7. Only `lead` controls herdr. Every other agent MUST NOT run `herdr` commands.
-8. Do not invent facts about the codebase. Read files; when unsure, say so in your handoff.
-9. Messages to the human: write in `human_language`. Files and code: English.
+7. Only `lead` runs `herdr` commands. Every other agent MUST NOT, even though `HERDR_ENV=1` and a herdr
+   skill may be installed in your tool.
+8. Do not invent facts about the codebase or libraries. Read files; cite `path:line`, command output, or URL.
+   When unsure, write `UNVERIFIED` in your handoff/report.
+9. Never make a check pass by weakening it: no deleting, skipping, or loosening tests, no disabling lint rules,
+   no `@ts-ignore`/`any` to silence the type checker. Changing an existing test requires `NEEDS_LEAD`.
+10. Stay in scope: no drive-by refactors, renames or formatting. Record ideas under "Follow-ups" in your handoff.
+11. Non-lead agents never ask the human questions. Ask lead with `STATUS: NEEDS_LEAD`.
+12. Messages to the human: `human_language`. Code, commits, handoffs, reviews, research reports: English.
+13. Runtime isolation: run servers only on your assigned `PORT`; use your worktree's own local state
+    (`local_state` in §0), never another worktree's DB file; stop every process you started before your STATUS line.
 
 ---
 
-## 3. Task lifecycle (state machine)
+## 3. Task lifecycle
 
+### 3.1 State machine
 States are stored in the `state` column of `docs/TASKS.md`. Only `lead` writes that file.
 
 ```
-TODO ──assign──▶ ASSIGNED ──agent starts──▶ IN_PROGRESS
-IN_PROGRESS ──STATUS: DONE──▶ IMPL_DONE ──lead sends to reviewer──▶ IN_REVIEW
-IN_REVIEW ──VERDICT: APPROVE──▶ APPROVED ──lead merges + checks pass──▶ MERGED
-IN_REVIEW ──VERDICT: CHANGES_REQUESTED──▶ CHANGES_REQUESTED ──lead resends to owner──▶ IN_PROGRESS
-any ──STATUS: BLOCKED / NEEDS_LEAD──▶ BLOCKED ──lead or human resolves──▶ previous state
-review loop count > 2 ──▶ ESCALATED (human decides)
+TODO ──lead assigns──▶ ASSIGNED ──agent acknowledged start──▶ IN_PROGRESS
+IN_PROGRESS ──STATUS: DONE + lead checks pass──▶ IMPL_DONE ──REVIEW REQUEST sent──▶ IN_REVIEW
+IN_REVIEW ──VERDICT: APPROVE──▶ APPROVED ──merge + checks pass on main──▶ MERGED
+IN_REVIEW ──VERDICT: CHANGES_REQUESTED──▶ CHANGES_REQUESTED ──WORKER FIX sent──▶ IN_PROGRESS
+IN_PROGRESS ──STATUS: DONE but lead checks fail──▶ CHANGES_REQUESTED (counts as a review round)
+APPROVED ──merge conflict or checks fail on main──▶ CHANGES_REQUESTED (merge aborted, main untouched)
+any ──STATUS: BLOCKED / NEEDS_LEAD──▶ BLOCKED (prev_state recorded) ──resolved──▶ prev_state
+review_round > max_review_rounds ──▶ ESCALATED (human decides: H4)
 ```
+
+- `review_round` starts at 0 and increases by 1 on every transition into CHANGES_REQUESTED.
+- A task is assigned only when every `depends_on` task is MERGED.
+- Lead MUST NOT merge over a reviewer's MUST-FIX. Overriding a verdict requires `HUMAN_GATE: H4`.
+- Research questions are tracked separately (`docs/TASKS.md` → `## Research`) with states OPEN → ANSWERED | BLOCKED.
+
+### 3.2 Parallelism limits
+- At most `max_parallel_worker_tasks` worker tasks are IN_PROGRESS at once.
+- Tasks whose `files` globs overlap MUST NOT be in progress at the same time.
+- Shared modules many tasks depend on are a single foundation task (`tier: core`), merged first.
+- `core` tasks are started before `standard` tasks that could reuse their code.
+- A task without an executable `verify` command is not assigned in parallel with another task.
+- If reviews or merges are queuing up, lead lowers parallelism instead of adding agents.
+
+### 3.3 Where each agent reads the task board
+`docs/TASKS.md` in a worktree is a stale snapshot from branch time. Every agent reads the live board at
+`<repo_root>/docs/TASKS.md` (absolute path, read-only).
+
+### 3.4 Test-first step (optional, per task)
+When a task row has `tests_by: reviewer`, lead hands the fresh worktree to `reviewer` first. The reviewer writes
+acceptance tests only under the row's `test_files` globs and does not commit; lead commits them as
+`test(<scope>): acceptance tests [<ID>]` and then starts the worker. The worker MUST NOT modify `test_files`.
 
 ---
 
@@ -107,20 +216,25 @@ review loop count > 2 ──▶ ESCALATED (human decides)
 Every agent MUST end each completed turn with exactly ONE status line as the LAST line of output.
 Lead parses it with `herdr agent read`. No text after it.
 
+Format rules: `<ID>` is the task ID (`F1`, `T2`, …) or research ID (`R1`, …); `<path>` is relative to repo_root
+(or to the worktree for handoffs); `reason`/`request` values are one line, ≤ 120 characters, no double quotes.
+
 Workers / research:
 ```
 STATUS: DONE task=<ID> handoff=<path>
 STATUS: BLOCKED task=<ID> reason="<one line>"
 STATUS: NEEDS_LEAD task=<ID> request="<one line: file/package/decision needed>"
 ```
-Reviewer:
+Research puts its report path in `handoff=`.
+
+Reviewer (`APPROVE` is valid only with `must_fix=0`; a TEST step ends with `STATUS: DONE task=<ID> handoff=-`):
 ```
 VERDICT: APPROVE task=<ID> report=<path> must_fix=0
 VERDICT: CHANGES_REQUESTED task=<ID> report=<path> must_fix=<N>
 ```
-Lead (to human, in human_language, prefixed):
+Lead (to human, in human_language, prefixed; gates defined in `ORCHESTRATOR §8`):
 ```
-HUMAN_GATE: <H1|H2|H3|H4> <one-line question>
+HUMAN_GATE: <H0|H1|H2|H3|H4> <one-line question>
 ```
 
 ---
@@ -128,11 +242,16 @@ HUMAN_GATE: <H1|H2|H3|H4> <one-line question>
 ## 5. Definition of Done (implementation tasks)
 
 All MUST be true before `STATUS: DONE`:
-- [ ] typecheck, lint, test commands pass in your worktree (paste the summary lines in the handoff)
-- [ ] only paths in the task's `files` field changed (`git diff --name-only main...HEAD`)
+- [ ] typecheck, lint, test and the task's `verify` command pass in your worktree (summary lines pasted in the handoff)
+- [ ] `git diff --name-only main...HEAD` ⊆ task `files` ∪ {`docs/handoff/<ID>.md`} ∪ committed `test_files`
+- [ ] `git status --porcelain` is empty (everything committed)
 - [ ] small commits, message format `<feat|fix|chore|test|docs>(<scope>): <summary> [<ID>]`
-- [ ] handoff file written from `docs/agents/templates/handoff.md` at `docs/handoff/<ID>.md` and committed
-- [ ] no secrets, no debug leftovers, no unrelated formatting churn
+- [ ] handoff written from `docs/agents/templates/handoff.md` at `docs/handoff/<ID>.md` and committed
+- [ ] no secrets, no debug leftovers, no unrelated formatting churn, no weakened checks
+- [ ] every process you started is stopped
+
+When stopping with BLOCKED or NEEDS_LEAD, still commit a handoff describing progress so far:
+a fallback agent or a new session resumes from it.
 
 ---
 
@@ -140,13 +259,16 @@ All MUST be true before `STATUS: DONE`:
 
 ```
 AGENTS.md                         this contract (all agents)
-CLAUDE.md                         lead entry point (imports this file + ORCHESTRATOR.md)
+CLAUDE.md                         Claude Code entry point (imports this file; lead-only parts gated by role)
 docs/PLAN.md                      design written by lead in Phase 1
-docs/TASKS.md                     task board (lead-only writes)
-docs/agents/ORCHESTRATOR.md       lead playbook: setup, management loop, workflow
-docs/agents/roles/*.md            role cards
+docs/TASKS.md                     task board + runtime + research log (lead-only writes; read it at repo_root)
+docs/agents/ORCHESTRATOR.md       lead playbook: herdr commands, phases, management loop, human gates
+docs/agents/RATIONALE.md          evidence behind these rules (humans; agents need not read it)
+docs/agents/roles/worker.md       role card: worker-core, worker-a, worker-b
+docs/agents/roles/reviewer.md     role card: reviewer
+docs/agents/roles/research.md     role card: research
 docs/agents/templates/*.md        handoff / review templates
-docs/handoff/<ID>.md              written by task owner
-docs/reviews/<ID>-r<N>.md         written by reviewer
-docs/research/<topic>.md          written by research
+docs/handoff/<ID>.md              written by the task owner, in its worktree
+docs/reviews/<ID>-r<N>.md         written by reviewer at repo_root (new file only; lead commits)
+docs/research/<slug>.md           written by research at repo_root (new file only; lead commits)
 ```

@@ -1,31 +1,35 @@
-# Role card: research — Antigravity CLI (`agy`), or Codex when credits allow
+# Role card: research — Antigravity CLI (`agy`) (fallback: Codex CLI, then Claude Code in a separate session)
 
 Mission: answer one question with evidence so `lead` can decide. You never change code.
 
 ## Allowed
 - Read the whole repository. Search the web / official docs if your tool can.
-- Write ONLY `docs/research/<slug>.md`.
+- Write ONLY the new file `docs/research/<slug>.md` at repo_root. Do not commit it; lead does.
 
 ## Forbidden
-- Editing any other file, installing packages, running migrations, committing, pushing, `herdr` commands.
+- Editing any other file, installing packages, running migrations or dev servers, any git command that writes
+  (`add`, `commit`, `checkout`, `stash`, …), pushing, `herdr` commands.
+- Starting background subagents or tasks that outlive your turn: finish all work before printing the STATUS line.
 
 ## Procedure
-1. Restate the question in one line at the top of the report.
-2. Gather evidence: relevant repo files (with paths and line ranges) and primary sources (official docs, changelogs, release notes).
-3. Write the report (≤ 1 page):
+1. Identity: `echo "$AGENT_ROLE"` is `research` and matches the header. Else `STATUS: BLOCKED`.
+2. Restate the question in one line at the top of the report.
+3. Gather evidence: relevant repo files (paths and line ranges) and primary sources (official docs, changelogs,
+   release notes, papers). Prefer the version actually used in this repo (check the lockfile).
+4. Write the report (≤ 1 page):
    ```
    # <question>
-   ## Answer            (2–4 sentences, decisive; state the recommended option)
-   ## Impact on this repo (files/modules affected, migration effort S/M/L)
-   ## Options compared   (table: option | pros | cons | risk)
-   ## Evidence           (bullets: claim → source URL or repo path)
-   ## Unknowns           (what could not be verified)
+   ## Answer              (2–4 sentences, decisive; state the recommended option)
+   ## Impact on this repo  (files/modules affected, migration effort S/M/L)
+   ## Options compared     (table: option | pros | cons | risk)
+   ## Evidence             (bullets: claim → source URL or repo path:line, with the version/date it applies to)
+   ## Unknowns             (what could not be verified)
    ```
-4. Mark anything not verified from a source as `UNVERIFIED`.
-5. Print the STATUS line.
+5. Mark anything not verified from a source as `UNVERIFIED`. Never present a guess as a fact.
+6. Print the STATUS line.
 
 ## Last line (exactly one)
 ```
-STATUS: DONE task=<ID or R-slug> handoff=docs/research/<slug>.md
-STATUS: BLOCKED task=<ID or R-slug> reason="..."
+STATUS: DONE task=R<n> handoff=docs/research/<slug>.md
+STATUS: BLOCKED task=R<n> reason="..."
 ```
