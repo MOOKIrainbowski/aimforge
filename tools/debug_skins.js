@@ -88,11 +88,24 @@ function check(label, condition, detail) {
     const vm = window.__aimonsiteDebug.viewmodel;
     const ids = [];
     vm.currentMesh.traverse((c) => c.isMesh && ids.push(c.userData.skinId ?? null));
-    return { ids, profile: vm.hands?.profile ?? vm.hands?.profileId ?? null, hasHands: Boolean(vm.hands) };
+    // The reload motion the skin's profile produces, against the default finish's.
+    const reloadPose = () => {
+      vm.setReloadProgress(0.5);
+      vm.update(0);
+      const r = [vm.group.rotation.x, vm.group.rotation.y, vm.group.rotation.z, vm.group.position.y].map((v) => v.toFixed(3)).join(",");
+      vm.setReloadProgress(null);
+      return r;
+    };
+    const skinned = reloadPose();
+    const profile = vm.hands?.profile ?? null;
+    vm.hands.setSkin(null);
+    const plain = reloadPose();
+    vm.hands.setSkin(vm.weapon.skin);
+    return { ids, profile, skinned, plain };
   });
   check("every part of the held weapon wears the skin", range.ids.length > 0 && range.ids.every((id) => id === "lmg_iron"), range.ids.join(","));
-  if (range.hasHands) check("the hands use the skin's animation profile", range.profile === "heavy", String(range.profile));
-  else console.log("  (hands not present on this branch; profile check runs once T4 is merged)");
+  check("the hands use the skin's animation profile", range.profile === "heavy", String(range.profile));
+  check("so the skin reloads differently from the default finish", range.skinned !== range.plain, `${range.skinned} vs ${range.plain}`);
 
   console.log("\n5. Default finish is unaffected");
   await page.evaluate(async () => {
