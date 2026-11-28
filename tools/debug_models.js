@@ -14,6 +14,7 @@ const ORIGIN = process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.P
 const MODEL_BUDGET_BYTES = 1.5 * 1024 * 1024;
 const PIXEL_DIFF_LIMIT = 0.01;   // 1% mean channel error
 const PART_TOLERANCE = 0.01;     // normalized model length = 1
+const GENERATED_MAG_IDS = new Set(["pistol", "pistol2", "rifle2", "sniper"]); // T11 r4
 
 let failures = 0;
 function check(label, condition, detail) {
@@ -53,7 +54,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
   await page.goto(`${ORIGIN}/app/index.html?debug=1`, { waitUntil: "load" });
 
   console.log("\n2. Loading, materials and v2 parts");
-  const result = await page.evaluate(async (partsManifest) => {
+  const result = await page.evaluate(async ({ parts: partsManifest, generatedIds }) => {
     const base = new URL("../core/", location.href).href;
     const { WEAPON_ORDER, WEAPONS } = await import(`${base}weapons.js`);
     const { loadWeaponModel, applySkin } = await import(`${base}weaponAssets.js`);
@@ -153,6 +154,9 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       pistol2: { min: [-0.071767, -0.329423, 0.161766], max: [0.071767, 0.103103, 0.434783] },
     };
     const NEW_MAG_WEAPONS = new Set(["rifle2", "sniper"]);
+    // T11 round 4: these four magazines are generated geometry, not source faces.
+    const GENERATED_MAGS = new Set(generatedIds);
+    const MAG_TOL = 0.01;
     const trianglesOf = (meshes) => {
       const tris = [];
       for (const mesh of meshes) {
@@ -308,6 +312,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       const v1Meshes = [];
       v1.traverse((c) => { if (c.isMesh) v1Meshes.push(c); });
       const v1Tris = trianglesOf(v1Meshes);
+      const v1Pts = v1Tris.flatMap((tr) => tr.vs);
       // Tiny sight teeth are legitimate source islands; only fragments created
       // by the split (not present as a whole island in v1) count as shards.
       const sourceIslands = new Set(islandsFromTris(v1Tris).map((island) => island.sig));
@@ -334,6 +339,17 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       const v0 = performance.now();
       const v2 = await loadNormalized(id, `${id}-v2.glb`);
       v2.updateMatrixWorld(true);
+      // Round 4 measures generated magazines in the game's view frame: F4's
+      // `viewWidth` only scales x, so apply its factor to the v2 bounds here.
+      // (The cached loadWeaponModel() object is still v1 and has no `mag`.)
+      const viewWidth = WEAPONS[id].viewWidth ?? 1;
+      const inView = (box) => box && new THREE.Box3(
+        new THREE.Vector3(box.min.x * viewWidth, box.min.y, box.min.z),
+        new THREE.Vector3(box.max.x * viewWidth, box.max.y, box.max.z));
+      const viewBox = inView(new THREE.Box3().setFromObject(v2));
+      const viewMagNode = v2.getObjectByName("mag");
+      const viewMagBox = viewMagNode
+        ? inView(new THREE.Box3().setFromObject(viewMagNode)) : null;
       const v2Meshes = [];
       v2.traverse((c) => { if (c.isMesh) v2Meshes.push(c); });
       const v2Tris = trianglesOf(v2Meshes);
@@ -396,10 +412,35 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       if (NEW_MAG_WEAPONS.has(id) && entries.mag) {
         magChange = changedPixels(v1Pixels, v2Pixels, pixelBox(entries.mag.bounds));
       }
+      // Round 4 MF-3: a generated magazine must fit the gun in the view frame,
+      // sit below the receiver and hang no more than 0.05 under the source
+      // bottom at its own z station, and have a real 3D size.
+      let magGeom = null;
+      if (GENERATED_MAGS.has(id) && entries.mag && viewMagBox) {
+        const z0 = entries.mag.bounds.min[2] - 0.01, z1 = entries.mag.bounds.max[2] + 0.01;
+        const region = v1Pts.filter((p) => p.z >= z0 && p.z <= z1);
+        const regionTop = region.length ? Math.max(...region.map((p) => p.y)) : Infinity;
+        const regionBottom = region.length ? Math.min(...region.map((p) => p.y)) : -Infinity;
+        const size = viewMagBox.getSize(new THREE.Vector3());
+        magGeom = {
+          xInside: viewMagBox.min.x >= viewBox.min.x - MAG_TOL &&
+            viewMagBox.max.x <= viewBox.max.x + MAG_TOL,
+          belowTop: viewMagBox.max.y <= regionTop + MAG_TOL,
+          bottomOk: viewMagBox.min.y <= regionBottom + MAG_TOL &&
+            viewMagBox.min.y >= regionBottom - 0.05 - MAG_TOL,
+          sized: size.x > 0.02 && size.y > 0.02 && size.z > 0.02,
+          gunX: [viewBox.min.x, viewBox.max.x].map((n) => +n.toFixed(4)),
+          magX: [viewMagBox.min.x, viewMagBox.max.x].map((n) => +n.toFixed(4)),
+          top: +viewMagBox.max.y.toFixed(4), bottom: +viewMagBox.min.y.toFixed(4),
+          regionTop: +regionTop.toFixed(4), regionBottom: +regionBottom.toFixed(4),
+          regionN: region.length, z: [+z0.toFixed(4), +z1.toFixed(4)],
+          size: size.toArray().map((n) => +n.toFixed(4)),
+        };
+      }
       out.v2[id] = {
         ms: performance.now() - v0, parts, boxErr,
         gripMissing: gripMissingKeys.length, gripMissingKeys: gripMissingKeys.slice(0, 3),
-        gripAreaErr, gripFaceKeysChanged, magChange,
+        gripAreaErr, gripFaceKeysChanged, magChange, magGeom,
         pixelDiff: diff(v1Pixels, v2Pixels),
         pbr: v2mats.length > 0 && v2mats.every((m) => m.isMeshStandardMaterial && m.roughnessMap && m.normalMap && m.envMap),
         meshes: v2mats.length,
@@ -407,7 +448,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
     }
     renderer.render(scene, camera);
     return out;
-  }, manifest.parts);
+  }, { parts: manifest.parts, generatedIds: [...GENERATED_MAG_IDS] });
 
   for (const [id, r] of Object.entries(result.weapons)) {
     check(`${id}: loads in under 1.5s`, r.ms < 1500, `${r.ms.toFixed(0)}ms`);
@@ -433,6 +474,17 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
     } else {
       check(`${id}: v2 rest pose matches v1 (<=1% pixel diff)`, r.pixelDiff <= PIXEL_DIFF_LIMIT,
         `${(r.pixelDiff * 100).toFixed(3)}%`);
+    }
+    if (GENERATED_MAG_IDS.has(id)) {
+      const m = r.magGeom;
+      check(`${id}: generated magazine x stays inside the gun`, Boolean(m && m.xInside),
+        `gun ${JSON.stringify(m?.gunX)}, mag ${JSON.stringify(m?.magX)}`);
+      check(`${id}: generated magazine top is below the receiver top`, Boolean(m && m.belowTop),
+        `top ${m?.top}, receiver ${m?.regionTop}`);
+      check(`${id}: generated magazine bottom is within 0.05 below the source bottom`,
+        Boolean(m && m.bottomOk), `bottom ${m?.bottom}, source ${m?.regionBottom}, n ${m?.regionN}, z ${JSON.stringify(m?.z)}`);
+      check(`${id}: generated magazine width/height/length > 0.02`, Boolean(m && m.sized),
+        JSON.stringify(m?.size));
     }
     check(`${id}: v2 materials stay PBR`, r.pbr, `${r.meshes} meshes`);
     for (const part of r.parts) {
