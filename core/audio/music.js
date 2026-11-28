@@ -1,6 +1,6 @@
 import { getAudioContext, getMasterBus, isSoundEnabled } from "./engine.js";
 import { isSampleFailed, loadSample, MUSIC_SAMPLE, peekSample } from "./samples.js";
-import { getLanguage, onLanguageChange, t } from "../i18n.js";
+import { onLanguageChange, t } from "../i18n.js";
 
 // Optional menu bed. It is OFF by default, persisted independently of the SFX
 // switch, and is stopped the moment the player enters the range: an aim
@@ -115,7 +115,7 @@ function paintToggle() {
   toggleButton.classList.toggle("on", enabled);
   const state = toggleButton.querySelector(".switch-state");
   if (state) state.textContent = t(enabled ? "common.on" : "common.off");
-  if (toggleLabel) toggleLabel.textContent = getLanguage() === "ko" ? "메뉴 음악" : "Menu Music";
+  if (toggleLabel) toggleLabel.textContent = t("settings.music");
 }
 
 function buildToggle() {
