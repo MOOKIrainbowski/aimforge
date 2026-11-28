@@ -11,10 +11,6 @@ export { applySkin, SKIN_PATTERNS } from "./weaponPbr.js";
 // same relative path works whether this loads from app/index.html or
 // desktop/renderer/index.html.
 const MODEL_DIR = "../vendor/models/";
-// vercel.json serves /vendor/ as immutable for a year, and T3 replaced
-// revolver.glb and breacher.glb under the same names. Bump this whenever a
-// model file changes in place, or returning players keep the old one.
-const MODEL_VERSION = "2026-11-28";
 
 // Every model is normalised to length 1 along its barrel, pointing down -Z
 // (camera-forward) and centred on its own bounding box. Each weapon's
@@ -67,7 +63,7 @@ export function loadWeaponModel(id) {
   if (loadCache.has(weapon.id)) return loadCache.get(weapon.id);
 
   const loader = new GLTFLoader();
-  const url = new URL(`${MODEL_DIR}${weapon.model}.glb?v=${MODEL_VERSION}`, import.meta.url).href;
+  const url = new URL(`${MODEL_DIR}${weapon.model}.glb`, import.meta.url).href;
   const promise = loader
     .loadAsync(url)
     .then((gltf) => {

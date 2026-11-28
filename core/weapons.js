@@ -356,7 +356,7 @@ export const WEAPONS = {
     skin: { id: "breacher_rust", material: { albedoTint: "#7a4a32", pattern: "worn", metalness: 0.6, roughness: 0.8 }, anim: "heavy" },
     burst: null,
     spinUpMs: 0,
-    model: "breacher",
+    model: "breacher-cc0",
     modelYaw: 90 * DEG,
     viewLength: 1.45,
     viewOffsetY: 0,
@@ -432,7 +432,9 @@ export const WEAPONS = {
     skin: { id: "revolver_gilded", material: { albedoTint: "#c9a24a", pattern: "engraved", metalness: 0.9, roughness: 0.25 }, anim: "flourish" },
     burst: null,
     spinUpMs: 0,
-    model: "revolver",
+    // New file name, not the old one: /vendor/ is served immutable for a year (vercel.json),
+    // so a model replaced under its old name would never reach returning players.
+    model: "revolver-cc0",
     modelYaw: 90 * DEG,
     viewLength: 1.05,
     // Raised in T4 so the hand on its rear grip shows at hip (it sat below the frame).
