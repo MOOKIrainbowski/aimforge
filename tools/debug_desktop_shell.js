@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 // T7 desktop smoke: the generated Electron renderer page (desktop/renderer/index.html)
 // loads over HTTP with the desktop quality preset, reaches the home screen and

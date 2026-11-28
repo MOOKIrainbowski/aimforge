@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 (async () => {
   const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--no-sandbox"] });

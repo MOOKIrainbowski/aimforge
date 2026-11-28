@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 // T6: every weapon's skin can be chosen (home loadout and the picker), the
 // choice persists across reloads, it reaches the range (material, and the

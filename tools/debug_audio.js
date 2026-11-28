@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 // Exercises the recorded-audio layer end to end in a real browser: every file
 // decodes, every weapon fires a round-robin sample with per-play pitch jitter,

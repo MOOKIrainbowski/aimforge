@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 async function playOneSession(page, mode) {
   await page.click(`.mode-card[data-mode="${mode}"]`);

@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 // Exercises the weapon system end to end in a real browser: the picker, the
 // per-weapon fire rules (rate of fire, bolt/pump cycle, magazine, reload),

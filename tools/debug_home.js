@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { chromium } = require("./playwright"); // in-page pointer lock, see tools/playwright.js
 
 // Covers the home screen's own surface: that starting a drill goes straight
 // into the range, the two range switches mirrored from Settings, and the
