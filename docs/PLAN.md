@@ -90,7 +90,7 @@ and `core/viewmodel.js` (pose, hands, recoil, animation profiles) so T3 and T4 n
 ## 6. Risks (stated up front)
 
 - **R-asset**: licence-clean, *realistic* CC0 gun models and rigged arms are scarce; most are low-poly.
-  Blender 5.3 is installed (`C:\Program Files\Blender Foundation\Blender 5.3lender.exe`, headless `-b --python`),
+  Blender 5.3 is installed (`C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`, headless `-b --python`),
   so models are refined/textured (baked PBR maps) and hands are rigged and animated in Blender, exported as `.glb`
   with named actions (`idle`, `fire`, `reload`, `reload_<skin>`, `cycle`, `equip`, `inspect`) per weapon.
   Every Blender step is a committed Python script under `tools/blender/` so the asset is reproducible.
