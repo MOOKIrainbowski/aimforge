@@ -16,6 +16,7 @@ import { loadCrosshairConfig, renderCrosshairInto } from "./crosshairConfig.js";
 import { initSensitivityCalculator, showSensitivityCalculator, hideSensitivityCalculator } from "./ui/sensitivityCalculator.js";
 import { initSettingsPanel, showSettingsPanel, hideSettingsPanel } from "./ui/settingsPanel.js";
 import { initWeaponSelect, showWeaponSelect, hideWeaponSelect } from "./ui/weaponSelect.js";
+import { reloadCues } from "./reloadAnim.js";
 import { getSelectedSkin } from "./skins.js";
 import { applySkin } from "./weaponAssets.js";
 import { preloadAudio, GUN_SAMPLES } from "./audio/samples.js";
@@ -708,7 +709,7 @@ function tick(now) {
     const block = weaponRuntime.getBlockProgress(now);
     const blockKind = block?.kind ?? null;
     if (blockKind !== lastBlockKind) {
-      if (blockKind === "reload") playReloadSound(weapon.reloadMs);
+      if (blockKind === "reload") playReloadSound(weapon.reloadMs, reloadCues(weapon));
       else if (blockKind === "cycle") playCycleSound();
       lastBlockKind = blockKind;
     }

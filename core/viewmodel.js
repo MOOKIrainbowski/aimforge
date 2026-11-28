@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { getWeapon } from "./weapons.js";
 import { loadWeaponModel } from "./weaponAssets.js";
 import { Hands } from "./hands.js";
+import { ReloadRig } from "./reloadAnim.js";
 
 const EQUIP_SEC = 0.35;
 
@@ -164,6 +165,8 @@ export class Viewmodel {
     this.modelWidth = model.width;
     this.holder.add(this.currentMesh);
     this.hands.fit(this.holder, this.currentMesh);
+    // T10: the per-weapon reload choreography, bound to this model's parts.
+    this.rig = new ReloadRig(this.weapon, this.currentMesh, this.holder, this.hands.grip);
 
     // Anchors, in the group's local space before the FOV scale is applied.
     // The muzzle is the far end of the normalised (length 1) model; the
@@ -260,17 +263,25 @@ export class Viewmodel {
     const sway = Math.sin(this.elapsed * IDLE_SWAY_SPEED) * IDLE_SWAY_AMPLITUDE * (1 - this.aimT * 0.7);
 
     // A bolt/pump cycle: the whole weapon dips and rolls slightly while the
-    // action is worked, peaking mid-cycle. A reload drops it further out of
-    // view and cants it over, the way a magazine change reads.
+    // action is worked, peaking mid-cycle, and the part itself moves (T10).
+    // A reload plays the weapon's own choreography (core/reloadAnim.js): the
+    // gun's extra pose, its parts and the support hand's path.
+    let reload = null;
+    if (this.rig) {
+      this.rig.rest();
+      if (this.reloadT !== null) reload = this.rig.reload(this.reloadT);
+      else if (this.actionT !== null) this.rig.action(this.actionT);
+    }
+    const gun = reload?.gun ?? { tilt: 0, roll: 0, yaw: 0, dx: 0, dy: 0, dz: 0 };
     const actionDip = this.actionT === null ? 0 : Math.sin(this.actionT * Math.PI) * 0.05;
     const actionRoll = this.actionT === null ? 0 : Math.sin(this.actionT * Math.PI) * 0.28;
     // The skin's animation profile (core/hands.js) shapes these, so each skin
     // reloads, works its action and inspects differently.
     const prof = this.hands.params;
     const reloadWave = this.reloadT === null ? 0 : Math.sin(this.reloadT * Math.PI);
-    const reloadDip = reloadWave * 0.3 * prof.dip;
-    const reloadRoll = reloadWave * 0.5 * prof.roll;
-    const reloadYaw = reloadWave * prof.yaw;
+    const reloadDip = -gun.dy * prof.dip;
+    const reloadRoll = gun.roll * prof.roll;
+    const reloadYaw = gun.yaw + reloadWave * prof.yaw;
     const actionTilt = this.actionT === null ? 0 : Math.sin(this.actionT * Math.PI) * prof.tilt;
     // F: turn the gun to show its side, then bring it back.
     const inspect = this.hands.update(dt);
@@ -283,17 +294,17 @@ export class Viewmodel {
     // fades out as the weapon comes up: the aimed height is derived from the
     // scope lens and must not be nudged out from under it.
     const hipY = HIP_Y + (this.weapon.viewOffsetY ?? 0);
-    const x = HIP_X * (1 - this.aimT);
+    const x = HIP_X * (1 - this.aimT) + gun.dx;
     const y = hipY + (aimY - hipY) * this.aimT + sway + this.recoilRise.value - actionDip - reloadDip - equipDip;
 
-    this.group.position.set(x * fovScale, y * fovScale, depth - this.recoilBack.value);
+    this.group.position.set(x * fovScale, y * fovScale, depth - this.recoilBack.value + gun.dz);
     this.group.rotation.set(
-      this.recoilPitch.value + actionTilt + inspectWave * 0.25,
+      this.recoilPitch.value + actionTilt + gun.tilt + inspectWave * 0.25,
       reloadYaw + inspectWave * 0.9,
       this.recoilRoll.value + actionRoll + reloadRoll + inspectWave * 0.35
     );
 
     this.holder.scale.setScalar(this.weapon.viewLength * fovScale);
-    this.hands.pose(fovScale);
+    this.hands.pose(fovScale, reload ? { L: reload.left } : null);
   }
 }
