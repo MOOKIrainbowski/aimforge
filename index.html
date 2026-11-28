@@ -4,11 +4,8 @@
 <head>
   <script>
     // Blocking (not type=module) and placed first so the theme paints
-    // correctly on first frame — a deferred module script would flash the
-    // wrong theme for a frame. The landing page's theme is its own setting,
-    // entirely independent of the app/in-game theme (core/rangeConfig.js) —
-    // separate storage key, separate default (this page defaults dark, the
-    // app defaults light), no shared state between the two.
+    // correctly on first frame. The landing page's theme is its own setting
+    // (aimonsite:landingTheme), independent of the app's; it defaults dark.
     (function () {
       try {
         var stored = localStorage.getItem("aimonsite:landingTheme");
@@ -22,1424 +19,189 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AimonSite</title>
   <meta name="description"
-    content="A free browser aim trainer with real weapon behaviour: eight weapons that each shoot, kick and sound different, humanoid targets with head, torso and leg zones, four drills, and coach feedback. No install, no account, and your stats stay on your device." />
+    content="A free browser aim trainer: four drills, twelve weapons with real recoil, skins, and coach feedback. No install, no account; your stats stay on your device." />
   <meta property="og:title" content="AimonSite" />
-  <meta property="og:description"
-    content="Eight weapons with real firing behaviour, humanoid hit zones, four drills, and coach feedback — in your browser. Your stats never leave your device." />
+  <meta property="og:description" content="Measure your aim. Then fix it. Four drills, twelve weapons, real recoil — in your browser." />
   <meta property="og:type" content="website" />
-  <!-- One per scheme, so the browser chrome matches the page instead of
-       forcing the dark colour onto a light-theme visitor. -->
   <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#0c0d11" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&display=swap" />
   <style>
-    /* ---------------------------------------------------------------------
-       The page is built to read like the thing it is selling: an instrument.
-       Measurements are set in mono and treated as data rather than
-       decoration, panels carry a hairline at the top edge the way a readout
-       does, and every motion on the page is a snap rather than a drift —
-       the same easing the range's own flicks have.
-       --------------------------------------------------------------------- */
+    /* Tokens: docs/design/DESIGN.md §2 (D1). Dark is the default; light via data-theme. */
     :root {
-      --bg-page: #0a0b0f;
-      --bg-panel: #14161d;
-      --bg-panel-2: #191c25;
-      --bg-inset: rgba(255, 255, 255, 0.04);
-      --text-primary: #f2f4f8;
-      --text-secondary: #9aa4b8;
-      --text-muted: #626a7d;
-      --accent: #4f8ef7;
-      --accent-2: #7c5cf7;
-      --accent-soft: rgba(79, 142, 247, 0.14);
-      --hit: #ff5c5c;
-      --border: rgba(255, 255, 255, 0.09);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --grid-line: rgba(255, 255, 255, 0.035);
-      --shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-      --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+      --bg-page: #111318; --bg-card: #1a1d24; --bg-raised: #20242c; --bg-range: #0b0d11; --plate: #15181e;
+      --text-primary: #f2f4f8; --text-secondary: #9aa4b8; --text-muted: #8f97a8; --text-on-accent: #fff;
+      --accent: #4f8ef7; --accent-text: #6ea2ff; --accent-soft: rgba(79, 142, 247, .12); --accent-border: rgba(79, 142, 247, .5);
+      --target: #ff7a45; --target-soft: rgba(255, 122, 69, .14);
+      --border: rgba(255, 255, 255, .08); --border-ui: #6b7385; --grid-line: rgba(255, 255, 255, .06);
+      --focus-ring: 0 0 0 2px var(--bg-page), 0 0 0 4px #6ea2ff;
+      --display: "Chakra Petch", system-ui, sans-serif;
+      --body: system-ui, -apple-system, "Segoe UI", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --r-s: 6px; --r-m: 10px; --r-l: 16px;
+      --ease-out: cubic-bezier(.2, .8, .2, 1);
+      color-scheme: dark;
     }
-
     :root[data-theme="light"] {
-      --bg-page: #f4f5f8;
-      --bg-panel: #ffffff;
-      --bg-panel-2: #fbfbfd;
-      --bg-inset: rgba(0, 0, 0, 0.035);
-      --text-primary: #14161c;
-      --text-secondary: #5d6472;
-      --text-muted: #8a90a0;
-      --accent: #2a6fd6;
-      --accent-2: #6b3fd6;
-      --accent-soft: rgba(42, 111, 214, 0.1);
-      --hit: #d7443f;
-      --border: rgba(10, 12, 20, 0.1);
-      --border-strong: rgba(10, 12, 20, 0.2);
-      --grid-line: rgba(10, 12, 20, 0.045);
-      --shadow: 0 20px 50px rgba(20, 24, 40, 0.1);
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    html {
-      scroll-behavior: smooth;
-    }
-
-    body {
-      margin: 0;
-      background: var(--bg-page);
-      color: var(--text-primary);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      font-size: 16px;
-      line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
-    }
-
-    /* The range floor: a faint perspective grid behind everything, fading out
-       before it reaches the content so it never competes with text. */
-    .backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: -1;
-      pointer-events: none;
-      background:
-        radial-gradient(70% 50% at 50% 0%, var(--accent-soft), transparent 70%),
-        repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 88px),
-        repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 88px);
-      mask-image: linear-gradient(180deg, #000 0%, transparent 78%);
-    }
-
-    .wrap {
-      width: min(1140px, 100% - 44px);
-      margin: 0 auto;
-    }
-
-    a {
-      color: inherit;
-      text-decoration: none;
-    }
-
-    h1,
-    h2,
-    h3 {
-      margin: 0;
-      letter-spacing: -0.022em;
-      line-height: 1.1;
-    }
-
-    p {
-      margin: 0;
-    }
-
-    /* --- shared bits ---------------------------------------------------- */
-
-    .eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-family: var(--mono);
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--text-muted);
-    }
-
-    .eyebrow .dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--accent);
-      box-shadow: 0 0 0 4px var(--accent-soft);
-    }
-
-    .gradient {
-      background: linear-gradient(100deg, var(--accent), var(--accent-2));
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 11px 20px;
-      border: 1px solid transparent;
-      border-radius: 10px;
-      font-size: 14px;
-      font-weight: 650;
-      cursor: pointer;
-      transition: transform 140ms cubic-bezier(.2, .8, .3, 1), box-shadow 140ms ease, background 140ms ease;
-    }
-
-    .btn-primary {
-      background: linear-gradient(100deg, var(--accent), var(--accent-2));
-      color: #fff;
-      box-shadow: 0 8px 24px rgba(79, 142, 247, 0.28);
-    }
-
-    .btn-primary:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 14px 34px rgba(79, 142, 247, 0.36);
-    }
-
-    .btn-ghost {
-      background: transparent;
-      border-color: var(--border-strong);
-      color: var(--text-primary);
-    }
-
-    .btn-ghost:hover {
-      background: var(--bg-inset);
-      transform: translateY(-2px);
-    }
-
-    .btn-lg {
-      padding: 14px 26px;
-      font-size: 15px;
-      border-radius: 12px;
-    }
-
-    section {
-      padding: 104px 0;
-    }
-
-    .section-head {
-      max-width: 720px;
-      margin-bottom: 46px;
-    }
-
-    .section-head h2 {
-      margin: 14px 0 14px;
-      font-size: clamp(28px, 4vw, 42px);
-    }
-
-    .section-head p {
-      color: var(--text-secondary);
-      font-size: 17px;
-    }
-
-    /* Panels borrow the readout hairline: a bright top edge that fades out
-       across the width, which is what makes a flat card look lit. */
-    .panel {
-      position: relative;
-      padding: 26px;
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      background: var(--bg-panel);
-      overflow: hidden;
-    }
-
-    .panel::before {
-      content: "";
-      position: absolute;
-      inset: 0 0 auto;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, var(--border-strong) 22%, transparent 72%);
-    }
-
-    .panel h3 {
-      font-size: 18px;
-      margin-bottom: 8px;
-    }
-
-    .panel p {
-      color: var(--text-secondary);
-      font-size: 14.5px;
-    }
-
-    .tag {
-      display: inline-block;
-      padding: 3px 9px;
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      background: var(--bg-inset);
-      font-family: var(--mono);
-      font-size: 10.5px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--text-muted);
-    }
-
-    /* --- header --------------------------------------------------------- */
-
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      border-bottom: 1px solid transparent;
-      background: color-mix(in srgb, var(--bg-page) 78%, transparent);
-      backdrop-filter: blur(14px);
-      transition: border-color 200ms ease;
-    }
-
-    header.stuck {
-      border-bottom-color: var(--border);
-    }
-
-    nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      height: 66px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-    }
-
-    .nav-links {
-      display: flex;
-      gap: 26px;
-      font-size: 14px;
-      color: var(--text-secondary);
-    }
-
-    .nav-links a {
-      position: relative;
-      padding: 4px 0;
-      transition: color 140ms ease;
-    }
-
-    .nav-links a::after {
-      content: "";
-      position: absolute;
-      left: 0;
-      right: 100%;
-      bottom: 0;
-      height: 1.5px;
-      background: var(--accent);
-      transition: right 200ms cubic-bezier(.2, .8, .3, 1);
-    }
-
-    .nav-links a:hover {
-      color: var(--text-primary);
-    }
-
-    .nav-links a:hover::after {
-      right: 0;
-    }
-
-    .nav-right {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .switch {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 5px 9px;
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      background: transparent;
-      color: var(--text-secondary);
-      font: inherit;
-      font-size: 12px;
-      cursor: pointer;
-    }
-
-    .switch:hover {
-      border-color: var(--border-strong);
-    }
-
-    .switch-track {
-      position: relative;
-      width: 26px;
-      height: 14px;
-      border-radius: 999px;
-      background: var(--bg-inset);
-      border: 1px solid var(--border);
-    }
-
-    .switch-thumb {
-      position: absolute;
-      top: 1px;
-      left: 1px;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--text-muted);
-      transition: transform 180ms cubic-bezier(.2, .8, .3, 1), background 180ms ease;
-    }
-
-    .switch.on .switch-thumb {
-      transform: translateX(12px);
-      background: var(--accent);
-    }
-
-    /* --- hero ----------------------------------------------------------- */
-
-    .hero {
-      display: grid;
-      grid-template-columns: 1.05fr 0.95fr;
-      gap: 56px;
-      align-items: center;
-      padding: 76px 0 88px;
-    }
-
-    .hero h1 {
-      margin: 18px 0 20px;
-      font-size: clamp(38px, 5.6vw, 62px);
-      letter-spacing: -0.035em;
-    }
-
-    .hero-sub {
-      max-width: 34em;
-      color: var(--text-secondary);
-      font-size: 17.5px;
-    }
-
-    .hero-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin: 30px 0 26px;
-    }
-
-    .hero-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px 26px;
-      font-family: var(--mono);
-      font-size: 12px;
-      color: var(--text-muted);
-    }
-
-    /* The hero panel is a stylised range that runs the loop the product is:
-       a target appears, the reticle snaps to it, the shot lands. It is CSS
-       keyframes rather than a video or a canvas — nothing to download, and
-       it costs nothing on a phone. */
-    .scene {
-      position: relative;
-      aspect-ratio: 4 / 3;
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      background:
-        linear-gradient(180deg, var(--bg-panel-2), var(--bg-panel)),
-        var(--bg-panel);
-      box-shadow: var(--shadow);
-      overflow: hidden;
-    }
-
-    /* A vignette and a horizon: without them the panel is a flat rectangle,
-       and in light theme it disappears into the page entirely. */
-    .scene::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background: radial-gradient(120% 90% at 50% 42%, transparent 45%, rgba(0, 0, 0, 0.22));
-    }
-
-    :root[data-theme="light"] .scene::after {
-      background: radial-gradient(120% 90% at 50% 42%, transparent 52%, rgba(20, 24, 40, 0.09));
-    }
-
-    .scene-horizon {
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: 58%;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, var(--border-strong), transparent);
-    }
-
-    .scene-floor {
-      position: absolute;
-      inset: 58% 0 0;
-      background:
-        repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 40px),
-        repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 26px);
-      transform: perspective(320px) rotateX(58deg);
-      transform-origin: top center;
-      opacity: 0.9;
-    }
-
-    /* The target is a sphere, which is what the range spawns by default and
-       what the whole product is measured against: the same size from every
-       angle, so the loop above reads as pure aim rather than as a hit-zone
-       demo. The humanoid figure has its own diagram further down the page,
-       where the zones it exists to show can actually be labelled. */
-    .orb {
-      position: absolute;
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      opacity: 0;
-      background: radial-gradient(circle at 35% 30%, #ff9a9a, var(--hit) 58%, #b93232);
-      box-shadow: 0 0 22px rgba(255, 92, 92, 0.45), inset 0 -6px 12px rgba(0, 0, 0, 0.25);
-      animation: orb-cycle 6s cubic-bezier(.2, .8, .3, 1) infinite;
-    }
-
-    .orb.a {
-      left: 22%;
-      top: 26%;
-      animation-delay: 0s;
-    }
-
-    .orb.b {
-      left: 58%;
-      top: 18%;
-      animation-delay: 2s;
-    }
-
-    .orb.c {
-      left: 40%;
-      top: 42%;
-      animation-delay: 4s;
-    }
-
-    @keyframes orb-cycle {
-      0% {
-        opacity: 0;
-        transform: scale(0.9);
-      }
-
-      3%,
-      30% {
-        opacity: 1;
-        transform: scale(1);
-      }
-
-      34% {
-        opacity: 0;
-        transform: scale(1.3);
-      }
-
-      100% {
-        opacity: 0;
-        transform: scale(1.3);
-      }
-    }
-
-    /* The reticle snaps between the three positions with a hard ease, which
-       is what a flick feels like — not a glide. */
-    .reticle {
-      position: absolute;
-      width: 34px;
-      height: 34px;
-      margin: -6px 0 0 0;
-      animation: reticle-flick 6s cubic-bezier(.16, 1, .3, 1) infinite;
-    }
-
-    .reticle span {
-      position: absolute;
-      background: var(--text-primary);
-    }
-
-    .reticle::after {
-      content: "";
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: 3px;
-      height: 3px;
-      margin: -1.5px 0 0 -1.5px;
-      border-radius: 50%;
-      background: var(--accent);
-    }
-
-    .reticle span:nth-child(1),
-    .reticle span:nth-child(2) {
-      left: 50%;
-      width: 2px;
-      height: 10px;
-      margin-left: -1px;
-    }
-
-    .reticle span:nth-child(1) {
-      top: 0;
-    }
-
-    .reticle span:nth-child(2) {
-      bottom: 0;
-    }
-
-    .reticle span:nth-child(3),
-    .reticle span:nth-child(4) {
-      top: 50%;
-      height: 2px;
-      width: 10px;
-      margin-top: -1px;
-    }
-
-    .reticle span:nth-child(3) {
-      left: 0;
-    }
-
-    .reticle span:nth-child(4) {
-      right: 0;
-    }
-
-    @keyframes reticle-flick {
-
-      0%,
-      22% {
-        left: 22%;
-        top: 30%;
-      }
-
-      30%,
-      55% {
-        left: 58%;
-        top: 22%;
-      }
-
-      63%,
-      88% {
-        left: 40%;
-        top: 46%;
-      }
-
-      100% {
-        left: 22%;
-        top: 30%;
-      }
-    }
-
-    /* The hitmarker — the same mark as the favicon — flashes on each arrival. */
-    .marker {
-      position: absolute;
-      width: 26px;
-      height: 26px;
-      margin: -2px 0 0 4px;
-      opacity: 0;
-      animation: marker-pop 6s linear infinite;
-    }
-
-    .marker span {
-      position: absolute;
-      width: 9px;
-      height: 2px;
-      border-radius: 2px;
-      background: var(--accent);
-    }
-
-    .marker span:nth-child(1) {
-      top: 3px;
-      left: 1px;
-      transform: rotate(45deg);
-    }
-
-    .marker span:nth-child(2) {
-      top: 3px;
-      right: 1px;
-      transform: rotate(-45deg);
-    }
-
-    .marker span:nth-child(3) {
-      bottom: 3px;
-      left: 1px;
-      transform: rotate(-45deg);
-    }
-
-    .marker span:nth-child(4) {
-      bottom: 3px;
-      right: 1px;
-      transform: rotate(45deg);
-    }
-
-    @keyframes marker-pop {
-
-      0%,
-      19% {
-        opacity: 0;
-        transform: scale(0.6);
-        left: 22%;
-        top: 30%;
-      }
-
-      21% {
-        opacity: 1;
-        transform: scale(1.15);
-      }
-
-      27% {
-        opacity: 0;
-        transform: scale(1.3);
-        left: 22%;
-        top: 30%;
-      }
-
-      28%,
-      52% {
-        opacity: 0;
-        left: 58%;
-        top: 22%;
-        transform: scale(0.6);
-      }
-
-      54% {
-        opacity: 1;
-        transform: scale(1.15);
-      }
-
-      60% {
-        opacity: 0;
-        transform: scale(1.3);
-        left: 58%;
-        top: 22%;
-      }
-
-      61%,
-      85% {
-        opacity: 0;
-        left: 40%;
-        top: 46%;
-        transform: scale(0.6);
-      }
-
-      87% {
-        opacity: 1;
-        transform: scale(1.15);
-      }
-
-      93%,
-      100% {
-        opacity: 0;
-        transform: scale(1.3);
-        left: 40%;
-        top: 46%;
-      }
-    }
-
-    .scene-hud {
-      position: absolute;
-      left: 16px;
-      right: 16px;
-      bottom: 14px;
-      display: flex;
-      justify-content: space-between;
-      font-family: var(--mono);
-      font-size: 11px;
-      letter-spacing: 0.08em;
-      color: var(--text-muted);
-    }
-
-    .scene-hud b {
-      color: var(--text-secondary);
-      font-weight: 600;
-    }
-
-    /* --- measurement strip ---------------------------------------------- */
-
-    .strip {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      background: var(--bg-panel);
-      overflow: hidden;
-    }
-
-    .strip div {
-      padding: 22px 20px;
-      border-left: 1px solid var(--border);
-    }
-
-    .strip div:first-child {
-      border-left: none;
-    }
-
-    .strip b {
-      display: block;
-      font-family: var(--mono);
-      font-size: 30px;
-      font-weight: 600;
-      letter-spacing: -0.03em;
-      line-height: 1.1;
-    }
-
-    .strip span {
-      font-size: 13px;
-      color: var(--text-secondary);
-    }
-
-    /* --- grids ---------------------------------------------------------- */
-
-    .grid-3 {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 18px;
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 18px;
-    }
-
-    .grid-4 {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 18px;
-    }
-
-    .drill {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      min-height: 200px;
-      transition: transform 200ms cubic-bezier(.2, .8, .3, 1), border-color 200ms ease;
-    }
-
-    .drill:hover {
-      transform: translateY(-4px);
-      border-color: var(--border-strong);
-    }
-
-    .drill .num {
-      font-family: var(--mono);
-      font-size: 11px;
-      letter-spacing: 0.14em;
-      color: var(--accent);
-    }
-
-    .drill .glyph {
-      font-size: 26px;
-      line-height: 1;
-      margin-top: auto;
-      opacity: 0.5;
-    }
-
-    /* Weapon list: the eight, as a readout rather than eight cards. */
-    .weapons {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-      gap: 0;
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      overflow: hidden;
-      background: var(--bg-panel);
-    }
-
-    .weapon {
-      display: flex;
-      align-items: baseline;
-      gap: 10px;
-      padding: 16px 20px;
-      border-top: 1px solid var(--border);
-      border-left: 1px solid var(--border);
-      transition: background 160ms ease;
-    }
-
-    .weapon:hover {
-      background: var(--bg-panel-2);
-    }
-
-    .weapon strong {
-      font-size: 15px;
-      font-weight: 650;
-    }
-
-    .weapon span {
-      font-family: var(--mono);
-      font-size: 11px;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--text-muted);
-      margin-left: auto;
-    }
-
-    /* Hit-zone diagram for the humanoid targets. */
-    .zones {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 28px;
-      padding: 30px 20px;
-    }
-
-    .zone-figure {
-      position: relative;
-      width: 86px;
-    }
-
-    .zone-figure i {
-      display: block;
-      margin: 0 auto;
-      background: var(--hit);
-      border-radius: 4px;
-    }
-
-    .zone-figure .head {
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      opacity: 0.95;
-    }
-
-    .zone-figure .torso {
-      width: 66px;
-      height: 46px;
-      margin-top: 6px;
-      opacity: 0.8;
-    }
-
-    .zone-figure .legs {
-      width: 44px;
-      height: 52px;
-      margin-top: 6px;
-      opacity: 0.62;
-    }
-
-    .zone-list {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      font-size: 14px;
-      color: var(--text-secondary);
-    }
-
-    .zone-list b {
-      color: var(--text-primary);
-      font-family: var(--mono);
-      font-size: 12px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      margin-right: 8px;
-    }
-
-    /* --- steps ---------------------------------------------------------- */
-
-    .steps {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 18px;
-      counter-reset: step;
-    }
-
-    .step {
-      position: relative;
-      padding-top: 34px;
-    }
-
-    .step .step-num {
-      position: absolute;
-      top: 26px;
-      left: 26px;
-      width: 26px;
-      height: 26px;
-      display: grid;
-      place-items: center;
-      border-radius: 8px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-family: var(--mono);
-      font-size: 12px;
-      font-weight: 700;
-    }
-
-    /* --- closing -------------------------------------------------------- */
-
-    .cta {
-      position: relative;
-      padding: 60px 34px;
-      text-align: center;
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      background:
-        radial-gradient(80% 120% at 50% 0%, var(--accent-soft), transparent 62%),
-        var(--bg-panel);
-      overflow: hidden;
-    }
-
-    .cta h2 {
-      font-size: clamp(26px, 3.6vw, 38px);
-      margin-bottom: 12px;
-    }
-
-    .cta p {
-      color: var(--text-secondary);
-      margin-bottom: 26px;
-    }
-
-    footer {
-      padding: 40px 0 60px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 26px;
-      align-items: center;
-      font-size: 12.5px;
-      color: var(--text-muted);
-    }
-
-    footer .brand {
-      font-size: 14px;
-      color: var(--text-secondary);
-    }
-
-    /* --- scroll reveal --------------------------------------------------
-       Everything enters the same way: up and in, on the same snap easing as
-       the reticle, staggered by position so a row arrives as a sequence
-       rather than a block. --i is set inline per child. */
-    .reveal {
-      opacity: 0;
-      transform: translateY(22px);
-      transition:
-        opacity 620ms cubic-bezier(.2, .8, .3, 1),
-        transform 620ms cubic-bezier(.2, .8, .3, 1);
-      transition-delay: calc(var(--i, 0) * 70ms);
-    }
-
-    .reveal.in {
-      opacity: 1;
-      transform: none;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-
-      html {
-        scroll-behavior: auto;
-      }
-
-      .reveal {
-        opacity: 1;
-        transform: none;
-        transition: none;
-      }
-
-      .orb,
-      .reticle,
-      .marker {
-        animation: none;
-      }
-
-      .orb {
-        opacity: 1;
-      }
-
-      .reticle {
-        left: 40%;
-        top: 34%;
-      }
-    }
-
-    /* --- responsive ------------------------------------------------------ */
-
-    @media (max-width: 1000px) {
-
-      .grid-3,
-      .grid-4,
-      .steps {
-        grid-template-columns: repeat(2, 1fr);
-      }
-    }
-
-    @media (max-width: 860px) {
-      section {
-        padding: 74px 0;
-      }
-
-      .hero {
-        grid-template-columns: 1fr;
-        padding: 46px 0 60px;
-      }
-
-      .scene {
-        max-width: 460px;
-      }
-
-      .nav-links {
-        display: none;
-      }
-
-      .strip {
-        grid-template-columns: repeat(2, 1fr);
-      }
-
-      .strip div:nth-child(3) {
-        border-left: none;
-      }
-
-      .strip div:nth-child(n + 3) {
-        border-top: 1px solid var(--border);
-      }
-
-      .zones {
-        flex-direction: column;
-      }
-    }
-
-    @media (max-width: 620px) {
-
-      .grid-2,
-      .grid-3,
-      .grid-4,
-      .steps {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    /* On a phone the row is the mark, two switches and the call to action,
-       which does not fit with a wordmark as well. The mark carries the brand
-       at this width — the page title is right above it. */
-    @media (max-width: 520px) {
-      .brand-name {
-        display: none;
-      }
-
-      nav {
-        gap: 10px;
-      }
-
-      .nav-right {
-        gap: 8px;
-      }
-
-      .switch {
-        padding: 5px 7px;
-      }
-
-      .btn {
-        padding: 10px 14px;
-      }
-    }
+      --bg-page: #f5f5f7; --bg-card: #fff; --bg-raised: #fff; --bg-range: #e9ebef;
+      --text-primary: #1d1d1f; --text-secondary: #4f5057; --text-muted: #5f6068;
+      --accent: #2a78d6; --accent-text: #1d5fae; --accent-soft: rgba(42, 120, 214, .1); --accent-border: rgba(42, 120, 214, .5);
+      --target: #e2571f; --target-soft: rgba(226, 87, 31, .12);
+      --border: rgba(0, 0, 0, .08); --border-ui: #7a7f89; --grid-line: rgba(0, 0, 0, .07);
+      --focus-ring: 0 0 0 2px var(--bg-page), 0 0 0 4px #1d5fae;
+      color-scheme: light;
+    }
+    @media (prefers-contrast: more) { :root { --border: var(--border-ui); } }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { background: var(--bg-page); color: var(--text-primary); font: 15px/1.55 var(--body); }
+    a { color: inherit; }
+    :focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-s); }
+    .wrap { max-width: 1200px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+    h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; text-wrap: balance; }
+    .label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; color: var(--text-secondary); }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: var(--r-m); border: 1px solid transparent; font-weight: 600; text-decoration: none; transition: transform .2s var(--ease-out); }
+    .btn:hover { transform: translateY(-1px); }
+    .btn.primary { background: var(--accent); color: var(--text-on-accent); }
+    .btn.ghost { border-color: var(--border-ui); }
+    .btn.lg { padding: 13px 22px; font-size: 16px; }
+
+    /* nav */
+    header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg-page) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+    nav { display: flex; align-items: center; gap: 24px; padding-block: 12px; }
+    .brand { display: inline-flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 600; font-size: 18px; text-decoration: none; }
+    .brand b { color: var(--accent-text); font-weight: 600; }
+    .nav-links { display: flex; gap: 18px; color: var(--text-secondary); font-size: 14px; }
+    .nav-links a { text-decoration: none; }
+    .nav-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+    .switch { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border-ui); background: transparent; color: var(--text-secondary); font: 600 12px var(--body); cursor: pointer; min-width: 44px; min-height: 32px; justify-content: center; }
+    .nav-right .btn { padding: 8px 14px; }
+
+    /* hero */
+    .hero { display: grid; grid-template-columns: 5fr 7fr; gap: 32px; align-items: center; padding-block: 48px 40px; }
+    .hero h1 { font-size: clamp(38px, 5.4vw, 68px); line-height: 1; margin: 12px 0 16px; }
+    .hero .sub { color: var(--text-secondary); margin: 0 0 24px; max-width: 36ch; font-size: 17px; }
+    .ctas { display: flex; gap: 12px; flex-wrap: wrap; }
+    .readouts { display: flex; gap: 28px; margin-top: 32px; flex-wrap: wrap; }
+    .readouts div { display: grid; }
+    .readouts .mono { font-size: 30px; font-weight: 600; line-height: 1; }
+    .readouts span:last-child { color: var(--text-muted); font-size: 12px; }
+    .range { position: relative; aspect-ratio: 16 / 10; max-width: 100%; border-radius: var(--r-l); overflow: hidden; background: var(--bg-range); border: 1px solid var(--border); }
+    .range canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+    /* bento */
+    section { scroll-margin-top: 72px; }
+    .bento { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; padding-block: 24px; }
+    .tile { display: grid; grid-template-rows: auto 1fr; gap: 12px; padding: 16px; border-radius: var(--r-l); background: var(--bg-card); border: 1px solid var(--border-ui); text-decoration: none; transition: transform .2s var(--ease-out), border-color .2s var(--ease-out); min-width: 0; }
+    .tile:hover { transform: translateY(-2px); border-color: var(--accent-border); }
+    .tile h3 { font-size: 18px; }
+    .tile p { margin: 4px 0 0; color: var(--text-secondary); font-size: 13px; }
+    .vis { position: relative; border-radius: var(--r-m); background: var(--bg-range); overflow: hidden; max-width: 100%; }
+    .plate { background: var(--plate); display: grid; place-items: center; }
+    .plate img { width: 100%; height: auto; display: block; }
+    .big { grid-row: span 2; grid-template-rows: 1fr auto; }
+    .big .vis { min-height: 240px; }
+    .modes { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px; }
+    .modes canvas { width: 100%; height: 100%; border-radius: var(--r-s); display: block; }
+    .wide { grid-column: 2 / span 2; }
+    .heat { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; padding: 12px; aspect-ratio: 32 / 7; align-content: center; }
+    .heat i { aspect-ratio: 1; border-radius: 2px; background: var(--accent); }
+    .band { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-block: 24px 48px; padding: 22px 24px; border-radius: var(--r-l); background: var(--accent-soft); border: 1px solid var(--accent-border); }
+    .band h2 { font-size: 22px; }
+    footer { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24px 40px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 13px; }
+
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; padding-block: 28px; }
+      .bento { grid-template-columns: 1fr 1fr; }
+      .big, .wide { grid-column: 1 / -1; grid-row: auto; }
+    }
+    @media (max-width: 640px) {
+      .bento { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      nav { gap: 12px; }
+      .nav-right .btn { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   </style>
 </head>
 
 <body>
-  <div class="backdrop"></div>
-
-  <header id="site-header">
+  <header>
     <nav class="wrap">
       <a class="brand" href="#top">
-        <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
           <g stroke="currentColor" stroke-width="3.6" stroke-linecap="round" fill="none">
-            <path d="M5.5 5.5 10.8 10.8" />
-            <path d="M26.5 5.5 21.2 10.8" />
-            <path d="M5.5 26.5 10.8 21.2" />
-            <path d="M26.5 26.5 21.2 21.2" />
+            <path d="M5.5 5.5 10.8 10.8" /><path d="M26.5 5.5 21.2 10.8" /><path d="M5.5 26.5 10.8 21.2" /><path d="M26.5 26.5 21.2 21.2" />
           </g>
-          <circle cx="16" cy="16" r="4.1" fill="#4f8ef7" />
+          <circle cx="16" cy="16" r="4.1" fill="var(--accent-text)" />
         </svg>
-        <span class="brand-name">AimonSite</span>
+        <span>Aimon<b>Site</b></span>
       </a>
       <div class="nav-links">
-        <a href="#drills" data-i18n="nav.drills">Drills</a>
-        <a href="#weapons" data-i18n="nav.weapons">Weapons</a>
-        <a href="#targets" data-i18n="nav.targets">Targets</a>
-        <a href="#measure" data-i18n="nav.measure">Measurement</a>
+        <a href="#drills" data-i18n="landing.nav.drills">Drills</a>
+        <a href="#weapons" data-i18n="landing.nav.weapons">Weapons</a>
       </div>
       <div class="nav-right">
-        <button type="button" class="switch" id="lang-switch" role="switch" aria-checked="false"
-          aria-label="Switch language">
-          <span class="switch-state" id="lang-switch-state">EN</span>
-          <span class="switch-track"><span class="switch-thumb"></span></span>
-        </button>
-        <button type="button" class="switch" id="theme-switch" role="switch" aria-checked="false"
-          aria-label="Switch theme">
-          <span class="switch-state" id="theme-switch-state">🌙</span>
-          <span class="switch-track"><span class="switch-thumb"></span></span>
-        </button>
-        <a class="btn btn-primary" href="app/" data-i18n="cta.launchNav">Launch</a>
+        <button type="button" class="switch" id="lang-switch" role="switch" aria-checked="false" aria-label="Switch language"><span id="lang-switch-state">EN</span></button>
+        <button type="button" class="switch" id="theme-switch" role="switch" aria-checked="false" aria-label="Switch theme"><span id="theme-switch-state">🌙</span></button>
+        <a class="btn ghost" href="app/" data-i18n="landing.cta.start">Start training</a>
       </div>
     </nav>
   </header>
 
-  <main id="top">
-    <div class="wrap hero">
+  <main id="top" class="wrap">
+    <section class="hero">
       <div>
-        <span class="eyebrow"><span class="dot"></span> <span data-i18n="hero.eyebrow">Free · Runs in your browser ·
-            No install</span></span>
-        <h1 data-i18n-html="hero.title.html">Real weapons.<br /><span class="gradient">Measured</span> aim.</h1>
-        <p class="hero-sub" data-i18n="hero.sub">
-          Eight weapons that each shoot, kick and sound different. Humanoid targets with head, torso and leg zones.
-          Four drills that score what you actually did, and coach feedback that compares you against your own trend —
-          all in a browser tab, with your stats kept on your machine.
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-primary btn-lg" href="app/" data-i18n="cta.launch">Launch AimonSite →</a>
-          <a class="btn btn-ghost btn-lg" href="#weapons" data-i18n="hero.secondaryBtn">See what's inside</a>
+        <div class="label" data-i18n="landing.hero.eyebrow">Aim trainer · runs in your browser</div>
+        <h1 data-i18n="landing.hero.title">Measure your aim. Then fix it.</h1>
+        <p class="sub" data-i18n="landing.hero.sub">Four drills, twelve weapons, real recoil. No install.</p>
+        <div class="ctas">
+          <a class="btn primary lg" href="app/" data-i18n="landing.cta.start">Start training</a>
+          <a class="btn ghost lg" href="#drills" data-i18n="landing.cta.watch">Watch a drill</a>
         </div>
-        <div class="hero-meta">
-          <span data-i18n="hero.meta1">Raw mouse input</span>
-          <span data-i18n="hero.meta2">Sensitivity matched to your game</span>
-          <span data-i18n="hero.meta3">Stats stay on your device</span>
+        <div class="readouts">
+          <div><span class="mono">4</span><span data-i18n="landing.readout.drills">drills</span></div>
+          <div><span class="mono">12</span><span data-i18n="landing.readout.weapons">weapons</span></div>
+          <div><span class="mono">0</span><span data-i18n="landing.readout.installs">installs</span></div>
         </div>
       </div>
-
-      <div class="scene" aria-hidden="true">
-        <div class="scene-horizon"></div>
-        <div class="scene-floor"></div>
-
-        <div class="orb a"></div>
-        <div class="orb b"></div>
-        <div class="orb c"></div>
-
-        <div class="reticle">
-          <span></span><span></span><span></span><span></span>
-        </div>
-        <div class="marker">
-          <span></span><span></span><span></span><span></span>
-        </div>
-
-        <div class="scene-hud">
-          <span data-i18n="hero.captionMode">GRIDSHOT · RIFLE</span>
-          <span><b data-i18n="hero.captionStat">ELIMINATED</b></span>
-        </div>
-      </div>
-    </div>
-
-    <div class="wrap">
-      <div class="strip reveal">
-        <div><b>8</b><span data-i18n="strip.weapons">weapons, each with its own behaviour</span></div>
-        <div><b>4</b><span data-i18n="strip.drills">drills, from flicking to reaction</span></div>
-        <div><b>3</b><span data-i18n="strip.zones">hit zones on a humanoid target</span></div>
-        <div><b>0</b><span data-i18n="strip.installs">installs, accounts or downloads</span></div>
-      </div>
-    </div>
-
-    <section id="drills">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <span class="eyebrow" data-i18n="drills.eyebrow">Drills</span>
-          <h2 data-i18n="drills.title">Four drills, one range</h2>
-          <p data-i18n="drills.sub">Each one trains a distinct skill and is scored on its own terms — not on a single
-            number that flatters everything.</p>
-        </div>
-        <div class="grid-4">
-          <article class="panel drill reveal" style="--i:0">
-            <span class="num">01</span>
-            <h3 data-i18n="mode.gridshot.name">Gridshot</h3>
-            <p data-i18n="mode.gridshot.landingDesc">One target at a time. Tracks time-to-kill and whether your flicks
-              overshoot or fall short.</p>
-            <span class="glyph">◎</span>
-          </article>
-          <article class="panel drill reveal" style="--i:1">
-            <span class="num">02</span>
-            <h3 data-i18n="mode.tracking.name">Tracking</h3>
-            <p data-i18n="mode.tracking.landingDesc">Hold your crosshair on a strafing target. Scored continuously, by
-              time on target.</p>
-            <span class="glyph">〜</span>
-          </article>
-          <article class="panel drill reveal" style="--i:2">
-            <span class="num">03</span>
-            <h3 data-i18n="mode.switching.name">Target Switching</h3>
-            <p data-i18n="mode.switching.landingDesc">Clear waves of simultaneous targets, training how fast you
-              re-acquire between them.</p>
-            <span class="glyph">⤨</span>
-          </article>
-          <article class="panel drill reveal" style="--i:3">
-            <span class="num">04</span>
-            <h3 data-i18n="mode.reaction.name">Reaction Time</h3>
-            <p data-i18n="mode.reaction.landingDesc">Targets flash and vanish. Measures raw reaction speed, and counts
-              the shots you fired too early.</p>
-            <span class="glyph">⚡</span>
-          </article>
-        </div>
-      </div>
+      <div class="range" aria-hidden="true"><canvas id="hero"></canvas></div>
     </section>
 
-    <section id="weapons">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <span class="eyebrow" data-i18n="weapons.eyebrow">Weapons</span>
-          <h2 data-i18n="weapons.title">Eight weapons that disagree with each other</h2>
-          <p data-i18n="weapons.sub">Not skins on the same gun. A sniper makes you work the bolt between shots, a
-            shotgun throws nine pellets, and an SMG is the one you can actually shoot from the hip.</p>
-        </div>
-
-        <div class="weapons reveal">
-          <div class="weapon"><strong data-i18n="weapon.rifle">Rifle</strong><span
-              data-i18n="weapons.mode.auto">Automatic</span></div>
-          <div class="weapon"><strong data-i18n="weapon.carbine">Carbine</strong><span
-              data-i18n="weapons.mode.auto">Automatic</span></div>
-          <div class="weapon"><strong data-i18n="weapon.smg">SMG</strong><span
-              data-i18n="weapons.mode.auto">Automatic</span></div>
-          <div class="weapon"><strong data-i18n="weapon.pistol">Pistol</strong><span
-              data-i18n="weapons.mode.semi">Semi-auto</span></div>
-          <div class="weapon"><strong data-i18n="weapon.revolver">Revolver</strong><span
-              data-i18n="weapons.mode.semi">Semi-auto</span></div>
-          <div class="weapon"><strong data-i18n="weapon.sniper">Sniper</strong><span
-              data-i18n="weapons.mode.bolt">Bolt action</span></div>
-          <div class="weapon"><strong data-i18n="weapon.shotgun">Shotgun</strong><span
-              data-i18n="weapons.mode.pump">Pump · 9 pellets</span></div>
-          <div class="weapon"><strong data-i18n="weapon.breacher">Breacher</strong><span
-              data-i18n="weapons.mode.pump2">Pump · 12 pellets</span></div>
-        </div>
-
-        <div class="grid-3" style="margin-top:18px">
-          <article class="panel reveal" style="--i:0">
-            <span class="tag" data-i18n="weapons.accuracy.tag">Firing error</span>
-            <h3 style="margin-top:12px" data-i18n="weapons.accuracy.title">Hip fire costs you</h3>
-            <p data-i18n="weapons.accuracy.desc">Every weapon has its own error from the hip and when aimed, blended
-              by how far into the sights you are. The sniper misses by half a metre unscoped and is exact through the
-              scope; the SMG barely cares either way.</p>
-          </article>
-          <article class="panel reveal" style="--i:1">
-            <span class="tag" data-i18n="weapons.bloom.tag">Bloom</span>
-            <h3 style="margin-top:12px" data-i18n="weapons.bloom.title">Holding the trigger has a price</h3>
-            <p data-i18n="weapons.bloom.desc">Sustained fire walks the shot off the crosshair and recovers when you
-              let go. The first shot after any pause is always clean, so tapping stays a pure test of aim.</p>
-          </article>
-          <article class="panel reveal" style="--i:2">
-            <span class="tag" data-i18n="weapons.recoil.tag">Recoil</span>
-            <h3 style="margin-top:12px" data-i18n="weapons.recoil.title">A pattern worth learning</h3>
-            <p data-i18n="weapons.recoil.desc">Each automatic has a pattern that runs its whole magazine — climb, walk
-              to one side, swing back. Recoil Control mode scores how well you cancel it, not just whether you hit.</p>
-          </article>
-        </div>
-      </div>
+    <section class="bento">
+      <a class="tile big" id="drills" href="app/">
+        <div class="vis" aria-hidden="true"><div class="modes" id="modes"></div></div>
+        <div><h3 data-i18n="landing.tile.drills.title">Four drills</h3><p data-i18n="landing.tile.drills.caption">Flicks, tracking, target switching and pure reaction time.</p></div>
+      </a>
+      <a class="tile" id="weapons" href="app/">
+        <div class="vis plate"><img src="assets/landing/weapons.webp" width="533" height="360" alt="" loading="lazy" decoding="async" /></div>
+        <div><h3 data-i18n="landing.tile.weapons.title">Twelve weapons</h3><p data-i18n="landing.tile.weapons.caption">Pistol to belt-fed LMG, each with its own recoil.</p></div>
+      </a>
+      <a class="tile" href="app/">
+        <div class="vis plate"><img src="assets/landing/skins.webp" width="533" height="360" alt="" loading="lazy" decoding="async" /></div>
+        <div><h3 data-i18n="landing.tile.skins.title">One skin each</h3><p data-i18n="landing.tile.skins.caption">Every skin changes the finish and the reload.</p></div>
+      </a>
+      <a class="tile wide" href="app/">
+        <div class="vis" aria-hidden="true"><div class="heat" id="heat"></div></div>
+        <div><h3 data-i18n="landing.tile.stats.title">Every shot is kept</h3><p data-i18n="landing.tile.stats.caption">History, hit heatmaps and a coach that reads them.</p></div>
+      </a>
     </section>
 
-    <section id="targets">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <span class="eyebrow" data-i18n="targets.eyebrow">Targets</span>
-          <h2 data-i18n="targets.title">Spheres to measure with, figures to practise on</h2>
-          <p data-i18n="targets.sub">A sphere is the same size from every angle, which makes it an honest yardstick.
-            Switch to humanoid targets when you want zones — and headshots that get called out as you land them.</p>
-        </div>
-
-        <div class="grid-2">
-          <article class="panel reveal" style="--i:0">
-            <div class="zones">
-              <div class="zone-figure" aria-hidden="true">
-                <i class="head"></i>
-                <i class="torso"></i>
-                <i class="legs"></i>
-              </div>
-              <div class="zone-list">
-                <span><b data-i18n="targets.zone.head">Head</b><span data-i18n="targets.zone.headDesc">its own sound
-                    and marker, counted in the summary</span></span>
-                <span><b data-i18n="targets.zone.torso">Torso</b><span data-i18n="targets.zone.torsoDesc">arms
-                    included — centre mass, where a drill spawns it</span></span>
-                <span><b data-i18n="targets.zone.legs">Legs</b><span data-i18n="targets.zone.legsDesc">the shot that
-                    connected but should not have</span></span>
-              </div>
-            </div>
-          </article>
-          <article class="panel reveal" style="--i:1">
-            <span class="tag" data-i18n="targets.feel.tag">Feel</span>
-            <h3 style="margin-top:12px" data-i18n="targets.feel.title">Everything you hear is generated</h3>
-            <p data-i18n="targets.feel.desc">No audio files. Each weapon's report is synthesized from its own layers —
-              the blast's leading edge, the crack, the gas, the low punch you feel, the tail leaving the room, and the
-              action working a beat later. Brass ejects, arcs and settles on the floor. Nothing to download.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="measure">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <span class="eyebrow" data-i18n="measure.eyebrow">Measurement</span>
-          <h2 data-i18n="measure.title">The part that makes it training</h2>
-          <p data-i18n="measure.sub">Shooting is the easy half. What matters is what the session tells you afterwards.
-          </p>
-        </div>
-        <div class="grid-3">
-          <article class="panel reveal" style="--i:0">
-            <h3 data-i18n="measure.coach.title">Coach feedback, not a tip list</h3>
-            <p data-i18n="measure.coach.desc">Rule-based tips compare a session against your own trend: flick bias,
-              tracking consistency, reaction spread, how much of the recoil you actually cancelled.</p>
-          </article>
-          <article class="panel reveal" style="--i:1">
-            <h3 data-i18n="measure.history.title">History and hit maps</h3>
-            <p data-i18n="measure.history.desc">Every session is kept and charted, with a heatmap of where your shots
-              land relative to target centre — the fastest way to see a consistent bias.</p>
-          </article>
-          <article class="panel reveal" style="--i:2">
-            <h3 data-i18n="measure.sens.title">Real sensitivity conversion</h3>
-            <p data-i18n="measure.sens.desc">Enter your DPI and cm/360 and AimonSite matches it across Valorant, CS2,
-              Apex, Overwatch 2 and Fortnite, so practice transfers to the game you actually play.</p>
-          </article>
-          <article class="panel reveal" style="--i:3">
-            <h3 data-i18n="measure.crosshair.title">Your crosshair, exactly</h3>
-            <p data-i18n="measure.crosshair.desc">Shape, size, thickness, gap, outline, centre dot and colour — set
-              once and used everywhere, with target colour kept separate so contrast is yours to choose.</p>
-          </article>
-          <article class="panel reveal" style="--i:4">
-            <h3 data-i18n="measure.range.title">A range you can tune</h3>
-            <p data-i18n="measure.range.desc">Wall and floor colour, brightness, field of view, and whether magazines
-              and reloads exist at all. Off by default: an aim trainer should not interrupt you to reload.</p>
-          </article>
-          <article class="panel reveal" style="--i:5">
-            <h3 data-i18n="measure.desktop.title">A desktop build too</h3>
-            <p data-i18n="measure.desktop.desc">The same trainer as a lightweight desktop app, with higher-fidelity
-              shadows, bloom and reflections for practice offline.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="how">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <span class="eyebrow" data-i18n="how.eyebrow">How it works</span>
-          <h2 data-i18n="how.title">From click to coach feedback in about a minute</h2>
-        </div>
-        <div class="steps">
-          <article class="panel step reveal" style="--i:0">
-            <div class="step-num">1</div>
-            <h3 data-i18n="step1.title">Pick a drill, then a weapon</h3>
-            <p data-i18n="step1.desc">Choose the mode, difficulty and length, then pick what you are carrying on the
-              way in — each one shoots, reloads and cycles differently.</p>
-          </article>
-          <article class="panel step reveal" style="--i:1">
-            <div class="step-num">2</div>
-            <h3 data-i18n="step2.title">Step into the range</h3>
-            <p data-i18n="step2.desc">Click to lock your mouse and shoot. Raw input, sampled at full rate and applied
-              once per frame, so a fast turn stays smooth.</p>
-          </article>
-          <article class="panel step reveal" style="--i:2">
-            <div class="step-num">3</div>
-            <h3 data-i18n="step3.title">Read what happened</h3>
-            <p data-i18n="step3.desc">Score, accuracy, headshots, time-to-kill and coach tips straight after, then
-              your trend over every session you have run.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="yours">
-      <div class="wrap">
-        <div class="grid-2">
-          <article class="panel reveal" style="--i:0">
-            <span class="tag" data-i18n="yours.local.tag">Private by default</span>
-            <h3 style="margin-top:12px" data-i18n="yours.local.title">Your stats stay on your machine</h3>
-            <p data-i18n="yours.local.desc">Every session, setting and crosshair preset lives in your browser's own
-              storage. There is no account to make and nothing to upload — and signing in does not change that.</p>
-          </article>
-          <article class="panel reveal" style="--i:1">
-            <span class="tag" data-i18n="yours.account.tag">Optional</span>
-            <h3 style="margin-top:12px" data-i18n="yours.account.title">Sign in only if you want to be heard</h3>
-            <p data-i18n="yours.account.desc">There is a suggestion box for ideas and bug reports. Signing in with
-              Google puts your name on what you post and lets replies reach you anywhere. Your drill stats are not
-              part of the deal.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <div class="wrap">
-        <div class="cta reveal">
-          <h2 data-i18n="cta.title">Your aim isn't going to train itself.</h2>
-          <p data-i18n="cta.sub">No sign-up, no download. Click, pick a weapon, and start flicking.</p>
-          <a class="btn btn-primary btn-lg" href="app/" data-i18n="cta.launch">Launch AimonSite →</a>
-        </div>
-      </div>
+    <section class="band">
+      <h2 data-i18n="landing.band.title">Two minutes a day. Watch the numbers move.</h2>
+      <a class="btn primary lg" href="app/" data-i18n="landing.cta.start">Start training</a>
     </section>
   </main>
 
   <footer class="wrap">
-    <span class="brand">AimonSite</span>
+    <span class="brand"><span>Aimon<b>Site</b></span></span>
     <span data-i18n="footer.tagline">Runs entirely in your browser. No tracking, no ads.</span>
-    <span data-i18n="footer.credit">Weapon models by Quaternius (CC0); revolver, breacher and casing by Zsky and Poly
-      by Google (CC-BY)</span>
+    <span data-i18n="footer.credit">Weapon models by Quaternius (CC0); sounds from OpenGameArt and Kenney (CC0)</span>
   </footer>
 
   <script type="module">
@@ -1447,36 +209,21 @@
 
     applyTranslations(document);
 
+    // Theme: same storage key and default as before the redesign.
     const LANDING_THEME_KEY = "aimonsite:landingTheme";
-    function loadTheme() {
-      try {
-        return localStorage.getItem(LANDING_THEME_KEY) === "light" ? "light" : "dark";
-      } catch {
-        return "dark";
-      }
-    }
-    function saveTheme(theme) {
-      try {
-        localStorage.setItem(LANDING_THEME_KEY, theme);
-      } catch {
-        // localStorage unavailable — the choice just won't persist.
-      }
-    }
-
     const themeSwitch = document.getElementById("theme-switch");
     const themeState = document.getElementById("theme-switch-state");
     function applyTheme(theme) {
       document.documentElement.dataset.theme = theme;
       const isLight = theme === "light";
       themeSwitch.setAttribute("aria-checked", String(isLight));
-      themeSwitch.classList.toggle("on", isLight);
       themeState.textContent = isLight ? "☀️" : "🌙";
     }
-    applyTheme(loadTheme());
+    applyTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
     themeSwitch.addEventListener("click", () => {
       const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
       applyTheme(next);
-      saveTheme(next);
+      try { localStorage.setItem(LANDING_THEME_KEY, next); } catch { /* not persisted */ }
     });
 
     const langSwitch = document.getElementById("lang-switch");
@@ -1484,8 +231,8 @@
     function applyLangUi(lang) {
       const isKo = lang === "ko";
       langSwitch.setAttribute("aria-checked", String(isKo));
-      langSwitch.classList.toggle("on", isKo);
       langState.textContent = isKo ? "한" : "EN";
+      document.documentElement.lang = lang;
     }
     applyLangUi(getLanguage());
     langSwitch.addEventListener("click", () => {
@@ -1495,28 +242,85 @@
       applyTranslations(document);
     });
 
-    // Scroll reveal. Elements are released once and then forgotten — a
-    // section that fades back out on the way up is a distraction, not an
-    // effect.
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          entry.target.classList.add("in");
-          io.unobserve(entry.target);
-        }
-      },
-      { threshold: 0.12, rootMargin: "0px 0px -8% 0px" }
-    );
-    for (const el of document.querySelectorAll(".reveal")) io.observe(el);
+    // Bento fills: a hit heatmap and four drill previews.
+    const heat = document.getElementById("heat");
+    for (let i = 0; i < 72; i++) {
+      const cell = document.createElement("i");
+      cell.style.opacity = (0.12 + 0.88 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.3))).toFixed(2);
+      heat.append(cell);
+    }
+    const modes = document.getElementById("modes");
+    const DRILLS = [
+      { cross: true, targets: [[.3, .35, .09], [.56, .3, .09], [.74, .55, .09]] },
+      { move: true, targets: [[.5, .45, .11]] },
+      { targets: [[.22, .4, .07], [.48, .28, .07], [.76, .45, .07], [.4, .62, .07]] },
+      { pulse: true, targets: [[.5, .45, .13]] },
+    ];
+    const drillCanvases = DRILLS.map(() => modes.appendChild(document.createElement("canvas")));
 
-    // The header only grows a border once the page has actually moved, so it
-    // is a divider when it is needed and invisible when it is not.
-    const header = document.getElementById("site-header");
-    const sentinel = document.createElement("div");
-    sentinel.style.cssText = "position:absolute;top:0;height:1px;width:1px";
-    document.body.prepend(sentinel);
-    new IntersectionObserver(([entry]) => header.classList.toggle("stuck", !entry.isIntersecting)).observe(sentinel);
+    // The hero range: a perspective floor, three targets and a crosshair
+    // flicking between them. 2D canvas on purpose: no three.js download on
+    // the landing page (Lighthouse budget, D1 §5).
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    function sizeOf(canvas) {
+      const r = canvas.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      return [w, h];
+    }
+    function drawRange(canvas, t, spec, floor) {
+      const ctx = canvas.getContext("2d");
+      const [W, H] = sizeOf(canvas);
+      ctx.fillStyle = css(floor ? "--bg-range" : "--bg-card");
+      ctx.fillRect(0, 0, W, H);
+      const hz = H * 0.62;
+      if (floor) {
+        ctx.strokeStyle = css("--grid-line");
+        ctx.lineWidth = Math.max(1, W / 900);
+        for (let i = -12; i <= 12; i++) { ctx.beginPath(); ctx.moveTo(W / 2 + i * W * 0.02, hz); ctx.lineTo(W / 2 + i * W * 0.16, H); ctx.stroke(); }
+        for (let j = 1; j < 9; j++) { const y = hz + (H - hz) * Math.pow(j / 9, 1.8); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+        ctx.fillStyle = css("--grid-line");
+        ctx.fillRect(W * 0.08, H * 0.12, W * 0.84, hz - H * 0.12);
+      }
+      const n = spec.targets.length;
+      const active = Math.floor(t / 1.1) % n;
+      spec.targets.forEach(([x, y, r], i) => {
+        let px = x, py = y, rr = r;
+        if (spec.move) { px = 0.5 + 0.28 * Math.sin(t * 1.3); py = 0.45 + 0.08 * Math.sin(t * 2.1); }
+        if (spec.pulse) rr = r * (Math.sin(t * 2) > 0.6 ? 1 : 0.55);
+        if (!still) rr *= 1 + 0.05 * Math.sin(t * 3 + i);
+        const hit = spec.cross && i === active && t % 1.1 > 0.75;
+        ctx.globalAlpha = hit ? 0.35 : 1;
+        ctx.fillStyle = css("--target");
+        ctx.beginPath(); ctx.arc(px * W, py * H, rr * H, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+      });
+      if (spec.cross) {
+        const a = spec.targets[active], b = spec.targets[(active + n - 1) % n];
+        const k = still ? 1 : Math.min(1, (t % 1.1) / 0.6) ** 0.5;
+        const x = (b[0] + (a[0] - b[0]) * k) * W, y = (b[1] + (a[1] - b[1]) * k) * H, s = H * 0.035;
+        ctx.strokeStyle = css("--text-primary");
+        ctx.lineWidth = Math.max(2, H / 240);
+        ctx.beginPath();
+        ctx.moveTo(x - s, y); ctx.lineTo(x - s / 3, y); ctx.moveTo(x + s / 3, y); ctx.lineTo(x + s, y);
+        ctx.moveTo(x, y - s); ctx.lineTo(x, y - s / 3); ctx.moveTo(x, y + s / 3); ctx.lineTo(x, y + s);
+        ctx.stroke();
+      }
+    }
+    const hero = document.getElementById("hero");
+    const HERO = { cross: true, targets: [[.32, .36, .045], [.58, .28, .045], [.74, .48, .045]] };
+    let t0 = null;
+    function frame(now) {
+      if (t0 === null) t0 = now;
+      const t = Math.max(0, (now - t0) / 1000);
+      drawRange(hero, t, HERO, true);
+      drillCanvases.forEach((c, i) => drawRange(c, t, DRILLS[i], false));
+      if (!still) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    // With reduced motion there is no loop, so a theme switch repaints the frame.
+    themeSwitch.addEventListener("click", () => still && requestAnimationFrame(frame));
   </script>
 </body>
 
