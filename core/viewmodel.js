@@ -263,8 +263,10 @@ export class Viewmodel {
 
     const grip = this.weapon.grips?.right ?? { y: 0, z: 0 };
     const len = this.weapon.viewLength;
-    const hipDepth = HIP_GRIP_Z - grip.z * len;
-    const aimDepth = AIM_GRIP_Z - grip.z * len;
+    // The holder is scaled by len·fovScale, so the grip's offset is too: keep the
+    // grip itself fixed in depth at any FOV (T15-r1 S-6).
+    const hipDepth = HIP_GRIP_Z - grip.z * len * fovScale;
+    const aimDepth = AIM_GRIP_Z - grip.z * len * fovScale;
     const depth = hipDepth + (aimDepth - hipDepth) * this.aimT;
     const halfHeightAtDepth = Math.abs(depth) * REF_HALF_FOV_TAN;
     const aimY = -(LENS_RADIUS_FRACTION * halfHeightAtDepth + (this.modelHeight * this.weapon.viewLength) / 2 + AIM_GAP);

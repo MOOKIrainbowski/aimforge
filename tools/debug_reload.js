@@ -58,6 +58,7 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
       let maxTurn = 0;
       let maxHand = 0;
       let carryGap = Infinity;
+      let boltGap = Infinity;
       let hidden = false;
       const ndc = [];
       for (let t = 0.02; t < 1; t += 0.02) {
@@ -76,6 +77,14 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
           const scale = vm.hands.rig.scale.x / vm.hands.baseScale;
           const palm = b.palm.clone().multiplyScalar(scale).applyQuaternion(b.hand.getWorldQuaternion(new THREE.Quaternion())).add(handL());
           carryGap = Math.min(carryGap, anchor.distanceTo(palm) / vm.weapon.viewLength);
+        }
+        // T15: the strong hand works the bolt (boltMag) — its palm stays on the bolt.
+        if (kind === "boltMag" && t > 0.72 && t < 0.84) {
+          const bolt = vm.holder.localToWorld(vm.rig._anchor("bolt"));
+          const b = vm.hands.bones.R;
+          const scale = vm.hands.rig.scale.x / vm.hands.baseScale;
+          const palm = b.palm.clone().multiplyScalar(scale).applyQuaternion(b.hand.getWorldQuaternion(new THREE.Quaternion())).add(b.hand.getWorldPosition(new THREE.Vector3()));
+          boltGap = Math.min(boltGap, bolt.distanceTo(palm) / vm.weapon.viewLength);
         }
         camera.updateMatrixWorld(true);
         ndc.push(vm.holder.getWorldPosition(new THREE.Vector3()).project(camera).toArray());
@@ -100,7 +109,7 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
       }
       return {
         kind, model: vm.weapon.model, partName, hasPart: Boolean(part), maxMove, maxTurn, // holder-local = normalised gun frame: already a fraction of the length (T15 unit fix)
-        hidden, back, maxHand, carryGap, restX, minX, actionMove, cues: reloadCues(vm.weapon).map((c) => c[1]),
+        hidden, back, maxHand, carryGap, boltGap, restX, minX, actionMove, cues: reloadCues(vm.weapon).map((c) => c[1]),
       };
     }, { wid: id, mainParts: MAIN_PART });
     const moved = r.kind === "revolver" || r.kind === "breakOpen" ? r.maxTurn > 0.5 : r.maxMove > 0.05;
@@ -109,6 +118,7 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
     check(`${id}: every part back at rest after the reload`, r.back);
     check(`${id}: the support hand works the gun`, r.maxHand > 0.08, `${(r.maxHand * 100).toFixed(0)}% of length`);
     if (r.kind === "mag" || r.kind === "box") check(`${id}: the hand carries the ${r.partName}`, r.carryGap < 0.06, r.carryGap.toFixed(3));
+    if (r.kind === "boltMag") check(`${id}: the strong hand works the bolt`, r.boltGap < 0.06, r.boltGap.toFixed(3));
     check(`${id}: the gun is brought toward the centre`, r.minX < r.restX - 0.05, `${r.restX.toFixed(2)} → ${r.minX.toFixed(2)}`);
     check(`${id}: foley follows the kind`, MAIN_CUES[r.kind].every((c) => r.cues.includes(c)), r.cues.join(","));
     if (r.actionMove !== null) check(`${id}: the between-shot action moves its part`, r.actionMove > 0.01, r.actionMove.toFixed(3));

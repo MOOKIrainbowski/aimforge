@@ -37,22 +37,15 @@ export const ANIM_PROFILE_IDS = Object.keys(ANIM_PROFILES);
 
 const INSPECT_SEC = 1.6;
 
-// Rig size in the viewmodel's space. The guns are drawn `viewLength` units
-// long (a rifle is 1.62, ~1.8x life size), so the arms are scaled to match:
-// shoulder-to-wrist reach ~1.0, enough for a rifle's handguard.
+// Rig size in the viewmodel's space. Guns are drawn at 2.4 units per real
+// metre (weapons.js viewLength; an AK is 2.11), so at 3.0 the rig's hand is
+// ~0.46 units ≈ 0.19 m — arms and guns share one scale (T15).
 const ARM_SCALE = 3.0;
-// (T15) Guns are now drawn at 2.4 units per real metre (weapons.js
-// viewLength); at 3.0 the rig's hand is ~0.46 units ≈ 0.19 m — the same scale.
 // Camera-space shoulders (x and y follow the FOV compensation like the gun).
-// In this space the gun is drawn ~1.8x life size, so the shoulders sit below
-// the hip-held gun: the arms come up to it, never down onto it.
+// The shoulders sit below the hip-held gun: the arms come up to it, never
+// down onto it.
 // The left shoulder is forward: a shooter stands bladed to the gun.
 const SHOULDER = { R: new THREE.Vector3(0.4, -0.95, 0.05), L: new THREE.Vector3(-0.3, -0.95, -0.3) };
-// Where each elbow bends toward (camera space): down and out.
-const POLE = { R: new THREE.Vector3(1, -0.7, 0.1), L: new THREE.Vector3(-1, -0.7, 0.1) };
-// Out of reach, a shoulder slides toward the hand instead of the wrist
-// tearing off the forearm; it is out of frame, so the slide is never seen.
-const REACH = 0.985;
 // (T15) A held gun keeps the elbows bent: each shoulder sits this fraction of
 // the arm's full reach from its wrist (≈ 110° at the elbow), in the direction
 // of its nominal camera-space spot. A fixed shoulder left the support arm
@@ -195,10 +188,12 @@ export class Hands {
     root.visible = false;
     this.camera.add(root);
     this.root = root;
-    // (T15) Key light for the arms (and the gun), from above-left, short range so
-    // the range itself is untouched.
-    const key = new THREE.PointLight(0xfff0e6, 2.2, 3.2, 2);
-    key.position.set(-0.6, 0.5, 0.15);
+    // (T15) Key light for the arms (and the gun), from above-left and ahead. The
+    // camera is in the range's scene, so this lights anything near the player:
+    // kept weak and short (≈0.35 on the held gun, < 0.08 on the floor 1.9 m
+    // below it, nothing on targets) rather than a separate render pass.
+    const key = new THREE.PointLight(0xfff0e6, 1.4, 2.2, 2);
+    key.position.set(-0.5, 0.3, -0.3);
     this.camera.add(key);
     this.keyLight = key;
   }
@@ -542,8 +537,12 @@ export class Hands {
     const k = 1 - Math.exp(-dt / HAND_SMOOTH_SEC);
     prev.kind = g.kind;
     prev.contact.lerp(target.contact, k);
-    prev.normal.lerp(target.normal, k).normalize();
-    prev.fingers.lerp(target.fingers, k).normalize();
+    // A (near-)opposite direction cannot be lerped (it never turns, or passes
+    // through zero): snap it instead (T15-r1 S-4).
+    for (const key of ["normal", "fingers"]) {
+      if (prev[key].dot(target[key]) < -0.9) prev[key].copy(target[key]);
+      else prev[key].lerp(target[key], k).normalize();
+    }
     for (const f of [...FINGERS, "thumb"]) prev.curl[f] = prev.curl[f].map((v, i) => v + (target.curl[f][i] - v) * k);
     prev.curl.thumbOut += (target.curl.thumbOut - prev.curl.thumbOut) * k;
     return prev;
