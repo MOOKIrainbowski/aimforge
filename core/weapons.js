@@ -25,6 +25,19 @@ const DEG = Math.PI / 180;
 //   semi  - one shot per click, still rate-limited by `rpm`
 //   bolt  - one shot per click plus a mandatory `cycleMs` action afterwards
 //   pump  - same as bolt; separate id only so the UI can label it correctly
+//   burst - one click fires `burst.count` rounds `burst.intervalMs` apart;
+//           `rpm` then gates the next burst (see WeaponRuntime.nextIntervalMs)
+//
+// `spinUpMs` > 0 (the LMG): sustained fire opens at a fraction of `rpm` and
+// reaches full rate after this many ms; releasing the trigger spins it down.
+//
+// CLASS / SKIN / ANIM - `class` groups weapons for the select screen and is
+// what "one new gun per class" counted (pistol, smg, rifle, lmg, shotgun,
+// sniper). `skin` is the one alternative finish each weapon has: a material
+// override (tint, procedural `pattern`, PBR metalness/roughness) applied by
+// core/weaponAssets.js (T3), plus the animation profile the skin uses instead
+// of the weapon's own `anim`. Profile ids are implemented in core/viewmodel.js
+// (T4): standard, flourish, speed, tactical, heavy. T4 also adds grip anchors.
 //
 // `spreadDeg` is the half-angle of the pellet cone and only ever applies to
 // multi-pellet weapons — it decides how wide a shell's pattern is, and is
@@ -109,6 +122,11 @@ const DEG = Math.PI / 180;
 export const WEAPONS = {
   rifle: {
     id: "rifle",
+    class: "rifle",
+    anim: "standard",
+    skin: { id: "rifle_ember", material: { albedoTint: "#8a3b1e", pattern: "worn", metalness: 0.55, roughness: 0.45 }, anim: "tactical" },
+    burst: null,
+    spinUpMs: 0,
     model: "rifle",
     modelYaw: 90 * DEG,
     viewLength: 1.62,
@@ -161,6 +179,11 @@ export const WEAPONS = {
 
   carbine: {
     id: "carbine",
+    class: "rifle",
+    anim: "standard",
+    skin: { id: "carbine_glacier", material: { albedoTint: "#9fc3d9", pattern: "camo", metalness: 0.3, roughness: 0.6 }, anim: "speed" },
+    burst: null,
+    spinUpMs: 0,
     model: "carbine",
     modelYaw: 90 * DEG,
     viewLength: 1.55,
@@ -201,6 +224,11 @@ export const WEAPONS = {
 
   smg: {
     id: "smg",
+    class: "smg",
+    anim: "standard",
+    skin: { id: "smg_neon", material: { albedoTint: "#36e0c2", pattern: "stripe", metalness: 0.4, roughness: 0.35 }, anim: "flourish" },
+    burst: null,
+    spinUpMs: 0,
     model: "smg",
     modelYaw: 90 * DEG,
     viewLength: 1.3,
@@ -245,6 +273,11 @@ export const WEAPONS = {
 
   sniper: {
     id: "sniper",
+    class: "sniper",
+    anim: "standard",
+    skin: { id: "sniper_dune", material: { albedoTint: "#b89a63", pattern: "camo", metalness: 0.2, roughness: 0.75 }, anim: "tactical" },
+    burst: null,
+    spinUpMs: 0,
     model: "sniper",
     modelYaw: 90 * DEG,
     viewLength: 1.95,
@@ -282,6 +315,11 @@ export const WEAPONS = {
 
   shotgun: {
     id: "shotgun",
+    class: "shotgun",
+    anim: "standard",
+    skin: { id: "shotgun_oak", material: { albedoTint: "#6b4a2b", pattern: "wood", metalness: 0.1, roughness: 0.7 }, anim: "heavy" },
+    burst: null,
+    spinUpMs: 0,
     model: "shotgun",
     modelYaw: 90 * DEG,
     viewLength: 1.7,
@@ -312,6 +350,11 @@ export const WEAPONS = {
 
   breacher: {
     id: "breacher",
+    class: "shotgun",
+    anim: "standard",
+    skin: { id: "breacher_rust", material: { albedoTint: "#7a4a32", pattern: "worn", metalness: 0.6, roughness: 0.8 }, anim: "heavy" },
+    burst: null,
+    spinUpMs: 0,
     model: "breacher",
     modelYaw: 0,
     viewLength: 1.45,
@@ -342,6 +385,11 @@ export const WEAPONS = {
 
   pistol: {
     id: "pistol",
+    class: "pistol",
+    anim: "standard",
+    skin: { id: "pistol_ivory", material: { albedoTint: "#e8e2d4", pattern: "solid", metalness: 0.3, roughness: 0.4 }, anim: "flourish" },
+    burst: null,
+    spinUpMs: 0,
     model: "pistol",
     modelYaw: 90 * DEG,
     viewLength: 0.86,
@@ -378,6 +426,11 @@ export const WEAPONS = {
 
   revolver: {
     id: "revolver",
+    class: "pistol",
+    anim: "standard",
+    skin: { id: "revolver_gilded", material: { albedoTint: "#c9a24a", pattern: "engraved", metalness: 0.9, roughness: 0.25 }, anim: "flourish" },
+    burst: null,
+    spinUpMs: 0,
     model: "revolver",
     modelYaw: 180 * DEG,
     viewLength: 1.05,
@@ -409,11 +462,210 @@ export const WEAPONS = {
       mech: { hz: 2400, ms: 30, gain: 0.14, delayMs: 130 },
     },
   },
+
+  // --- Added in F2. Models reuse an existing .glb (with that file's modelYaw)
+  // until T3 ships their own; every other number is final.
+
+  // Viper: a burst handgun. One click fires three rounds 60ms apart; rpm
+  // gates bursts, not rounds. Low ADS error so a burst lands as a group.
+  pistol2: {
+    id: "pistol2",
+    class: "pistol",
+    anim: "standard",
+    skin: { id: "pistol2_venom", material: { albedoTint: "#5fbf3a", pattern: "hex", metalness: 0.4, roughness: 0.4 }, anim: "speed" },
+    model: "pistol",
+    modelYaw: 90 * DEG,
+    viewLength: 0.9,
+    viewOffsetY: 0.11,
+    fireMode: "burst",
+    burst: { count: 3, intervalMs: 60 },
+    spinUpMs: 0,
+    rpm: 240,
+    pellets: 1,
+    spreadDeg: 0,
+    magazine: 18,
+    reloadMs: 1700,
+    cycleMs: 0,
+    adsFov: 44,
+    accuracy: { hipDeg: 0.42, adsDeg: 0.06, bloomDeg: 0.6, maxBloomDeg: 1.8, recoverPerSec: 4.5 },
+    recoilPattern: [{ dx: 0.0008, dy: 0.012 }, { dx: -0.001, dy: 0.011 }, { dx: 0.0012, dy: 0.01 }],
+    kick: { back: 0.035, rise: 0.012, pitch: 0.17, roll: 0.03, settleMs: 120 },
+    sound: {
+      gain: 0.8,
+      drive: 0.38,
+      reverb: 0.4,
+      click: { hz: 6400, ms: 6, gain: 0.48 },
+      crack: { hz: 2800, hzEnd: 820, ms: 34, gain: 0.82, q: 0.95 },
+      body: { hz: 960, hzEnd: 260, ms: 80, gain: 0.74 },
+      punch: { hz: 160, hzEnd: 62, ms: 100, gain: 0.64 },
+      tail: { hz: 1500, hzEnd: 280, ms: 260, gain: 0.22 },
+      mech: { hz: 3300, ms: 20, gain: 0.18, delayMs: 30 },
+    },
+  },
+
+  // Hornet: the fastest gun in the range. Reloads quickest and blooms
+  // hardest; a touch worse than the SMG from the hip, a touch better aimed.
+  smg2: {
+    id: "smg2",
+    class: "smg",
+    anim: "standard",
+    skin: { id: "smg2_wasp", material: { albedoTint: "#f2c230", pattern: "stripe", metalness: 0.4, roughness: 0.4 }, anim: "speed" },
+    model: "smg",
+    modelYaw: 90 * DEG,
+    viewLength: 1.22,
+    viewOffsetY: 0,
+    fireMode: "auto",
+    burst: null,
+    spinUpMs: 0,
+    rpm: 1100,
+    pellets: 1,
+    spreadDeg: 0,
+    magazine: 25,
+    reloadMs: 1500,
+    cycleMs: 0,
+    adsFov: 42,
+    accuracy: { hipDeg: 0.36, adsDeg: 0.26, bloomDeg: 0.82, maxBloomDeg: 3.8, recoverPerSec: 9.0 },
+    recoilPattern: [
+      { dx: 0.0028, dy: 0.0088 }, { dx: 0.0045, dy: 0.0085 }, { dx: 0.0049, dy: 0.0082 },
+      { dx: 0.0037, dy: 0.0078 }, { dx: 0.0018, dy: 0.0075 }, { dx: 0.0006, dy: 0.0072 },
+      { dx: 0.0011, dy: 0.0069 }, { dx: 0.0028, dy: 0.0066 }, { dx: 0.0045, dy: 0.0062 },
+      { dx: 0.0049, dy: 0.0059 }, { dx: 0.0037, dy: 0.0056 }, { dx: 0.0018, dy: 0.0053 },
+      { dx: -0.0046, dy: 0.0049 }, { dx: -0.0041, dy: 0.0046 }, { dx: -0.0023, dy: 0.0043 },
+      { dx: -0.0006, dy: 0.0043 }, { dx: -0.0003, dy: 0.0043 }, { dx: -0.0015, dy: 0.0043 },
+      { dx: -0.0034, dy: 0.0043 }, { dx: -0.0046, dy: 0.0043 }, { dx: -0.0041, dy: 0.0043 },
+      { dx: -0.0023, dy: 0.0043 }, { dx: -0.0006, dy: 0.0043 }, { dx: -0.0003, dy: 0.0043 },
+      { dx: -0.0016, dy: 0.0043 },
+    ],
+    kick: { back: 0.032, rise: 0.009, pitch: 0.1, roll: 0.08, settleMs: 100 },
+    sound: {
+      gain: 0.68,
+      drive: 0.32,
+      reverb: 0.26,
+      click: { hz: 7000, ms: 4, gain: 0.42 },
+      crack: { hz: 3200, hzEnd: 980, ms: 24, gain: 0.74, q: 1.05 },
+      body: { hz: 1150, hzEnd: 330, ms: 52, gain: 0.62 },
+      punch: { hz: 180, hzEnd: 76, ms: 70, gain: 0.54 },
+      tail: { hz: 1700, hzEnd: 340, ms: 150, gain: 0.18 },
+      mech: { hz: 3700, ms: 16, gain: 0.15, delayMs: 22 },
+    },
+  },
+
+  // Warden: a semi-auto marksman rifle. Exact when aimed, but every shot
+  // adds heavy bloom, so a fast follow-up costs accuracy.
+  rifle2: {
+    id: "rifle2",
+    class: "rifle",
+    anim: "standard",
+    skin: { id: "rifle2_slate", material: { albedoTint: "#4f5b66", pattern: "solid", metalness: 0.7, roughness: 0.3 }, anim: "tactical" },
+    model: "rifle",
+    modelYaw: 90 * DEG,
+    viewLength: 1.75,
+    viewOffsetY: 0,
+    fireMode: "semi",
+    burst: null,
+    spinUpMs: 0,
+    rpm: 300,
+    pellets: 1,
+    spreadDeg: 0,
+    magazine: 15,
+    reloadMs: 2300,
+    cycleMs: 0,
+    adsFov: 26,
+    accuracy: { hipDeg: 0.65, adsDeg: 0.0, bloomDeg: 1.2, maxBloomDeg: 2.4, recoverPerSec: 3.0 },
+    recoilPattern: [{ dx: 0.001, dy: 0.026 }, { dx: -0.0015, dy: 0.025 }, { dx: 0.0012, dy: 0.024 }],
+    kick: { back: 0.075, rise: 0.022, pitch: 0.24, roll: 0.03, settleMs: 230 },
+    sound: {
+      gain: 1.05,
+      drive: 0.56,
+      reverb: 0.78,
+      click: { hz: 6600, ms: 9, gain: 0.66 },
+      crack: { hz: 2200, hzEnd: 520, ms: 70, gain: 1.05, q: 0.75 },
+      body: { hz: 680, hzEnd: 160, ms: 170, gain: 1.0 },
+      punch: { hz: 104, hzEnd: 38, ms: 220, gain: 0.95 },
+      tail: { hz: 1100, hzEnd: 160, ms: 760, gain: 0.46 },
+      mech: { hz: 3100, ms: 24, gain: 0.16, delayMs: 38 },
+    },
+  },
+
+  // Anvil: the belt-fed LMG, its own class. A 100-round belt and a long
+  // reload; it opens slow, spins up to full rate over the first second, and
+  // its pattern is the gentlest per shot in the range.
+  lmg: {
+    id: "lmg",
+    class: "lmg",
+    anim: "standard",
+    skin: { id: "lmg_iron", material: { albedoTint: "#3d4148", pattern: "worn", metalness: 0.8, roughness: 0.5 }, anim: "heavy" },
+    model: "rifle",
+    modelYaw: 90 * DEG,
+    viewLength: 1.85,
+    viewOffsetY: 0.02,
+    fireMode: "auto",
+    burst: null,
+    spinUpMs: 900,
+    rpm: 750,
+    pellets: 1,
+    spreadDeg: 0,
+    magazine: 100,
+    reloadMs: 5200,
+    cycleMs: 0,
+    adsFov: 34,
+    accuracy: { hipDeg: 0.55, adsDeg: 0.12, bloomDeg: 0.4, maxBloomDeg: 1.6, recoverPerSec: 4.0 },
+    recoilPattern: [
+      { dx: 0, dy: 0.0091 }, { dx: 0.0006, dy: 0.0086 }, { dx: 0.0012, dy: 0.0081 },
+      { dx: 0.0018, dy: 0.0077 }, { dx: 0.0024, dy: 0.0072 }, { dx: 0.0029, dy: 0.0068 },
+      { dx: 0.0034, dy: 0.0065 }, { dx: 0.0038, dy: 0.0061 }, { dx: 0.0042, dy: 0.0058 },
+      { dx: 0.0045, dy: 0.0055 }, { dx: 0.0047, dy: 0.0053 }, { dx: 0.0049, dy: 0.005 },
+      { dx: 0.005, dy: 0.0048 }, { dx: 0.005, dy: 0.0046 }, { dx: 0.0049, dy: 0.0044 },
+      { dx: 0.0048, dy: 0.0042 }, { dx: 0.0045, dy: 0.004 }, { dx: 0.0043, dy: 0.0038 },
+      { dx: 0.0039, dy: 0.0037 }, { dx: 0.0035, dy: 0.0035 }, { dx: 0.003, dy: 0.0034 },
+      { dx: 0.0025, dy: 0.0033 }, { dx: 0.0019, dy: 0.0032 }, { dx: 0.0013, dy: 0.0031 },
+      { dx: 0.0007, dy: 0.003 }, { dx: 0.0001, dy: 0.0029 }, { dx: -0.0005, dy: 0.0028 },
+      { dx: -0.0012, dy: 0.0027 }, { dx: -0.0018, dy: 0.0026 }, { dx: -0.0023, dy: 0.0025 },
+      { dx: -0.0029, dy: 0.0025 }, { dx: -0.0033, dy: 0.0024 }, { dx: -0.0038, dy: 0.0024 },
+      { dx: -0.0042, dy: 0.0023 }, { dx: -0.0045, dy: 0.0023 }, { dx: -0.0047, dy: 0.0022 },
+      { dx: -0.0049, dy: 0.0022 }, { dx: -0.005, dy: 0.0021 }, { dx: -0.005, dy: 0.0021 },
+      { dx: -0.0049, dy: 0.0021 }, { dx: -0.0048, dy: 0.002 }, { dx: -0.0046, dy: 0.002 },
+      { dx: -0.0043, dy: 0.002 }, { dx: -0.0039, dy: 0.0019 }, { dx: -0.0035, dy: 0.0019 },
+      { dx: -0.0031, dy: 0.0019 }, { dx: -0.0025, dy: 0.0019 }, { dx: -0.002, dy: 0.0019 },
+      { dx: -0.0014, dy: 0.0018 }, { dx: -0.0008, dy: 0.0018 }, { dx: -0.0002, dy: 0.0018 },
+      { dx: 0.0005, dy: 0.0018 }, { dx: 0.0011, dy: 0.0018 }, { dx: 0.0017, dy: 0.0018 },
+      { dx: 0.0023, dy: 0.0018 }, { dx: 0.0028, dy: 0.0017 }, { dx: 0.0033, dy: 0.0017 },
+      { dx: 0.0037, dy: 0.0017 }, { dx: 0.0041, dy: 0.0017 }, { dx: 0.0044, dy: 0.0017 },
+      { dx: 0.0047, dy: 0.0017 }, { dx: 0.0049, dy: 0.0017 }, { dx: 0.005, dy: 0.0017 },
+      { dx: 0.005, dy: 0.0017 }, { dx: 0.0049, dy: 0.0017 }, { dx: 0.0048, dy: 0.0017 },
+      { dx: 0.0046, dy: 0.0017 }, { dx: 0.0043, dy: 0.0017 }, { dx: 0.004, dy: 0.0017 },
+      { dx: 0.0036, dy: 0.0017 }, { dx: 0.0031, dy: 0.0017 }, { dx: 0.0026, dy: 0.0016 },
+      { dx: 0.0021, dy: 0.0016 }, { dx: 0.0015, dy: 0.0016 }, { dx: 0.0009, dy: 0.0016 },
+      { dx: 0.0002, dy: 0.0016 }, { dx: -0.0004, dy: 0.0016 }, { dx: -0.001, dy: 0.0016 },
+      { dx: -0.0016, dy: 0.0016 }, { dx: -0.0022, dy: 0.0016 }, { dx: -0.0027, dy: 0.0016 },
+      { dx: -0.0032, dy: 0.0016 }, { dx: -0.0037, dy: 0.0016 }, { dx: -0.0041, dy: 0.0016 },
+      { dx: -0.0044, dy: 0.0016 }, { dx: -0.0047, dy: 0.0016 }, { dx: -0.0048, dy: 0.0016 },
+      { dx: -0.005, dy: 0.0016 }, { dx: -0.005, dy: 0.0016 }, { dx: -0.005, dy: 0.0016 },
+      { dx: -0.0048, dy: 0.0016 }, { dx: -0.0046, dy: 0.0016 }, { dx: -0.0044, dy: 0.0016 },
+      { dx: -0.004, dy: 0.0016 }, { dx: -0.0036, dy: 0.0016 }, { dx: -0.0032, dy: 0.0016 },
+      { dx: -0.0027, dy: 0.0016 }, { dx: -0.0021, dy: 0.0016 }, { dx: -0.0016, dy: 0.0016 },
+      { dx: -0.001, dy: 0.0016 },
+    ],
+    kick: { back: 0.06, rise: 0.012, pitch: 0.12, roll: 0.04, settleMs: 170 },
+    sound: {
+      gain: 1.0,
+      drive: 0.52,
+      reverb: 0.66,
+      click: { hz: 5800, ms: 9, gain: 0.56 },
+      crack: { hz: 2100, hzEnd: 560, ms: 52, gain: 0.98, q: 0.8 },
+      body: { hz: 700, hzEnd: 170, ms: 140, gain: 0.98 },
+      punch: { hz: 112, hzEnd: 40, ms: 180, gain: 0.9 },
+      tail: { hz: 1150, hzEnd: 190, ms: 560, gain: 0.38 },
+      mech: { hz: 3000, ms: 22, gain: 0.17, delayMs: 30 },
+    },
+  },
 };
 
 // Display order for the weapon-select popup — roughly light to heavy, so
 // the grid reads as a progression rather than object-key order.
-export const WEAPON_ORDER = ["pistol", "revolver", "smg", "rifle", "carbine", "shotgun", "breacher", "sniper"];
+export const WEAPON_ORDER = [
+  "pistol", "pistol2", "revolver", "smg", "smg2", "rifle", "carbine", "rifle2", "lmg", "shotgun", "breacher", "sniper",
+];
 
 export const DEFAULT_WEAPON_ID = "rifle";
 
