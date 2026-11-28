@@ -37,30 +37,47 @@ export const ANIM_PROFILE_IDS = Object.keys(ANIM_PROFILES);
 
 const INSPECT_SEC = 1.6;
 
-// Rig size in the viewmodel's space. The guns are drawn `viewLength` units
-// long (a rifle is 1.62, ~1.8x life size), so the arms are scaled to match:
-// shoulder-to-wrist reach ~1.0, enough for a rifle's handguard.
-const ARM_SCALE = 2.6;
+// Rig size in the viewmodel's space. Guns are drawn at 2.4 units per real
+// metre (weapons.js viewLength; an AK is 2.11), so at 3.0 the rig's hand is
+// ~0.46 units ≈ 0.19 m — arms and guns share one scale (T15).
+const ARM_SCALE = 3.0;
 // Camera-space shoulders (x and y follow the FOV compensation like the gun).
-// In this space the gun is drawn ~1.8x life size, so the shoulders sit below
-// the hip-held gun: the arms come up to it, never down onto it.
+// The shoulders sit below the hip-held gun: the arms come up to it, never
+// down onto it.
 // The left shoulder is forward: a shooter stands bladed to the gun.
-const SHOULDER = { R: new THREE.Vector3(0.4, -0.95, 0.05), L: new THREE.Vector3(-0.3, -0.95, -0.3) };
-// Where each elbow bends toward (camera space): down and out.
-const POLE = { R: new THREE.Vector3(1, -0.7, 0.1), L: new THREE.Vector3(-1, -0.7, 0.1) };
-// Out of reach, a shoulder slides toward the hand instead of the wrist
-// tearing off the forearm; it is out of frame, so the slide is never seen.
-const REACH = 0.985;
+const SHOULDER = { R: new THREE.Vector3(0.45, -1.4, 0.1), L: new THREE.Vector3(-0.35, -1.4, -0.1) };
+// (T15) A held gun keeps the elbows bent: each shoulder sits this fraction of
+// the arm's full reach from its wrist (≈ 110° at the elbow), in the direction
+// of its nominal camera-space spot. A fixed shoulder left the support arm
+// nearly straight, which read as one long upper arm folding at the wrist.
+const ARM_EXTENSION = 0.82;
+// Support-hand path smoothing (seconds to ~63%): reload keys and the return to
+// the grip ease in instead of stepping.
+const HAND_SMOOTH_SEC = 0.06;
 // A wrist bends ~70° at most and looks strained well before that; past this
 // angle from its rest line the forearm is turned toward the hand instead and
 // the elbow and (off-screen) shoulder move to follow (human report
 // 2026-11-28: handgun arms folded into a "valley" at the wrist).
 const WRIST_MAX = THREE.MathUtils.degToRad(28);
+// Where each forearm comes FROM, seen from the wrist, in the gun's frame
+// (x right, y up, +z toward the shooter). T15.
+const FOREARM_FROM = {
+  trigger: new THREE.Vector3(0.7, -0.45, 0.6), // long guns: behind, out to the right, a little below (elbow out)
+  handgun: new THREE.Vector3(0.3, -0.8, 0.5), // two-handed handgun hold: the strong arm rises from below
+  side: new THREE.Vector3(-0.45, -0.85, 0.3), // pistol support: below-left
+  under: new THREE.Vector3(-0.55, -0.8, 0.25), // handguard support: below-left, a little behind
+};
 // And the elbow is never folded tighter than this (interior angle): a held
 // gun keeps the arm open; the shoulder swings back instead.
 const ELBOW_MIN = THREE.MathUtils.degToRad(105);
+// Hand seating at fit (T15): back a hand off its contact in SEAT_STEP steps
+// (gun frame units, ≈ 1 cm on a rifle) while more than SEAT_INSIDE of its skin
+// is inside the gun.
+const SEAT_INSIDE = 0.08;
+const SEAT_STEP = 0.004;
+const SEAT_STEPS = 10;
 // Air left between palm and gun so the skin does not z-fight the surface.
-const PALM_GAP = 0.004;
+const PALM_GAP = 0.012;
 
 // Grip placements (weapons.js `grips.<hand>.kind`). `normal` is the palm
 // normal in the gun's frame (x right, y up, −Z muzzle): the ray that finds the
@@ -160,7 +177,9 @@ export class Hands {
       o.frustumCulled = false;
       // The exported material has no PBR block, which glTF reads as fully
       // metallic (black chrome under the viewmodel light). Matte skin instead.
-      o.material = new THREE.MeshStandardMaterial({ color: 0xc09078, roughness: 0.78, metalness: 0 });
+      // (T15) A little sheen and a warm floor so folds read as form, not as a
+      // flat cut-out (human: no shading made the arm look broken).
+      o.material = new THREE.MeshStandardMaterial({ color: 0xc69478, roughness: 0.62, metalness: 0, emissive: 0x1a0c08 });
       o.castShadow = false;
       o.receiveShadow = false;
     });
@@ -175,6 +194,14 @@ export class Hands {
     root.visible = false;
     this.camera.add(root);
     this.root = root;
+    // (T15) Key light for the arms (and the gun), from above-left and ahead. The
+    // camera is in the range's scene, so this lights anything near the player:
+    // kept weak and short (≈0.35 on the held gun, < 0.08 on the floor 1.9 m
+    // below it, nothing on targets) rather than a separate render pass.
+    const key = new THREE.PointLight(0xfff0e6, 1.4, 2.2, 2);
+    key.position.set(-0.5, 0.3, -0.3);
+    this.camera.add(key);
+    this.keyLight = key;
   }
 
   // Bind-pose facts the solver needs, in rig units: bone lengths, the palm
@@ -238,6 +265,7 @@ export class Hands {
     this.holder = holder;
     const grips = this.weapon?.grips;
     this.grip = null;
+    this.smooth = null; // a new gun: snap to its grips, do not ease from the last one
     if (!this.root || !gunMesh || !grips) return;
     // Children too: a freshly cloned gun has no world matrix yet.
     holder.updateWorldMatrix(true, true);
@@ -262,7 +290,19 @@ export class Hands {
       // toward +x `yaw` degrees and rolled `roll` degrees about the barrel.
       const rake = THREE.MathUtils.degToRad(g.rake ?? 0);
       const yaw = THREE.MathUtils.degToRad(g.yaw ?? 0);
-      const fingers = new THREE.Vector3(Math.sin(yaw) * Math.cos(rake), -Math.sin(rake), -Math.cos(yaw) * Math.cos(rake));
+      // The whole hand turns about the vertical by `yaw` (positive = fingers
+      // toward +x), palm included (T15): a trigger hand yawed in brings its
+      // forearm up beside the stock instead of through it.
+      const fingers = new THREE.Vector3(0, -Math.sin(rake), -Math.cos(rake)).applyAxisAngle(Y, -yaw);
+      normal.applyAxisAngle(Y, -yaw);
+      // `pitch` (deg) tips the hand fingers-up about the gun's x axis: a support
+      // hand under a handguard is cupped from below, so its forearm rises to it
+      // at an angle instead of running back along (and through) the gun (T15).
+      if (g.pitch) {
+        const pitch = THREE.MathUtils.degToRad(g.pitch);
+        normal.applyAxisAngle(X, pitch);
+        fingers.applyAxisAngle(X, pitch);
+      }
       if (g.roll) normal.applyAxisAngle(Z, THREE.MathUtils.degToRad(-g.roll));
       // Rays travel along x (the sides): the source models are closed on
       // their sides but some leave a handguard's underside open, so a palm-up
@@ -291,12 +331,54 @@ export class Hands {
       const hit = Boolean(contact);
       contact ??= anchor.clone();
       contact.addScaledVector(normal, -PALM_GAP - (g.gap ?? 0));
-      this.grip[s] = { contact, normal, fingers, curl: CURLS[g.curl ?? g.kind] ?? CURLS.open, hit };
+      const kind = g.kind === "trigger" && this.weapon.class === "pistol" ? "handgun" : g.kind;
+      this.grip[s] = { kind, contact, normal, fingers, curl: CURLS[g.curl ?? g.kind] ?? CURLS.open, hit };
     }
     // Fingers close on the gun itself (human report 2026-11-28: the support
     // hand looked like the gun was resting on it, not held).
     this._wrapFingers(gunMesh);
+    // Seat each hand (T15): if more than SEAT_INSIDE of its skin is inside the
+    // gun after the fingers closed, back the palm off along its normal a step
+    // and close the fingers again — a hand resting on the grip, not sunk into it.
+    for (const s of ["R", "L"]) {
+      const g = this.grip[s];
+      if (!g) continue;
+      for (let i = 0; i < SEAT_STEPS && this._insideShare(gunMesh, s) > SEAT_INSIDE; i++) {
+        g.contact.addScaledVector(g.normal, -SEAT_STEP);
+        g.curl = CURLS[grips[s === "R" ? "right" : "left"].curl ?? grips[s === "R" ? "right" : "left"].kind] ?? CURLS.open;
+        this._wrapFingers(gunMesh);
+      }
+    }
     for (const [m, side] of sides) m.side = side;
+  }
+
+  // Share of this hand's skin (vertices mostly on hand/finger bones) that is
+  // inside the gun: odd count of crossings along +x (materials double-sided
+  // by the caller).
+  _insideShare(gunMesh, s) {
+    this.pose(1);
+    const mesh = this.mesh;
+    mesh.skeleton.update();
+    mesh.updateMatrixWorld(true);
+    const bones = mesh.skeleton.bones;
+    const own = (i) => /^(hand|palm_|f_|thumb)/.test(bones[i].name) && bones[i].name.endsWith(s) && !/control/.test(bones[i].name);
+    const si = mesh.geometry.attributes.skinIndex;
+    const sw = mesh.geometry.attributes.skinWeight;
+    const ray = new THREE.Raycaster();
+    const v = new THREE.Vector3();
+    const dir = new THREE.Vector3(1, 0, 0);
+    let total = 0;
+    let inside = 0;
+    for (let i = 0; i < si.count; i += 5) {
+      let w = 0;
+      for (let k = 0; k < 4; k++) if (own(si.getComponent(i, k))) w += sw.getComponent(i, k);
+      if (w < 0.5) continue;
+      total++;
+      mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+      ray.set(v, dir);
+      if (ray.intersectObject(gunMesh, true).length % 2 === 1) inside++;
+    }
+    return total ? inside / total : 0;
   }
 
   // Curls each finger joint, base to tip, until its segment touches the gun:
@@ -308,7 +390,7 @@ export class Hands {
     this.pose(1);
     const ray = new THREE.Raycaster();
     const scale = this.rig.scale.x / this.baseScale; // world units per rig unit
-    const margin = 0.012 * scale; // finger skin radius, with a little air
+    const margin = 0.02 * scale; // finger skin radius, with a little air
     const STEP = 0.08;
     const MAX = [1.5, 1.7, 1.25];
     const TRIGGER_MAX = [0.45, 0.8, 0.6];
@@ -346,7 +428,9 @@ export class Hands {
           };
           const max = s === "R" && f === "index" ? TRIGGER_MAX[i] : MAX[i];
           // Already inside the gun at rest: open the joint until it is clear.
-          while (angles[i] - STEP >= -0.6 && touches()) {
+          // Fingers may straighten only slightly; a thumb can swing well out of the
+          // palm (abduction), which looks natural (T15).
+          while (angles[i] - STEP >= (f === "thumb" ? -1.0 : -0.35) && touches()) {
             angles[i] -= STEP;
             bone.quaternion.copy(base[i]).multiply(_q.setFromAxisAngle(X, angles[i]));
           }
@@ -396,7 +480,7 @@ export class Hands {
   // `fovScale` is the viewmodel's FOV compensation. `override` optionally
   // replaces a hand's target: { L: { contact, normal, fingers, curl } } in
   // holder space (the reload choreography drives the support hand with it).
-  pose(fovScale, override = null) {
+  pose(fovScale, override = null, dt = 0) {
     if (!this.root) return;
     this.root.visible = Boolean(this.grip) && !this.hidden;
     if (!this.root.visible) return;
@@ -412,8 +496,9 @@ export class Hands {
     const holderQ = this.holder.getWorldQuaternion(new THREE.Quaternion());
     const camInv = this.camera.matrixWorld;
     for (const s of ["R", "L"]) {
-      const g = override?.[s] ?? this.grip[s];
+      let g = override?.[s] ?? this.grip[s];
       if (!g) continue;
+      g = this._smoothed(s, g, dt);
       const b = this.bones[s];
       const handQ = frameQuaternion(g.normal, g.fingers, new THREE.Quaternion()).premultiply(holderQ);
       const contactW = g.contact.clone().applyMatrix4(this.holder.matrixWorld);
@@ -424,41 +509,33 @@ export class Hands {
       const shoulder = this.camera.localToWorld(new THREE.Vector3(sh.x * fovScale, sh.y * fovScale, sh.z));
       const a = b.upperLen * scale;
       const c = b.foreLen * scale;
-      const toWrist = wrist.clone().sub(shoulder);
-      const excess = toWrist.length() - (a + c) * REACH;
-      if (excess > 0) shoulder.addScaledVector(toWrist.normalize(), excess);
+      // Keep the elbow bent: the shoulder sits ARM_EXTENSION of the full reach
+      // from the wrist, toward its nominal spot.
+      const fromWrist = shoulder.clone().sub(wrist).normalize();
+      shoulder.copy(wrist).addScaledVector(fromWrist, (a + c) * ARM_EXTENSION);
 
-      // Two-bone IK: the elbow on the circle where both bones meet, toward the pole.
-      const d = Math.min(wrist.distanceTo(shoulder), a + c - 1e-5);
-      const axis = wrist.clone().sub(shoulder).normalize();
-      const along = (a * a - c * c + d * d) / (2 * d);
-      const h = Math.sqrt(Math.max(0, a * a - along * along));
-      const pole = POLE[s].clone().transformDirection(camInv);
-      pole.addScaledVector(axis, -pole.dot(axis)).normalize();
-      let elbow = shoulder.clone().addScaledVector(axis, along).addScaledVector(pole, h);
-
-      // Wrist limit: keep the forearm within WRIST_MAX of the hand's rest
-      // line; the elbow sits behind the wrist on that line and the shoulder,
-      // off screen, swings to stay one upper arm away from it.
-      const rest = b.restFore.clone().applyQuaternion(handQ);
-      const fore = wrist.clone().sub(elbow).normalize();
+      // Forearm first (T15): each grip kind has a direction its forearm comes
+      // from, in the gun's frame — the support arm from under-left-behind, the
+      // trigger arm from beside the stock — taken as far as the wrist allows
+      // (WRIST_MAX from the hand's rest line). Solving the elbow from a shoulder
+      // instead let the forearm run back along the gun and through it.
+      const rest = b.restFore.clone().applyQuaternion(handQ); // elbow→wrist when the wrist is straight
+      const hint = (FOREARM_FROM[g.kind] ?? FOREARM_FROM.under).clone().applyQuaternion(holderQ).negate().normalize();
+      const fore = hint.clone();
       const bend = fore.angleTo(rest);
       if (bend > WRIST_MAX) {
-        const toward = new THREE.Quaternion().setFromUnitVectors(fore, rest);
-        fore.applyQuaternion(new THREE.Quaternion().slerp(toward, (bend - WRIST_MAX) / bend));
-        elbow = wrist.clone().addScaledVector(fore, -c);
-        const up = shoulder.clone().sub(elbow).normalize();
-        // Interior angle between the upper arm (elbow→shoulder) and the
-        // forearm (elbow→wrist, i.e. `fore`): open it to ELBOW_MIN by turning
-        // the upper arm away from the forearm.
-        const open = up.angleTo(fore);
-        if (open < ELBOW_MIN) {
-          const back = fore.clone().negate();
-          const t = (ELBOW_MIN - open) / Math.max(1e-6, Math.PI - open);
-          up.applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(up, back), t));
-        }
-        shoulder.copy(elbow).addScaledVector(up, a);
+        fore.copy(rest).applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(rest, hint), WRIST_MAX / bend));
       }
+      const elbow = wrist.clone().addScaledVector(fore, -c);
+      // Upper arm toward the nominal shoulder, kept open at the elbow.
+      const up = shoulder.clone().sub(elbow).normalize();
+      const open = up.angleTo(fore);
+      if (open < ELBOW_MIN) {
+        const back = fore.clone().negate();
+        const t = (ELBOW_MIN - open) / Math.max(1e-6, Math.PI - open);
+        up.applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(up, back), t));
+      }
+      shoulder.copy(elbow).addScaledVector(up, a);
       // Move the clavicle so the upper arm's head lands on the shoulder.
       const head = b.upper.getWorldPosition(new THREE.Vector3());
       const clavW = b.clavicle.getWorldPosition(new THREE.Vector3()).add(shoulder.clone().sub(head));
@@ -482,12 +559,42 @@ export class Hands {
       ctrlLocal.decompose(b.control.position, b.control.quaternion, _v);
 
       // Fingers. An override may name a preset instead of passing one.
-      const curl = (typeof g.curl === "string" ? CURLS[g.curl] : g.curl) ?? CURLS.open;
+      const curl = g.curl;
       for (const f of FINGERS) b.fingers[f].forEach((bone, i) => bone.quaternion.multiply(_q.setFromAxisAngle(X, curl[f][i])));
       b.fingers.thumb.forEach((bone, i) => bone.quaternion.multiply(_q.setFromAxisAngle(X, curl.thumb[i])));
       b.fingers.thumb[0].quaternion.multiply(_q.setFromAxisAngle(Z, (s === "R" ? -1 : 1) * curl.thumbOut));
     }
     this.root.updateMatrixWorld(true);
+  }
+
+  // Eases a hand's target (holder space, so it stays attached to the gun)
+  // toward `g`: contact, palm normal, finger direction and finger curls.
+  // dt = 0 (tests, equip) snaps.
+  _smoothed(s, g, dt) {
+    const curlOf = (c) => (typeof c === "string" ? CURLS[c] : c) ?? CURLS.open;
+    const target = { contact: g.contact, normal: g.normal, fingers: g.fingers, curl: curlOf(g.curl) };
+    this.smooth ??= {};
+    const prev = this.smooth[s];
+    if (!prev || dt <= 0) {
+      this.smooth[s] = {
+        kind: g.kind,
+        contact: target.contact.clone(), normal: target.normal.clone(), fingers: target.fingers.clone(),
+        curl: JSON.parse(JSON.stringify(target.curl)),
+      };
+      return this.smooth[s];
+    }
+    const k = 1 - Math.exp(-dt / HAND_SMOOTH_SEC);
+    prev.kind = g.kind;
+    prev.contact.lerp(target.contact, k);
+    // A (near-)opposite direction cannot be lerped (it never turns, or passes
+    // through zero): snap it instead (T15-r1 S-4).
+    for (const key of ["normal", "fingers"]) {
+      if (prev[key].dot(target[key]) < -0.9) prev[key].copy(target[key]);
+      else prev[key].lerp(target[key], k).normalize();
+    }
+    for (const f of [...FINGERS, "thumb"]) prev.curl[f] = prev.curl[f].map((v, i) => v + (target.curl[f][i] - v) * k);
+    prev.curl.thumbOut += (target.curl.thumbOut - prev.curl.thumbOut) * k;
+    return prev;
   }
 
   // World positions of a few bones, for tools/debug_hands.js.

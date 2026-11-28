@@ -434,7 +434,9 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
           belowTop: viewMagBox.max.y <= regionTop + MAG_TOL,
           bottomOk: viewMagBox.min.y <= regionBottom + MAG_TOL &&
             viewMagBox.min.y >= regionBottom - 0.05 - MAG_TOL,
-          sized: size.x > 0.02 && size.y > 0.02 && size.z > 0.02,
+          // The 0.02 minimum was measured in F4's widened frame; T15 removed the widening, so the same physical
+          // minimum is 0.02 / (that weapon's old viewWidth): 1.4 for rifle2/sniper, 1 for the pistols (T15-r1 MF-1).
+          sized: size.x > 0.02 / ({ rifle2: 1.4, sniper: 1.4 }[id] ?? 1) && size.y > 0.02 && size.z > 0.02,
           gunX: [viewBox.min.x, viewBox.max.x].map((n) => +n.toFixed(4)),
           magX: [viewMagBox.min.x, viewMagBox.max.x].map((n) => +n.toFixed(4)),
           top: +viewMagBox.max.y.toFixed(4), bottom: +viewMagBox.min.y.toFixed(4),
@@ -497,7 +499,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
         `top ${m?.top}, receiver ${m?.regionTop}`);
       check(`${id}: generated magazine bottom is within 0.05 below the source bottom`,
         Boolean(m && m.bottomOk), `bottom ${m?.bottom}, source ${m?.regionBottom}, n ${m?.regionN}, z ${JSON.stringify(m?.z)}`);
-      check(`${id}: generated magazine width/height/length > 0.02`, Boolean(m && m.sized),
+      check(`${id}: generated magazine width > 0.02 (pre-T15 view frame), height/length > 0.02`, Boolean(m && m.sized),
         JSON.stringify(m?.size));
     }
     check(`${id}: v2 materials stay PBR`, r.pbr, `${r.meshes} meshes`);

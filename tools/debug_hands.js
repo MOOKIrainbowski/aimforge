@@ -107,8 +107,14 @@ function check(label, condition, detail) {
         const foreEnd = new THREE.Vector3(0, b.foreLen * scale, 0).applyQuaternion(foreQ).add(b.fore.getWorldPosition(new THREE.Vector3()));
         wristGap[s] = foreEnd.distanceTo(handP) / (b.foreLen * scale);
       }
-      // Hand vertices inside the gun: odd ray-crossing count along +x.
+      // Hand vertices inside the gun: odd ray-crossing count along +x. The gun's
+      // materials are one-sided, so a ray from outside would count the face it
+      // enters and skip the one it leaves (always odd): test double-sided (T15).
       const ray = new THREE.Raycaster();
+      const sides = [];
+      vm.currentMesh.traverse((o) => {
+        if (o.isMesh) for (const m of [o.material].flat()) { sides.push([m, m.side]); m.side = THREE.DoubleSide; }
+      });
       const hip = verts();
       const handVerts = hip.filter((x) => x.hand);
       let inside = 0;
@@ -116,6 +122,14 @@ function check(label, condition, detail) {
         ray.set(p, new THREE.Vector3(1, 0, 0));
         if (ray.intersectObject(vm.currentMesh, true).length % 2 === 1) inside++;
       }
+      // T15 (human): the arms must not pass through the gun either.
+      const armVerts = hip.filter((x) => !x.hand);
+      let armInside = 0;
+      for (const { p } of armVerts) {
+        ray.set(p, new THREE.Vector3(1, 0, 0));
+        if (ray.intersectObject(vm.currentMesh, true).length % 2 === 1) armInside++;
+      }
+      for (const [m, side] of sides) m.side = side;
       const handsShare = handVerts.filter(({ p }) => onScreen(p)).length / Math.max(1, handVerts.length);
       // Joint angles (T9 human feedback; T9-r1 S-1): wrist bend from the
       // forearm's rest line, elbow interior angle.
@@ -161,7 +175,7 @@ function check(label, condition, detail) {
       vm.update(0);
       return {
         visible: hands.root.visible, hit: [g.R.hit, g.L.hit], palmGap, wristGap,
-        insideShare: inside / Math.max(1, handVerts.length), handsShare, sL, sR, inLens, radius, joints,
+        insideShare: inside / Math.max(1, handVerts.length), armInsideShare: armInside / Math.max(1, armVerts.length), handsShare, sL, sR, inLens, radius, joints,
         reloadMove: before.distanceTo(during) / vm.weapon.viewLength,
       };
     }, id);
@@ -172,6 +186,7 @@ function check(label, condition, detail) {
     const j = r.joints;
     check(`${id}: wrists bend ≤ 30° and elbows open ≥ 104°`,
       Math.max(j.L.wrist, j.R.wrist) <= 30 && Math.min(j.L.elbow, j.R.elbow) >= 104, fmt(j));
+    check(`${id}: arm vertices inside the gun under 2%`, r.armInsideShare < 0.02, `${(r.armInsideShare * 100).toFixed(1)}%`);
     check(`${id}: hand vertices inside the gun under 12%`, r.insideShare < 0.12, `${(r.insideShare * 100).toFixed(1)}%`);
     check(`${id}: hands drawn on screen at hip`, r.handsShare >= 0.2, `${(r.handsShare * 100).toFixed(0)}% of hand vertices in frame`);
     check(`${id}: ADS — no visible arm vertex inside the ${r.radius === 0.44 ? "scope lens" : "crosshair zone"} (r ${r.radius})`, r.inLens === 0, `${r.inLens} vertices`);

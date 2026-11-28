@@ -47,6 +47,7 @@ const FACING = {
   down: { normal: [0, -1, 0], fingers: [0.3, 0, -1], curl: "side" }, // palm down on top
   right: { normal: [1, 0, 0], fingers: [0, -0.2, -1], curl: "side" }, // left palm on the gun's left side
   open: { normal: [0, 1, 0], fingers: [0.2, 0.3, -1], curl: "open" }, // empty hand in the air
+  pinch: { normal: [-0.4, -0.9, 0], fingers: [-0.2, 0, -1], curl: "side" }, // right hand on a bolt handle from above-right
 };
 
 // Where the support hand reaches while it is away from the gun (off frame).
@@ -85,10 +86,14 @@ const BOLT_MAG = {
     mag: { move: MAG.parts.mag.move.map(([t, v]) => [t * 0.92, v]), show: [[0, 1], [0.34, 0], [0.37, 1]] },
     bolt: { turnZ: [[0, 0], [0.7, 0], [0.74, -1.0], [0.86, -1.0], [0.9, 0]], move: [[0, [0, 0, 0]], [0.74, [0, 0, 0]], [0.8, [0, 0, 0.1]], [0.86, [0, 0, 0]]] },
   },
+  // The support hand swaps the magazine; the strong hand works the bolt, as a
+  // shooter does (T15: the left arm used to cross the whole gun to reach it).
   left: [
     [0, "grip"], [0.1, "mag", "up"], [0.28, "mag", "up"], [0.35, "away", "open"],
-    [0.39, "mag", "up"], [0.59, "mag", "up"], [0.68, "bolt", "down"], [0.74, "bolt", "down"],
-    [0.8, "bolt", "down", [0, 0, 0.1]], [0.86, "bolt", "down"], [0.92, "grip"], [1, "grip"],
+    [0.39, "mag", "up"], [0.59, "mag", "up"], [0.66, "grip"], [1, "grip"],
+  ],
+  right: [
+    [0, "grip"], [0.64, "grip"], [0.7, "bolt", "pinch"], [0.86, "bolt", "pinch"], [0.93, "grip"], [1, "grip"],
   ],
 };
 
@@ -316,34 +321,41 @@ export class ReloadRig {
     const gun = {};
     for (const ch of ["tilt", "roll", "yaw", "dx", "dy", "dz"]) gun[ch] = sample(k.gun?.[ch], t) ?? 0;
 
-    // Support hand: the two keys around t, each resolved where its anchor is now.
-    const keys = k.left;
-    let i = 1;
-    while (i < keys.length - 1 && keys[i][0] < t) i++;
-    const resolve = ([, anchor, facing, offset]) => {
-      const contact = this._anchor(anchor);
-      if (offset) contact.add(new THREE.Vector3(...offset));
-      if (anchor === "grip" || !facing) {
-        const g = this.grip?.L;
-        return { contact, normal: g?.normal ?? new THREE.Vector3(0, 1, 0), fingers: g?.fingers ?? new THREE.Vector3(0, 0, -1), curl: g?.curl ?? null };
-      }
-      const f = FACING[facing];
-      return { contact, normal: new THREE.Vector3(...f.normal), fingers: new THREE.Vector3(...f.fingers), curl: f.curl };
+    // Each hand's track: the two keys around t, each resolved where its anchor
+    // is now. The support hand always has one; the strong hand only when the
+    // kind gives it one (boltMag), else it stays on its grip.
+    const track = (keys, side) => {
+      let i = 1;
+      while (i < keys.length - 1 && keys[i][0] < t) i++;
+      const own = this.grip?.[side];
+      const resolve = ([, anchor, facing, offset]) => {
+        // The support grip may ride a part (the pump), so it resolves through the anchors.
+        const contact = anchor === "grip" && side === "R" && own ? own.contact.clone() : this._anchor(anchor);
+        if (offset) contact.add(new THREE.Vector3(...offset));
+        if (anchor === "grip" || !facing) {
+          return { contact, normal: own?.normal ?? new THREE.Vector3(0, 1, 0), fingers: own?.fingers ?? new THREE.Vector3(0, 0, -1), curl: own?.curl ?? null };
+        }
+        const f = FACING[facing];
+        return { contact, normal: new THREE.Vector3(...f.normal), fingers: new THREE.Vector3(...f.fingers), curl: f.curl };
+      };
+      const a = resolve(keys[i - 1]);
+      const b = resolve(keys[i]);
+      const span = keys[i][0] - keys[i - 1][0];
+      const w = smooth(Math.min(1, Math.max(0, span > 0 ? (t - keys[i - 1][0]) / span : 1)));
+      const mix = (u, v) => {
+        const r = u.clone().lerp(v, w);
+        return r.lengthSq() < 0.04 ? v.clone() : r.normalize();
+      };
+      return {
+        kind: own?.kind,
+        contact: a.contact.lerp(b.contact, w),
+        normal: mix(a.normal, b.normal),
+        fingers: mix(a.fingers, b.fingers),
+        curl: w < 0.5 ? a.curl : b.curl,
+      };
     };
-    const a = resolve(keys[i - 1]);
-    const b = resolve(keys[i]);
-    const span = keys[i][0] - keys[i - 1][0];
-    const w = smooth(Math.min(1, Math.max(0, span > 0 ? (t - keys[i - 1][0]) / span : 1)));
-    const mix = (u, v) => {
-      const r = u.clone().lerp(v, w);
-      return r.lengthSq() < 0.04 ? v.clone() : r.normalize();
-    };
-    const left = {
-      contact: a.contact.lerp(b.contact, w),
-      normal: mix(a.normal, b.normal),
-      fingers: mix(a.fingers, b.fingers),
-      curl: w < 0.5 ? a.curl : b.curl,
-    };
-    return { gun, left };
+    const left = track(k.left, "L");
+    const right = k.right ? track(k.right, "R") : null;
+    return { gun, left, right };
   }
 }
