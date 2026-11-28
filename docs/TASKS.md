@@ -48,6 +48,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-29 | - | cleanup + rule | human: delete unused code/folders → removed merged worktrees aimforge-f4/f5/t9/t13 + branches, tools/debug_aimonsite.js, debug_visual.js, debug_visual_light.js (manual-only, not in SUITE), ignored tools/*.png. aimforge-fix2 still held by an old reviewer http.server 8181 (kill denied by policy; human to run). New rule in AGENTS.md: features developed in place in aimforge after a git-archive snapshot in backups/ (git-ignored); T10–T12 finish in their worktrees, then those go too
 2026-11-29 | T11 | r3 CR | island split fixed the rifle only; fused mags (smg/smg2/carbine) still shard, rifle2/sniper/pistol 'mag' = stock/grip chunks → boolean cuts for exposed mags, generated mags for pistols and bolt rifles (docs/reviews/T11-r3.md, in the T11 worktree)
 2026-11-29 | T12 | r2 CR | slabs and single colour fixed; floating muzzle devices → codex t1m
 2026-11-29 | T9,F5,T13 | →MERGED | reviewer2: T9 r1 approve, F5 r2 approve (r1 MF stale skin race fixed + regression), T13 r2 approve; main lint 98/98, suite 32/32 after T9. T10 r1 approve → waits for T11. t1v killed (stuck on a human-only dialog); reviews now print reports in chat, lead saves them
