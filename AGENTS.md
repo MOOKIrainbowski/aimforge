@@ -33,6 +33,9 @@ Project notes:
   Desktop: `desktop/` wraps the same `core/` (copy built by `tools/build_desktop_shell.js`).
 - `core/weapons.js` is the single source of truth for every weapon (model, fire rules, accuracy, recoil, sound, view).
 - `conversation.md` is the pre-kit session history (read-only archive). New records go to `docs/PLAN.md` and `docs/TASKS.md`.
+- Browser harnesses MUST import Playwright via `require("./playwright")` (tools/playwright.js), never `require("playwright")`
+  directly: real pointer lock in headless Chromium clips the developer's mouse to a corner of the screen.
+- `/vendor/` is served immutable for a year (vercel.json): never replace a vendor file in place; give it a new name.
 - Third-party assets MUST be CC0 (or a licence that needs no permission); record source + licence in `vendor/CREDITS.md`.
 
 ---
