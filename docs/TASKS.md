@@ -12,7 +12,9 @@ controller: herdr-core desktop app, CLI C:\Users\hanse\AppData\Local\Programs\he
 #   herdr agent list → hc ls | agent prompt → hc send <t> "<text>" (+ hc keys <t> enter)
 #   agent read → hc read <t> [--lines N] | agent wait → hc wait <t> | send-keys esc → hc keys <t> esc
 #   new pane+agent → hc run --bg --name <role> --cwd <dir> --outlive-parent --no-notify <cli>
-#   (check whether hc run can set AGENT_ROLE / env before the next batch; record the answer here)
+#   hc run has no --env flag (only --label): set the role through the launched shell, e.g.
+#   hc run --bg --name worker-a --cwd <DIR> ... powershell -NoProfile -Command "$env:AGENT_ROLE='worker-a'; $env:OPENCODE_DISABLE_CLAUDE_CODE_PROMPT='1'; opencode"
+#   tools found 2026-11-29: herdr 0.9.5 CLI, opencode, codex, agy, claude; jq NOT installed (parse JSON with node)
 herdr_kinds: { opencode: opencode, codex: codex, agy: agy, claude: claude }   # verify at next batch start
 agents:                 # name → active tool → terminal → cwd (none live for a task right now)
   lead:        { tool: claude,   term: t1k, cwd: "<REPO>" }
