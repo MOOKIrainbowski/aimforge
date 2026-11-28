@@ -13,6 +13,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
   lead:     { term: t1k, kind: claude-code }
   reviewer: { term: t1n, kind: opencode, note: "codex t1m hit its usage limit 2026-11-28 (until 2026-12-15); opencode (different model from lead) reviews, one task at a time between its worker tasks" }
   worker-a: { term: t1n, kind: opencode, note: "only worker; also acts as reviewer" }
+  worker-b: { term: t1r, kind: opencode, cwd: C:UsershanseOneDriveDesktopaimforge-t5, note: "started by lead via hc run --name worker-b" }
   research: { term: t1q, kind: antigravity, note: "human re-logged in 2026-11-28 (other account, Starter quota); usable; also reviews (Gemini = different vendor)" }
 ```
 
@@ -36,6 +37,7 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | T5 | ASSIGNED→IN_PROGRESS | owner worker-b = new opencode t1r in aimforge-t5
 2026-11-28 | T3 | TODO→IN_PROGRESS | owner changed worker-a→lead (Blender + procedural PBR)
 2026-11-28 | T5 | TODO→ASSIGNED | owner changed worker-b→worker-a (opencode t1n, only worker)
 2026-11-28 | F1,F2 | →MERGED | main 57713d3: lint 85/85, test 25/25 (F1-r2 approve by antigravity)
