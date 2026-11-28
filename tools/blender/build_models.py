@@ -144,31 +144,94 @@ def attach_pivot(name, pivot, part_objs):
     bpy.context.view_layer.update()
     return empty
 
+def face_components(o):
+    """Face indices grouped by shared vertices. These are low-poly models with
+    hundreds of loose quads; a component is the smallest unit that can move
+    without duplicating a shared vertex (which would recalculate corner normals
+    and visibly change the rest pose)."""
+    linked = {}
+    for f in o.data.polygons:
+        for vi in f.vertices:
+            linked.setdefault(vi, []).append(f.index)
+    seen, groups = set(), []
+    for f in o.data.polygons:
+        if f.index in seen:
+            continue
+        stack, group = [f.index], []
+        seen.add(f.index)
+        while stack:
+            i = stack.pop()
+            group.append(i)
+            for vi in o.data.polygons[i].vertices:
+                for j in linked[vi]:
+                    if j not in seen:
+                        seen.add(j)
+                        stack.append(j)
+        groups.append(group)
+    return groups
+
 def split_part(part, box, fr, exclude):
-    """Separate faces in `box` from every non-part mesh, then hang the new
-    meshes off a pivot Empty. Returns the pivot in Blender world coordinates."""
+    """Separate whole connected components whose faces lie mostly in `box`,
+    then hang the new meshes off a pivot Empty. Returns the Blender-world pivot."""
     cands, cpts = {}, []
     for o in meshes():
         if o.name in exclude:
             continue
         idxs = []
-        for f in o.data.polygons:
-            c = fr["canonical"](o.matrix_world @ f.center)
-            if all(box[2 * k] <= c[k] <= box[2 * k + 1] for k in range(3)):
-                idxs.append(f.index)
-                for vi in f.vertices:
-                    cpts.append(fr["canonical"](o.matrix_world @ o.data.vertices[vi].co))
+        for group in face_components(o):
+            inside = 0
+            for i in group:
+                c = fr["canonical"](o.matrix_world @ o.data.polygons[i].center)
+                if all(box[2 * k] <= c[k] <= box[2 * k + 1] for k in range(3)):
+                    inside += 1
+            # Half-in/half-out components must move as a whole: selecting only
+            # their boxed faces splits shared vertices and changes shading.
+            if inside >= len(group) / 2:
+                idxs.extend(group)
+        for i in idxs:
+            for vi in o.data.polygons[i].vertices:
+                cpts.append(fr["canonical"](o.matrix_world @ o.data.vertices[vi].co))
         if idxs:
             cands[o.name] = idxs
     if not cpts:
         raise RuntimeError(f"part {part}: no faces matched box {box}")
     pivot = pivot_of(part, cpts, fr)
+
+    # Separating faces duplicates shared boundary vertices, so Blender
+    # recalculates their corner normals and the rest pose visibly changes
+    # (1.8% pixel diff on the LMG cover). Restore every corner normal by a
+    # unique loop id carried through the split as a temporary CORNER attribute.
+    # A face-centre key is not enough: duplicate quads can share the same
+    # centre/vertex position while having different authored normals.
+    attr_name = "__t11_loop_id"
+    saved, counter = {}, [0]
+
+    def tag(o):
+        attr = o.data.attributes.get(attr_name)
+        if attr is None:
+            attr = o.data.attributes.new(attr_name, "INT", "CORNER")
+        for li in range(len(o.data.loops)):
+            i = counter[0]
+            counter[0] += 1
+            attr.data[li].value = i
+            saved[i] = tuple(o.data.corner_normals[li].vector)
+
+    def restore(o):
+        attr = o.data.attributes.get(attr_name)
+        if attr is None:
+            return
+        vals = [saved.get(attr.data[li].value, tuple(o.data.corner_normals[li].vector))
+                for li in range(len(o.data.loops))]
+        o.data.normals_split_custom_set(vals)
+        o.data.attributes.remove(attr)
+
     created = []
     for o in meshes():
         idxs = cands.get(o.name)
         if not idxs:
             continue
         before = set(bpy.context.scene.objects)
+        tag(o)
         bpy.ops.object.select_all(action="DESELECT")
         o.select_set(True)
         bpy.context.view_layer.objects.active = o
@@ -181,10 +244,30 @@ def split_part(part, box, fr, exclude):
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.separate(type="SELECTED")
         bpy.ops.object.mode_set(mode="OBJECT")
-        created.extend(x for x in bpy.context.scene.objects if x not in before and x.type == "MESH")
+        restore(o)
+        made = [x for x in bpy.context.scene.objects if x not in before and x.type == "MESH"]
+        for x in made:
+            restore(x)
+        created.extend(made)
     attach_pivot(part, pivot, created)
     exclude.update(o.name for o in created)
     return pivot, cpts
+
+def unique_materials():
+    """Give every mesh its own material datablocks. core/weaponPbr.js clears
+    `source.map` after moving a texture into the PBR material; when a split part
+    and its parent mesh share one GLB material, the second mesh then looks
+    untextured and gets box-projected UVs, changing the rest pose."""
+    for o in meshes():
+        slots = list(o.data.materials)
+        if not slots:
+            continue
+        # Assign in place: clearing the slots would clamp every polygon's
+        # material_index to 0 and change the colouring of multi-material parts.
+        for i, m in enumerate(slots):
+            c = m.copy()
+            c.name = f"{m.name}_{o.name}"
+            o.data.materials[i] = c
 
 def material(name, rgb, metal, rough):
     mat = bpy.data.materials.new(name)
@@ -295,8 +378,11 @@ def run_parts():
         for part, box in PARTS_BOXES.get(wid, {}).items():
             pivot, cpts = split_part(part, box, fr, exclude)
             entries[part] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
+        unique_materials()
         manifest["parts"][wid] = entries
-        bpy.ops.export_scene.gltf(filepath=os.path.join(out, wid + "-v2.glb"), export_format="GLB", export_apply=True)
+        # Keep node transforms instead of baking them: export_apply re-evaluates
+        # the mesh and drops custom corner normals on split components.
+        bpy.ops.export_scene.gltf(filepath=os.path.join(out, wid + "-v2.glb"), export_format="GLB")
         report[wid] = {"parts": sorted(entries), "modelYaw": info["modelYaw"]}
     with open(os.path.join(out, "parts.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)

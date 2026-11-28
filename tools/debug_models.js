@@ -7,25 +7,44 @@ const path = require("path");
 // inside its size budget and holds no non-CC0 file. Writes a contact sheet
 // (tools/aimonsite_models.png: default finish on top, skin below) for a human
 // to look at, since "looks right" is not something a script can assert.
+// T11: the same for the v2 splits — named parts, pivots/bounds from parts.json,
+// and a rest-pose pixel diff against v1 (splitting meshes must not redraw them).
 
 const ORIGIN = process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`;
 const MODEL_BUDGET_BYTES = 1.5 * 1024 * 1024;
+const PIXEL_DIFF_LIMIT = 0.01;   // 1% mean channel error
+const PART_TOLERANCE = 0.01;     // normalized model length = 1
 
 let failures = 0;
 function check(label, condition, detail) {
   if (!condition) failures++;
   console.log(`  [${condition ? "PASS" : "FAIL"}] ${label}${detail === undefined ? "" : ` — ${detail}`}`);
 }
+const sumBytes = (files, dir) => files.reduce((n, f) => n + fs.statSync(path.join(dir, f)).size, 0);
+const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
 
 (async () => {
   console.log("\n1. Files");
   const dir = path.join(__dirname, "..", "vendor", "models");
-  const files = fs.readdirSync(dir).filter((f) => f.endsWith(".glb"));
-  const total = files.reduce((n, f) => n + fs.statSync(path.join(dir, f)).size, 0);
-  check("model folder within budget", total <= MODEL_BUDGET_BYTES, `${(total / 1024).toFixed(0)} KB for ${files.length} files`);
-  check("the CC-BY casing.glb is gone", !files.includes("casing.glb"));
+  const all = fs.readdirSync(dir).filter((f) => f.endsWith(".glb"));
+  const v1Files = all.filter((f) => !f.endsWith("-v2.glb"));
+  const v2Files = all.filter((f) => f.endsWith("-v2.glb"));
+  // Both complete sets coexist during the v2 transition; each set has its own
+  // budget, and the folder may hold at most two sets until T9 drops v1 refs.
+  check("v1 model set within budget", sumBytes(v1Files, dir) <= MODEL_BUDGET_BYTES,
+    `${kb(sumBytes(v1Files, dir))} for ${v1Files.length} files`);
+  check("v2 model set within budget", sumBytes(v2Files, dir) <= MODEL_BUDGET_BYTES,
+    `${kb(sumBytes(v2Files, dir))} for ${v2Files.length} files`);
+  check("transition folder within two-set budget", sumBytes(all, dir) <= MODEL_BUDGET_BYTES * 2,
+    `${kb(sumBytes(all, dir))} for ${all.length} files`);
+  check("the CC-BY casing.glb is gone", !all.includes("casing.glb"));
   const credits = fs.readFileSync(path.join(__dirname, "..", "vendor", "CREDITS.md"), "utf8");
-  check("every model file is credited", files.every((f) => credits.includes(f)), files.filter((f) => !credits.includes(f)).join(", ") || "all");
+  check("every model file is credited", all.every((f) => credits.includes(f)),
+    all.filter((f) => !credits.includes(f)).join(", ") || "all");
+  const manifestPath = path.join(dir, "parts.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  check("parts.json covers all 12 weapons",
+    manifest.parts && Object.keys(manifest.parts).length === 12, Object.keys(manifest.parts || {}).join(", "));
 
   const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--no-sandbox"] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 560 } });
@@ -33,14 +52,16 @@ function check(label, condition, detail) {
   page.on("pageerror", (err) => pageErrors.push(err.message));
   await page.goto(`${ORIGIN}/app/index.html?debug=1`, { waitUntil: "load" });
 
-  console.log("\n2. Loading and materials");
-  const result = await page.evaluate(async () => {
+  console.log("\n2. Loading, materials and v2 parts");
+  const result = await page.evaluate(async (partsManifest) => {
     const base = new URL("../core/", location.href).href;
     const { WEAPON_ORDER, WEAPONS } = await import(`${base}weapons.js`);
     const { loadWeaponModel, applySkin } = await import(`${base}weaponAssets.js`);
+    const { applyPbr } = await import(`${base}weaponPbr.js`);
     const { loadCasingModel } = await import(`${base}casings.js`);
     const THREE = await import("three");
-    const out = { weapons: {}, casing: Boolean(await loadCasingModel()) };
+    const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+    const out = { weapons: {}, casing: Boolean(await loadCasingModel()), v2: {} };
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(1600, 560);
@@ -56,6 +77,60 @@ function check(label, condition, detail) {
     scene.add(sun);
     const camera = new THREE.OrthographicCamera(-6.4, 6.4, 2.24, -2.24, 0.1, 50);
     camera.position.set(0, 0, 10);
+
+    // A small dedicated renderer for the v1/v2 rest-pose comparison. The pose
+    // is deliberately three-quarter so a missing or moved mesh cannot hide.
+    const W = 320, H = 180;
+    const probe = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+    probe.setSize(W, H);
+    probe.toneMapping = THREE.ACESFilmicToneMapping;
+    probe.outputColorSpace = THREE.SRGBColorSpace;
+    const probeScene = new THREE.Scene();
+    probeScene.background = new THREE.Color(0x15181e);
+    probeScene.add(new THREE.HemisphereLight(0xffffff, 0x222222, 1.2));
+    const probeSun = new THREE.DirectionalLight(0xffffff, 2.2);
+    probeSun.position.set(2, 3, 4);
+    probeScene.add(probeSun);
+    const probeCamera = new THREE.OrthographicCamera(-0.62, 0.62, 0.35, -0.35, 0.1, 50);
+    probeCamera.position.set(0, 0, 10);
+    const pixels = (object) => {
+      const holder = new THREE.Group();
+      holder.rotation.set(0.18, -0.5, 0);
+      holder.add(object);
+      probeScene.add(holder);
+      probeScene.updateMatrixWorld(true);
+      probe.render(probeScene, probeCamera);
+      const buf = new Uint8Array(W * H * 4);
+      probe.getContext().readPixels(0, 0, W, H, probe.getContext().RGBA, probe.getContext().UNSIGNED_BYTE, buf);
+      probeScene.remove(holder);
+      return buf;
+    };
+    const diff = (a, b) => {
+      let total = 0;
+      for (let i = 0; i < a.length; i++) total += Math.abs(a[i] - b[i]);
+      return total / (a.length * 255);
+    };
+
+    // Mirrors normalize() in core/weaponAssets.js, applied to the new file.
+    const loadV2 = async (id) => {
+      const weapon = WEAPONS[id];
+      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/vendor/models/${id}-v2.glb`);
+      const root = gltf.scene;
+      const oriented = new THREE.Group();
+      oriented.rotation.y = weapon.modelYaw;
+      oriented.add(root);
+      oriented.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(oriented);
+      const length = box.getSize(new THREE.Vector3()).z || 1;
+      root.scale.multiplyScalar(1 / length);
+      oriented.updateMatrixWorld(true);
+      const scaled = new THREE.Box3().setFromObject(oriented);
+      const center = scaled.getCenter(new THREE.Vector3());
+      root.position.sub(center.applyQuaternion(oriented.quaternion.clone().invert()));
+      oriented.updateMatrixWorld(true);
+      applyPbr(oriented);
+      return oriented;
+    };
 
     for (const [i, id] of WEAPON_ORDER.entries()) {
       const t0 = performance.now();
@@ -91,10 +166,39 @@ function check(label, condition, detail) {
         scene.add(holder);
       }
       out.weapons[id] = { ms, pbr, before, skinned, restored, meshes: mats.length };
+
+      // T11: load the parted file and check the manifest against the scene.
+      const v0 = performance.now();
+      const v2 = await loadV2(id);
+      v2.updateMatrixWorld(true);
+      const entries = partsManifest[id] || {};
+      const parts = Object.entries(entries).map(([name, meta]) => {
+        const node = v2.getObjectByName(name);
+        let meshCount = 0;
+        node?.traverse((c) => { if (c.isMesh) meshCount++; });
+        const wp = node ? node.getWorldPosition(new THREE.Vector3()) : null;
+        const pivotErr = wp ? wp.distanceTo(new THREE.Vector3(...meta.pivot)) : Infinity;
+        const bounds = new THREE.Box3();
+        if (node) node.traverse((c) => { if (c.isMesh) bounds.expandByObject(c); });
+        const loErr = node ? bounds.min.distanceTo(new THREE.Vector3(...meta.bounds.min)) : Infinity;
+        const hiErr = node ? bounds.max.distanceTo(new THREE.Vector3(...meta.bounds.max)) : Infinity;
+        return { name, found: Boolean(node), meshCount, pivotErr, boundsErr: Math.max(loErr, hiErr) };
+      });
+      const v2mats = [];
+      v2.traverse((c) => c.isMesh && v2mats.push(c.material));
+      const box1 = new THREE.Box3().setFromObject(model.object);
+      const box2 = new THREE.Box3().setFromObject(v2);
+      const boxErr = Math.max(box1.min.distanceTo(box2.min), box1.max.distanceTo(box2.max));
+      out.v2[id] = {
+        ms: performance.now() - v0, parts, boxErr,
+        pixelDiff: diff(pixels(model.object), pixels(v2)),
+        pbr: v2mats.length > 0 && v2mats.every((m) => m.isMeshStandardMaterial && m.roughnessMap && m.normalMap && m.envMap),
+        meshes: v2mats.length,
+      };
     }
     renderer.render(scene, camera);
     return out;
-  });
+  }, manifest.parts);
 
   for (const [id, r] of Object.entries(result.weapons)) {
     check(`${id}: loads in under 1.5s`, r.ms < 1500, `${r.ms.toFixed(0)}ms`);
@@ -108,6 +212,22 @@ function check(label, condition, detail) {
   }
   check("all 12 weapons covered", Object.keys(result.weapons).length === 12);
   check("casing builds without a model file", result.casing);
+
+  console.log("\n3. v2 parts and rest-pose parity");
+  for (const [id, r] of Object.entries(result.v2)) {
+    check(`${id}: v2 loads in under 1.5s`, r.ms < 1500, `${r.ms.toFixed(0)}ms`);
+    check(`${id}: v2 keeps the original bounds`, r.boxErr < 0.002, `max corner error ${r.boxErr.toFixed(5)}`);
+    check(`${id}: v2 rest pose matches v1 (<=1% pixel diff)`, r.pixelDiff <= PIXEL_DIFF_LIMIT, `${(r.pixelDiff * 100).toFixed(3)}%`);
+    check(`${id}: v2 materials stay PBR`, r.pbr, `${r.meshes} meshes`);
+    for (const part of r.parts) {
+      check(`${id}: part "${part.name}" present with a mesh`, part.found && part.meshCount > 0, `${part.meshCount} mesh(es)`);
+      check(`${id}: "${part.name}" node origin is its pivot`, part.pivotErr < PART_TOLERANCE, `error ${part.pivotErr.toFixed(5)}`);
+      check(`${id}: "${part.name}" bounds match parts.json`, part.boundsErr < PART_TOLERANCE, `error ${part.boundsErr.toFixed(5)}`);
+    }
+  }
+  const expectedParts = Object.values(manifest.parts).reduce((n, e) => n + Object.keys(e).length, 0);
+  const foundParts = Object.values(result.v2).reduce((n, r) => n + r.parts.length, 0);
+  check("every manifest part exists in a v2 file", foundParts === expectedParts, `${foundParts}/${expectedParts}`);
 
   await page.screenshot({ path: path.join(__dirname, "aimonsite_models.png") });
   console.log(`\nPage errors: ${pageErrors.length}`);
