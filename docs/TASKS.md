@@ -1,7 +1,7 @@
 # TASKS.md — task board (writer: lead only)
 
-Valid `state` values: TODO, ASSIGNED, IN_PROGRESS, IMPL_DONE, IN_REVIEW, CHANGES_REQUESTED,
-APPROVED, MERGED, BLOCKED, ESCALATED. Transitions: AGENTS.md §3.
+Valid `state` values: IMPL_DONE, ASSIGNED, IMPL_DONE, IMPL_DONE, IN_REVIEW, CHANGES_REQUESTED,
+APPROVED, MERGED, MERGED, ESCALATED. Transitions: AGENTS.md §3.
 
 ## Runtime
 ```yaml
@@ -24,18 +24,21 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 | R1 | Research: 2025-26 game/SaaS UI-UX trends (landing, app home, HUD) | lead | MERGED | - | repo_root | - | docs/research/ui-trends.md | report per research.md template, >=10 cited sources, concrete patterns to adopt/avoid | - | 0 | |
 | R2 | Research: CC0 gun models, rigged FPS arms, gun/foley recordings, music | worker-a | BLOCKED | - | repo_root | - | docs/research/assets.md | each candidate: URL, licence verified on page, format, size, quality verdict; pick list per weapon | - | 0 | |
 | D1 | Design handoff: tokens, type, motion, components, landing + home wireframes | lead | IN_PROGRESS | feat/d1-design-handoff | C:\Users\hanse\OneDrive\Desktop\aimforge-d1 | - | docs/design/** | DESIGN.md complete; HTML mockup published as artifact; human approves direction (H2) | R1 | 0 | |
-| F2 | Weapon foundation: class/burst/spinUp/grip/skin schema, 4 new weapons, split weaponModel.js, CREDITS | lead | TODO | feat/f2-weapon-foundation | C:\Users\hanse\OneDrive\Desktop\aimforge-f2 | 8125 | core/weapons.js, core/weaponRuntime.js, core/weaponModel.js, core/weaponAssets.js, core/viewmodel.js, core/i18n.js, vendor/CREDITS.md, tools/tune_weapons.js, tools/debug_weapons.js | 12 weapons load and fire; burst + spin-up proven in debug_weapons; tune_weapons asserts identities; no behaviour change for old 8 | F1, R2 | 0 | |
+| F2 | Weapon foundation: class/burst/spinUp/grip/skin schema, 4 new weapons, split weaponModel.js, CREDITS | lead | TODO | feat/f2-weapon-foundation | C:\Users\hanse\OneDrive\Desktop\aimforge-f2 | 8125 | core/weapons.js, core/weaponRuntime.js, core/weaponModel.js, core/weaponAssets.js, core/viewmodel.js, core/main.js, core/i18n.js, vendor/CREDITS.md, tools/tune_weapons.js, tools/debug_weapons.js | 12 weapons load and fire; burst + spin-up proven in debug_weapons; tune_weapons asserts identities; no behaviour change for old 8 | F1, R2 | 0 | |
 | F3 | Shared UI strings (KO/EN) for landing + home per D1 | lead | TODO | feat/f3-ui-strings | C:\Users\hanse\OneDrive\Desktop\aimforge-f3 | - | core/i18n.js | all D1 copy keys exist in both languages; no orphan keys used by T1/T2 | D1, F2 | 0 | |
 | T1 | Landing page rebuild | worker-a | TODO | feat/t1-landing | C:\Users\hanse\OneDrive\Desktop\aimforge-t1 | 8126 | index.html, favicon.svg, assets/landing/**, tools/debug_landing.js | matches D1; Lighthouse perf >=85 desktop; text volume <=40% of current; KO/EN + theme work; 0 console errors at 375/1440px | D1, F3 | 0 | |
 | T2 | App home + HUD/summary/panels restyle | worker-b | TODO | feat/t2-app-home | C:\Users\hanse\OneDrive\Desktop\aimforge-t2 | 8127 | app/index.html, app/style.css, core/ui/home.js, core/ui/hud.js, core/ui/summary.js, tools/debug_home.js | matches D1; all existing home flows (debug_home, debug_tutorial, debug_settings) pass; 0 console errors | D1, F3 | 0 | |
 | T3 | Models + PBR textures for 12 weapons and casings | worker-a | TODO | feat/t3-models | C:\Users\hanse\OneDrive\Desktop\aimforge-t3 | 8128 | vendor/models/**, vendor/textures/**, core/weaponAssets.js, core/weaponThumb.js, core/casings.js, tools/debug_models.js | all 12 load <1.5s each on localhost; textured PBR; skin material override API works; assets credited; total new size within budget | F2 | 0 | |
-| T4 | First-person hands + animation profiles | worker-a | TODO | feat/t4-hands | C:\Users\hanse\OneDrive\Desktop\aimforge-t4 | 8129 | vendor/hands/**, core/viewmodel.js, core/hands.js, tools/debug_hands.js | hands visible on all 12 weapons in hip + ADS; fire/reload/cycle/equip/inspect play; each skin anim profile distinct; ADS lens alignment unchanged | T3 | 0 | |
+| T4 | First-person hands + animation profiles | worker-a | TODO | feat/t4-hands | C:\Users\hanse\OneDrive\Desktop\aimforge-t4 | 8129 | vendor/hands/**, core/viewmodel.js, core/hands.js, core/weapons.js (grip only), tools/debug_hands.js | hands visible on all 12 weapons in hip + ADS; fire/reload/cycle/equip/inspect play; each skin anim profile distinct; ADS lens alignment unchanged | T3 | 0 | |
 | T5 | Audio overhaul: recorded gunshots, foley, confirms, UI, menu music | worker-b | TODO | feat/t5-audio | C:\Users\hanse\OneDrive\Desktop\aimforge-t5 | 8130 | core/audio/**, core/ui/feedback.js, vendor/audio/**, tools/debug_audio.js | every weapon plays sample-based shot with variation; synth fallback when files fail; music toggle persisted and off in range; 0 audio decode errors | F2 | 0 | |
 | T6 | Skins: selection, persistence, picker UI, main wiring | worker-b | TODO | feat/t6-skins | C:\Users\hanse\OneDrive\Desktop\aimforge-t6 | 8131 | core/skins.js, core/ui/weaponSelect.js, core/main.js, tools/debug_skins.js | 12 skins selectable; persist across reload; skin changes material + reload anim in range; default skin unaffected | T2, T4, T5 | 0 | |
 | T7 | Full QA + bug bash, desktop shell rebuild | lead | TODO | feat/t7-qa | C:\Users\hanse\OneDrive\Desktop\aimforge-t7 | 8132 | tools/**, desktop/renderer/** | `npm run lint` + `npm test` green; all debug tools 0 page errors; desktop smoke ok; bug list fixed or reported | T1..T6 | 0 | |
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | F2 | TODO→IMPL_DONE | 5 commits on feat/f2-weapon-foundation (branched from F1 branch); lint 85/85, test 25/25; files += core/main.js
+2026-11-28 | D1 | IN_PROGRESS→IMPL_DONE | docs/design on feat/d1-design-handoff; mockup artifact https://claude.ai/artifact/6nUaFNUKpWFEwA7T7hAqNw ; waiting H2 design approval
+2026-11-28 | R2 | →MERGED | docs/research/assets.md by opencode t1n (web search approved by human)
 2026-11-28 | D1 | TODO→IN_PROGRESS | lead, from docs/research/ui-trends.md
 2026-11-28 | R2 | IN_PROGRESS→BLOCKED | opencode waits on web-search permission dialog (H2, human only)
 2026-11-28 | R1 | IN_PROGRESS→MERGED | docs/research/ui-trends.md (lead-authored research, no code)
