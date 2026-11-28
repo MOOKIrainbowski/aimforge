@@ -136,12 +136,24 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       return oriented;
     };
 
-    // T11 MUST-FIX: a part may not be a bag of box-cut triangles. Group triangles
-    // across every mesh on each side into position-welded islands (glTF duplicates
-    // vertices at hard edges) and compare part vs body. The signature is the set
+    // T11: group triangles across every mesh on each side into position-welded
+    // islands (glTF duplicates vertices at hard edges). The signature is the set
     // of triangles, so a fragment duplicated on both sides is caught after export.
-    const posKey = (p) => `${p.x.toFixed(5)},${p.y.toFixed(5)},${p.z.toFixed(5)}`;
-    const islandsOf = (meshes) => {
+    // Four decimals: the pivot parent inverse adds sub-1e-5 drift to a few
+    // vertices, which must not look like a missing face or a broken edge.
+    const fmt = (n, digits) => (Math.abs(n) < 0.5 * 10 ** -digits ? 0 : n).toFixed(digits);
+    const posKey = (p) => `${fmt(p.x, 4)},${fmt(p.y, 4)},${fmt(p.z, 4)}`;
+    // Edge/vertex identity: 3 decimals absorbs the sub-1e-3 drift introduced
+    // by re-parenting meshes through the part pivots at export time.
+    const coarseKey = (p) => `${fmt(p.x, 3)},${fmt(p.y, 3)},${fmt(p.z, 3)}`;
+    // Round-2 manifest bounds for the source grip (before the generated mag
+    // replaced that entry). Used to prove no original grip face was cut away.
+    const GRIP_REGIONS = {
+      pistol: { min: [-0.05641, -0.237326, 0.261082], max: [0.05641, 0.05057, 0.477542] },
+      pistol2: { min: [-0.071767, -0.329423, 0.161766], max: [0.071767, 0.103103, 0.434783] },
+    };
+    const NEW_MAG_WEAPONS = new Set(["rifle2", "sniper"]);
+    const trianglesOf = (meshes) => {
       const tris = [];
       for (const mesh of meshes) {
         const g = mesh.geometry;
@@ -157,9 +169,13 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
           const area = new THREE.Vector3().subVectors(vs[1], vs[0])
             .cross(new THREE.Vector3().subVectors(vs[2], vs[0])).length() / 2;
           const keys = vs.map(posKey).sort();
-          tris.push({ key: keys.join("|"), keys, area, vs });
+          const center = new THREE.Vector3().addVectors(vs[0], vs[1]).add(vs[2]).multiplyScalar(1 / 3);
+          tris.push({ key: keys.join("|"), keys, area, vs, center });
         }
       }
+      return tris;
+    };
+    const islandsFromTris = (tris) => {
       const parent = tris.map((_, i) => i);
       const find = (i) => {
         while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; }
@@ -192,6 +208,63 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
           center: box.getCenter(new THREE.Vector3()),
         };
       });
+    };
+    const edgesOf = (tris) => {
+      const counts = new Map();
+      for (const tr of tris) {
+        for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+          const key = [coarseKey(tr.vs[a]), coarseKey(tr.vs[b])].sort().join("|");
+          counts.set(key, (counts.get(key) || 0) + 1);
+        }
+      }
+      return counts;
+    };
+    const openSegmentsOf = (tris) => {
+      const counts = new Map(), endpoints = new Map();
+      for (const tr of tris) {
+        for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+          const key = [coarseKey(tr.vs[a]), coarseKey(tr.vs[b])].sort().join("|");
+          counts.set(key, (counts.get(key) || 0) + 1);
+          endpoints.set(key, [tr.vs[a], tr.vs[b]]);
+        }
+      }
+      return [...counts].filter(([k, n]) => n === 1).map(([k]) => endpoints.get(k));
+    };
+    const onSegment = (p, a, b) => {
+      const d = new THREE.Vector3().subVectors(b, a);
+      const len2 = d.lengthSq();
+      if (len2 < 1e-10) return p.distanceTo(a) < 0.005;
+      const t = new THREE.Vector3().subVectors(p, a).dot(d) / len2;
+      if (t < -0.05 || t > 1.05) return false;
+      return p.distanceTo(a.clone().addScaledVector(d, Math.max(0, Math.min(1, t)))) < 0.005;
+    };
+    const pixelBox = (bounds) => {
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, -0.5, 0));
+      const lo = new THREE.Vector3(...bounds.min), hi = new THREE.Vector3(...bounds.max);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const v of [lo, hi, new THREE.Vector3(lo.x, lo.y, hi.z), new THREE.Vector3(lo.x, hi.y, lo.z),
+        new THREE.Vector3(hi.x, lo.y, lo.z), new THREE.Vector3(hi.x, hi.y, lo.z),
+        new THREE.Vector3(hi.x, lo.y, hi.z), new THREE.Vector3(lo.x, hi.y, hi.z)]) {
+        const p = v.clone().applyQuaternion(q).project(probeCamera);
+        x0 = Math.min(x0, (p.x + 1) * W / 2); x1 = Math.max(x1, (p.x + 1) * W / 2);
+        y0 = Math.min(y0, (p.y + 1) * H / 2); y1 = Math.max(y1, (p.y + 1) * H / 2);
+      }
+      // One pixel of margin: the projected AABB is exact but rasterised edges
+      // can spill a pixel outside at this small render size.
+      return { x0: x0 - 1, x1: x1 + 1, y0: y0 - 1, y1: y1 + 1 };
+    };
+    const changedPixels = (a, b, box) => {
+      let inside = 0, outside = 0;
+      const outsideAt = [];
+      for (let i = 0; i < W * H; i++) {
+        let changed = false;
+        for (let c = 0; c < 3; c++) if (Math.abs(a[i * 4 + c] - b[i * 4 + c]) > 12) changed = true;
+        if (!changed) continue;
+        const x = i % W, y = Math.floor(i / W); // readPixels origin is bottom-left
+        if (box && x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1) inside++;
+        else { outside++; if (outsideAt.length < 5) outsideAt.push([x, y]); }
+      }
+      return { inside, outside, outsideAt };
     };
 
     for (const [i, id] of WEAPON_ORDER.entries()) {
@@ -234,12 +307,48 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       const v1 = await loadNormalized(id, `${WEAPONS[id].model}.glb`);
       const v1Meshes = [];
       v1.traverse((c) => { if (c.isMesh) v1Meshes.push(c); });
-      // Tiny sight teeth are legitimate source islands. Only fragments created
+      const v1Tris = trianglesOf(v1Meshes);
+      // Tiny sight teeth are legitimate source islands; only fragments created
       // by the split (not present as a whole island in v1) count as shards.
-      const sourceIslands = new Set(islandsOf(v1Meshes).map((island) => island.sig));
+      const sourceIslands = new Set(islandsFromTris(v1Tris).map((island) => island.sig));
+      const sourceEdges = edgesOf(v1Tris);
+      const sourceOpenEdges = new Set([...sourceEdges].filter(([k, n]) => n === 1).map(([k]) => k));
+      const sourceOpenSegments = openSegmentsOf(v1Tris);
+      // A Boolean cut can add a vertex in the middle of an already-open source
+      // edge, splitting it into shorter pieces. Those pieces are still the
+      // original boundary, not holes made by the split.
+      const inheritedOpen = (k) => {
+        const pts = k.split("|").map((s) => s.split(",").map(Number))
+          .map((v) => new THREE.Vector3(v[0], v[1], v[2]));
+        return sourceOpenSegments.some(([a, b]) => onSegment(pts[0], a, b) && onSegment(pts[1], a, b));
+      };
+      const grip = GRIP_REGIONS[id] && new THREE.Box3(
+        new THREE.Vector3(...GRIP_REGIONS[id].min), new THREE.Vector3(...GRIP_REGIONS[id].max));
+      const gripTris = grip ? v1Tris.filter((tr) => grip.containsPoint(tr.center)) : [];
+      // Exact triangle keys can change when Blender re-triangulates a quad after
+      // a split. Compare the grip by its vertex set and surface area instead:
+      // a removed face would drop either one.
+      const gripKeys = grip ? new Set(gripTris.map((tr) => tr.key)) : null;
+      const gripVerts = new Set(gripTris.flatMap((tr) => tr.vs.map(coarseKey)));
+      const gripArea = gripTris.reduce((n, tr) => n + tr.area, 0);
       const v0 = performance.now();
       const v2 = await loadNormalized(id, `${id}-v2.glb`);
       v2.updateMatrixWorld(true);
+      const v2Meshes = [];
+      v2.traverse((c) => { if (c.isMesh) v2Meshes.push(c); });
+      const v2Tris = trianglesOf(v2Meshes);
+      const v2Keys = new Set(v2Tris.map((tr) => tr.key));
+      const v2VertKeys = new Set(v2Tris.flatMap((tr) => tr.vs.map(coarseKey)));
+      const gripMissingKeys = gripVerts.size ? [...gripVerts].filter((k) => !v2VertKeys.has(k)) : [];
+      const v2BodyMeshes = v2Meshes.filter((c) => {
+        let at = c;
+        while (at && at.name !== "mag") at = at.parent;
+        return !at;
+      });
+      const gripArea2 = grip ? trianglesOf(v2BodyMeshes)
+        .filter((tr) => grip.containsPoint(tr.center)).reduce((n, tr) => n + tr.area, 0) : 0;
+      const gripAreaErr = gripArea ? Math.abs(gripArea - gripArea2) / gripArea : 0;
+      const gripFaceKeysChanged = gripKeys ? [...gripKeys].filter((k) => !v2Keys.has(k)).length : 0;
       const entries = partsManifest[id] || {};
       const parts = Object.entries(entries).map(([name, meta]) => {
         const node = v2.getObjectByName(name);
@@ -252,35 +361,46 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
         const loErr = node ? bounds.min.distanceTo(new THREE.Vector3(...meta.bounds.min)) : Infinity;
         const hiErr = node ? bounds.max.distanceTo(new THREE.Vector3(...meta.bounds.max)) : Infinity;
         const partMeshes = [], bodyMeshes = [];
-        v2.traverse((c) => {
-          if (!c.isMesh) return;
+        v2Meshes.forEach((c) => {
           let at = c;
           while (at && at !== node) at = at.parent;
           (at === node ? partMeshes : bodyMeshes).push(c);
         });
-        const partIslands = islandsOf(partMeshes);
-        const bodyIslands = islandsOf(bodyMeshes);
+        const partTris = trianglesOf(partMeshes), bodyTris = trianglesOf(bodyMeshes);
+        const partIslands = islandsFromTris(partTris), bodyIslands = islandsFromTris(bodyTris);
         const partSigs = new Set(partIslands.map((island) => island.sig));
         const shared = bodyIslands.filter((island) => partSigs.has(island.sig)).length;
         const partArea = partIslands.reduce((sum, island) => sum + island.area, 0);
-        const region = new THREE.Box3(new THREE.Vector3(...meta.bounds.min),
-          new THREE.Vector3(...meta.bounds.max)).expandByScalar(0.01);
         const shardInfo = [...partIslands.map((island) => ({ side: "part", island })),
           ...bodyIslands.map((island) => ({ side: "body", island }))]
-          .filter(({ island }) => !sourceIslands.has(island.sig) && island.area < partArea * 0.01 &&
-            region.containsPoint(island.center))
+          .filter(({ island }) => !sourceIslands.has(island.sig) && island.area < partArea * 0.01)
           .map(({ side, island }) => `${side}:${island.tris}t/${island.area.toFixed(5)}@${island.center.toArray().map((n) => n.toFixed(2)).join(",")}`);
-        const shards = shardInfo.length;
-        return { name, found: Boolean(node), meshCount, pivotErr, boundsErr: Math.max(loErr, hiErr), shared, shards, shardInfo };
+        // An edge open on both sides is the split seam, not a hole: the part
+        // fills it at rest, and a Boolean cut caps each side. Triangulation
+        // diagonals may flip on export but never change a surface boundary.
+        const partOpen = new Set([...edgesOf(partTris)].filter(([k, n]) => n === 1).map(([k]) => k));
+        const bodyOpen = new Set([...edgesOf(bodyTris)].filter(([k, n]) => n === 1).map(([k]) => k));
+        const newOpenKeys = [...partOpen, ...bodyOpen].filter((k) =>
+          !(partOpen.has(k) && bodyOpen.has(k)) && !sourceOpenEdges.has(k) && !inheritedOpen(k));
+        const newOpenSample = newOpenKeys.slice(0, 3);
+        const newOpen = newOpenKeys.length;
+        return { name, found: Boolean(node), meshCount, pivotErr, boundsErr: Math.max(loErr, hiErr),
+          shared, shards: shardInfo.length, shardInfo, newOpen, newOpenSample };
       });
-      const v2mats = [];
-      v2.traverse((c) => c.isMesh && v2mats.push(c.material));
+      const v2mats = v2Meshes.map((c) => c.material);
       const box1 = new THREE.Box3().setFromObject(v1);
       const box2 = new THREE.Box3().setFromObject(v2);
       const boxErr = Math.max(box1.min.distanceTo(box2.min), box1.max.distanceTo(box2.max));
+      const v1Pixels = pixels(v1), v2Pixels = pixels(v2);
+      let magChange = { inside: 0, outside: 0 };
+      if (NEW_MAG_WEAPONS.has(id) && entries.mag) {
+        magChange = changedPixels(v1Pixels, v2Pixels, pixelBox(entries.mag.bounds));
+      }
       out.v2[id] = {
         ms: performance.now() - v0, parts, boxErr,
-        pixelDiff: diff(pixels(v1), pixels(v2)),
+        gripMissing: gripMissingKeys.length, gripMissingKeys: gripMissingKeys.slice(0, 3),
+        gripAreaErr, gripFaceKeysChanged, magChange,
+        pixelDiff: diff(v1Pixels, v2Pixels),
         pbr: v2mats.length > 0 && v2mats.every((m) => m.isMeshStandardMaterial && m.roughnessMap && m.normalMap && m.envMap),
         meshes: v2mats.length,
       };
@@ -306,16 +426,33 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
   for (const [id, r] of Object.entries(result.v2)) {
     check(`${id}: v2 loads in under 1.5s`, r.ms < 1500, `${r.ms.toFixed(0)}ms`);
     check(`${id}: v2 keeps the original bounds`, r.boxErr < 0.002, `max corner error ${r.boxErr.toFixed(5)}`);
-    check(`${id}: v2 rest pose matches v1 (<=1% pixel diff)`, r.pixelDiff <= PIXEL_DIFF_LIMIT, `${(r.pixelDiff * 100).toFixed(3)}%`);
+    if (id === "rifle2" || id === "sniper") {
+      check(`${id}: only the new magazine differs from v1`,
+        r.magChange.outside === 0 && r.magChange.inside > 0,
+        `${r.magChange.outside} px outside ${JSON.stringify(r.magChange.outsideAt)}, ${r.magChange.inside} px on the magazine`);
+    } else {
+      check(`${id}: v2 rest pose matches v1 (<=1% pixel diff)`, r.pixelDiff <= PIXEL_DIFF_LIMIT,
+        `${(r.pixelDiff * 100).toFixed(3)}%`);
+    }
     check(`${id}: v2 materials stay PBR`, r.pbr, `${r.meshes} meshes`);
     for (const part of r.parts) {
       check(`${id}: part "${part.name}" present with a mesh`, part.found && part.meshCount > 0, `${part.meshCount} mesh(es)`);
       check(`${id}: "${part.name}" node origin is its pivot`, part.pivotErr < PART_TOLERANCE, `error ${part.pivotErr.toFixed(5)}`);
       check(`${id}: "${part.name}" bounds match parts.json`, part.boundsErr < PART_TOLERANCE, `error ${part.boundsErr.toFixed(5)}`);
       check(`${id}: "${part.name}" islands are not shared with the body`, part.shared === 0, `${part.shared} shared`);
-      check(`${id}: no <1% shard around "${part.name}" in part or body`, part.shards === 0,
+      check(`${id}: no <1% shard anywhere around "${part.name}"`, part.shards === 0,
         `${part.shards} islands${part.shardInfo.length ? ` ${part.shardInfo.join(" ")}` : ""}`);
+      check(`${id}: "${part.name}" and body open only where v1 was open`,
+        part.newOpen === 0,
+        `${part.newOpen} new open ${JSON.stringify(part.newOpenSample)}`);
     }
+  }
+  for (const id of ["pistol", "pistol2"]) {
+    const r = result.v2[id];
+    check(`${id}: v2 keeps every v1 grip face`,
+      r.gripMissing === 0 && r.gripAreaErr < 0.005,
+      `${r.gripMissing} verts missing, ${(r.gripAreaErr * 100).toFixed(3)}% area change, ` +
+      `${r.gripFaceKeysChanged} re-triangulated ${JSON.stringify(r.gripMissingKeys)}`);
   }
   const expectedParts = Object.values(manifest.parts).reduce((n, e) => n + Object.keys(e).length, 0);
   const foundParts = Object.values(result.v2).reduce((n, r) => n + r.parts.length, 0);
