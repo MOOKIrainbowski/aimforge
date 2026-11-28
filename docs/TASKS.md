@@ -34,9 +34,11 @@ agents:                 # terminals opened by the human in workspace "aimforge /
 | T5 | Audio overhaul: recorded gunshots, foley, confirms, UI, menu music | worker-a | TODO | feat/t5-audio | C:\Users\hanse\OneDrive\Desktop\aimforge-t5 | 8130 | core/audio/**, core/ui/feedback.js, vendor/audio/** (incl. vendor/audio/CREDITS.md for every audio file), tools/debug_audio.js | every weapon plays sample-based shot with variation; synth fallback when files fail; music toggle persisted and off in range; 0 audio decode errors | F2 | 0 | |
 | T6 | Skins: selection, persistence, picker UI, main wiring | worker-b | TODO | feat/t6-skins | C:\Users\hanse\OneDrive\Desktop\aimforge-t6 | 8131 | core/skins.js, core/ui/weaponSelect.js, core/main.js, tools/debug_skins.js | 12 skins selectable; persist across reload; skin changes material + reload anim in range; default skin unaffected | T2, T4, T5 | 0 | |
 | T7 | Full QA + bug bash, desktop shell rebuild | lead | TODO | feat/t7-qa | C:\Users\hanse\OneDrive\Desktop\aimforge-t7 | 8132 | tools/**, desktop/renderer/** | `npm run lint` + `npm test` green; all debug tools 0 page errors; desktop smoke ok; bug list fixed or reported | T1..T6 | 0 | |
+| T8 | Final cleanup: keep only latest aimforge folder; remove worktrees, merged branches, obsolete dev files | lead | TODO | - | repo_root | - | tools/*.png, obsolete tools/**, orphan keys in core/i18n.js, sibling aimforge-* worktrees (git worktree remove) | deletion list shown to human and confirmed (H3) first; afterwards only C:UsershanseOneDriveDesktopaimforge remains; npm run lint + npm test still green | T7, deploy (H3) | 0 | human request 2026-11-28 |
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-28 | T8 | new | human request: after dev + deploy, keep only the latest aimforge folder; delete worktrees, merged branches, obsolete dev files (list first, H3 confirm)
 2026-11-28 | T1 | →MERGED | T1-r1 approve (worker-b); main lint 91/91 test 28/28
 2026-11-28 | T2 | →IN_REVIEW | review → worker-b
 2026-11-28 | T4 | round 2 CHANGES_REQUESTED | arms enter from top-left, open hand on LMG (screenshots in docs/reviews); last round before H4

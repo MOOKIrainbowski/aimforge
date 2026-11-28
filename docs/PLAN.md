@@ -102,4 +102,11 @@ and `core/viewmodel.js` (pose, hands, recoil, animation profiles) so T3 and T4 n
 
 ## 7. Order
 
-F1 → (R1 ∥ R2) → D1 → **H2: design direction approval (artifact link)** → F2 → F3 → (T1 ∥ T2) → T3 → T4 → T5 → T6 → T7 → **H3**.
+F1 → (R1 ∥ R2) → D1 → **H2: design direction approval (artifact link)** → F2 → F3 → (T1 ∥ T2) → T3 → T4 → T5 → T6 → T7 → **H3** (push/deploy) → T8 cleanup → **H3** (deletions).
+
+**T8 — Final cleanup (added 2026-11-28 at the human's request).** After all development and the deploy are done,
+keep only the latest `aimforge` code folder: remove the task worktrees (`aimforge-f1`, `-f2`, `-f3`, `-d1`, `-t1`…`-t8`)
+with `git worktree remove`, delete merged feature branches, and delete development files no longer needed (old
+screenshots and one-off artifacts in `tools/`, superseded code and orphan i18n keys, scratch files). Lead first lists every
+path/branch to delete and the human confirms (H3: branch deletion / destructive change) before anything is removed.
+Kept: the app/landing/desktop code, `vendor/`, tests that `npm test` runs, and `docs/` (records).
