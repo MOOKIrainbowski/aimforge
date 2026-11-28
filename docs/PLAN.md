@@ -1,0 +1,102 @@
+# PLAN — "Overhaul" update (2026-11-28)
+
+Status: DRAFT, waiting for HUMAN_GATE H1.
+
+## 1. What AimonSite is today (analysis)
+
+- Free browser aim trainer. Static site on Vercel, no build step.
+  - `index.html` — self-contained marketing landing page (1.5k lines, inline CSS/JS, long-form copy, 7 text sections).
+  - `app/index.html` + `app/style.css` + `core/**` — the game: home screen (sidebar + drill cards + config),
+    weapon picker, 3D range (three.js), HUD, summary, history, crosshair editor, sensitivity calculator,
+    settings, suggestion box (Supabase), admin, first-run tutorial.
+  - `desktop/` — Electron shell over the same `core/` at a higher quality preset.
+- Weapons: 8 in `core/weapons.js` (pistol, revolver, smg, rifle, carbine, shotgun, breacher, sniper), single source of truth
+  for fire mode, rpm, magazine, accuracy/bloom, recoil pattern, view pose, synthesized sound.
+  Models are CC0 low-poly `.glb` (Quaternius / Zsky via poly.pizza), flat colours, no textures, no hands.
+- Audio: 100% synthesized WebAudio (noise/tone layers + generated reverb). No audio files.
+- Tests: ~35 Playwright scripts `tools/debug_*.js` against `npm run serve` (port 8123); no runner, no lint;
+  6 of them are known broken (never take pointer lock — see `conversation.md` "Still open").
+- Records: `conversation.md` (pre-kit history). From now on: this file + `docs/TASKS.md`.
+
+## 2. Requirement → kit conflicts and how they are resolved
+
+| # | Requirement as written | Kit / global rule | Resolution |
+|---|------------------------|-------------------|------------|
+| C1 | "build the agent_rules workspace, then develop" | herdr orchestration only inside herdr (`HERDR_ENV=1`); session is outside herdr | Kit docs are installed (Phase 0 done). Team execution needs the human to start `herdr` → `claude`. Otherwise solo mode under the same contract. Human picks at H1. |
+| C2 | "write the plan, review it, then develop" | H1: plan + task split must be approved before any implementation | Stop at H1. No feature code before approval. |
+| C3 | "fix bugs / test everything" then done | DoD §5: lint/test must pass; "done" = what was run | Add `npm run lint` / `npm test` (F1) so DoD is checkable; QA task T7 at the end. |
+| C4 | "use internet models/sounds without copyright restriction" | secrets/legal hygiene; no invented facts | CC0 only (or licence with no permission/attribution burden), each asset logged in `vendor/CREDITS.md` with URL + licence. Real gun *brand/model names* and trademarked designs are not used: weapons get generic names (existing policy in `weaponModel.js`). |
+| C5 | "realistic gun sounds" | same | CC0 field recordings as the transient layer, existing synth kept for tail/variation. If no usable CC0 recording exists for a class, it is synthesized and the gap is reported. |
+| C6 | Implicit: ship it | H3: never push/deploy without the human's yes | Work ends merged on local `main`; push/Vercel deploy waits for H3. |
+| C7 | Commit history uses prose messages | DoD: `<type>(<scope>): <summary> [<ID>]` | New commits follow the kit format. |
+| C8 | Code comments currently English | Files/code English, human messages Korean | Unchanged. |
+
+## 3. Goals
+
+1. **G1 Design system + research** — research current game/SaaS UI trends, write a design handoff (`docs/design/DESIGN.md`):
+   tokens, type, colour, motion, components, wireframes for landing and app home.
+2. **G2 Landing page rebuild** — image/3D-led, far less text: hero with live 3D weapon/target scene, 3–4 visual feature
+   tiles (bento), one CTA. Dark default, light theme kept, KO/EN kept.
+3. **G3 App home redesign** — same design system: drill cards as large visual tiles, weapon/skin preview, cleaner sidebar,
+   HUD/summary restyle.
+4. **G4 Four new weapons** (one per class; "기관총" = new LMG class):
+   | id | class | identity (trait) |
+   |----|-------|------------------|
+   | `pistol2` "Viper" | pistol | 3-round burst handgun: burst mode, low ADS error, small mag |
+   | `smg2` "Hornet" | smg | very high rpm (~950), fast reload, strong bloom, best hip-fire |
+   | `rifle2` "Warden" | rifle | DMR-style semi-auto rifle, 1.5x zoom, high precision, slow follow-up |
+   | `lmg` "Anvil" | lmg (new) | 100-round belt, spin-up (first shots slower), long reload, heavy but stable pattern |
+   New fire mode `burst` and a `spinUpMs` field are added to `weaponRuntime.js`; `tools/tune_weapons.js` asserts identities.
+   Final names/traits are open to change at H1.
+5. **G5 Model & texture quality** — replace or upgrade all 12 models: CC0 higher-detail models where licence-clean ones
+   exist (research R2), otherwise procedural PBR texturing of the current meshes (generated metal/polymer/wood
+   albedo + roughness + normal maps, env-map reflections, edge wear). Same normalisation contract (`modelYaw`, -Z barrel).
+6. **G6 First-person hands** — CC0 rigged FPS arms (OpenGameArt candidates in R2), loaded once, posed per weapon
+   via grip data (`grip.right`, `grip.left` anchors + finger curl) in `weapons.js`. Animations driven in code:
+   idle sway, fire, reload (mag out/in, charge), bolt/pump cycle, equip, inspect (F key).
+7. **G7 Skins** — exactly one skin per weapon (12). A skin = material/colour/pattern override of that weapon's texture set
+   **plus** a different animation profile (e.g. flip-reload, spin-chamber, tactical slap). Selected in the weapon picker,
+   persisted in localStorage. No currency, no unlocks (avoids economy/save risk).
+8. **G8 Audio** — per-weapon gunshot from CC0 recordings (2–3 variations each, round-robin + pitch jitter), mechanical
+   foley (mag out/in, bolt, pump, belt), richer hit/kill/headshot confirms, UI sounds, optional ambient menu music
+   (CC0, toggle in settings, off in range). Files as `.ogg`/`.mp3` in `vendor/audio/`, lazy-loaded, synth fallback.
+9. **G9 Quality gate** — `npm run lint` + `npm test` green, the 6 broken debug tools fixed, new debug scripts for
+   weapons/skins/hands/audio/landing, zero console errors, desktop shell rebuilt and smoke-tested.
+
+## 4. Non-goals
+
+- No PvP/multiplayer, no animated target figures, no currency/unlock economy, no backend schema change.
+- No real-world gun brand names, logos or trademarked replicas.
+- No build tooling (bundler/TS) introduced; site stays static.
+- No push/deploy (H3).
+
+## 5. Data model / shared contracts (foundation F2)
+
+`core/weapons.js` (one source of truth) gains:
+```js
+class: "pistol" | "smg" | "rifle" | "lmg" | "shotgun" | "sniper",
+fireMode: "auto" | "semi" | "burst" | "bolt" | "pump",
+burst: { count, intervalMs } | null,      // burst only
+spinUpMs: 0,                              // lmg: time from first shot to full rpm
+grip: { right: [x,y,z], left: [x,y,z], leftPose: "handguard"|"support"|"magwell", curl: {...} },
+anim: "standard" | "<profile id>",        // default animation profile
+sound: { samples: ["vendor/audio/guns/<id>_1.ogg", ...], ...existing synth layers as fallback/tail },
+skin: { id, material: { albedoTint, pattern, metalness, roughness, emissive? }, anim: "<profile id>" }
+```
+`core/weaponModel.js` is split (F2) into `core/weaponAssets.js` (load, normalise, materials, skins)
+and `core/viewmodel.js` (pose, hands, recoil, animation profiles) so T3 and T4 never share a file.
+`core/skins.js` (T6): `getSelectedSkin(weaponId)`, `setSelectedSkin(weaponId, skinIdOrNull)`; localStorage key `aimonsite:skins`.
+
+## 6. Risks (stated up front)
+
+- **R-asset**: licence-clean, *realistic* CC0 gun models and rigged arms are scarce; most are low-poly. No Blender on this PC,
+  so modelling is limited to code (procedural textures, three.js bone posing). Expected result: clearly better
+  (textured PBR, hands, animation) but stylised, not AAA. If R2 finds nothing better, G5 = procedural PBR on current meshes.
+- **R-audio**: CC0 machine-gun recordings are thin; LMG may reuse a rifle recording with heavier processing.
+- **R-size**: textures + audio + hands may add several MB; budget: total new assets ≤ 8 MB, lazy-loaded, KTX/compressed where possible.
+- **R-test**: pointer lock is not available headless; tests drive drills directly (existing pattern).
+- **R-time**: this is a large batch (≈ 12 tasks). Merges happen task by task; each is usable on its own.
+
+## 7. Order
+
+F1 → (R1 ∥ R2) → D1 → **H2: design direction approval (artifact link)** → F2 → F3 → (T1 ∥ T2) → T3 → T4 → T5 → T6 → T7 → **H3**.
