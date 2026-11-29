@@ -210,7 +210,6 @@ async function auditContrast(page, label) {
         }),
         hiddenReveals: [...document.querySelectorAll(".reveal, .step, .weapon, .tile, .proof-panel")].filter((el) => getComputedStyle(el).opacity === "0").length,
         hscroll: document.documentElement.scrollWidth > innerWidth,
-        noTimelines: ![...document.styleSheets].some(() => false),
       };
     });
     check(`[${theme}] reduced motion: all ${vis.sections} sections visible`, vis.allVisible, JSON.stringify(vis));
@@ -221,21 +220,114 @@ async function auditContrast(page, label) {
     await context.close();
   }
 
-  // T18: glass fallback for prefers-contrast (solid, no translucency) + contrast.
+  // T18 MF-1: glass fallback for prefers-contrast — every glass element fully opaque, no blur,
+  // no noise, nav tint disabled; with AND without reduced motion, after scrolling.
   console.log("\n5. prefers-contrast: more");
+  const glassProbe = `(() => {
+    const alphaOf = (c) => {
+      if (!c || c === "transparent") return 0;
+      const m1 = c.match(/\\/\\s*([\\d.]+)\\s*\\)$/); if (m1) return parseFloat(m1[1]); // color(... / a)
+      if (/^rgba\\(/i.test(c)) { const m2 = c.match(/,\\s*([\\d.]+)\\s*\\)$/); if (m2) return parseFloat(m2[1]); } // rgba(r,g,b,a)
+      return 1;
+    };
+    const els = [...document.querySelectorAll(".glass, .glass-strong")];
+    return {
+      count: els.length,
+      allOpaque: els.every((el) => alphaOf(getComputedStyle(el).backgroundColor) === 1),
+      noBlur: els.every((el) => { const s = getComputedStyle(el); return (s.backdropFilter || s.webkitBackdropFilter || "none") === "none"; }),
+      noiseHidden: els.every((el) => getComputedStyle(el, "::before").display === "none"),
+      navTintOff: getComputedStyle(document.querySelector("header"), "::after").animationName === "none" || getComputedStyle(document.querySelector("header"), "::after").opacity === "0",
+      sample: els.slice(0, 3).map((el) => getComputedStyle(el).backgroundColor),
+    };
+  })()`;
   for (const theme of ["dark", "light"]) {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", contrast: "more" });
+    for (const reducedMotion of ["reduce", "no-preference"]) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion, contrast: "more" });
+      const page = await context.newPage();
+      await page.addInitScript((t) => { try { localStorage.setItem("aimonsite:landingTheme", t); } catch {} }, theme);
+      await page.goto(`${ORIGIN}/index.html`, { waitUntil: "load" });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => window.scrollTo(0, 400)); // scrolled: nav tint would otherwise apply
+      await page.waitForTimeout(200);
+      const glass = await page.evaluate(glassProbe);
+      const label = `[${theme}/${reducedMotion}] prefers-contrast`;
+      check(`${label}: every glass surface fully opaque (alpha 1, ${glass.count} elements)`, glass.allOpaque, glass.sample.join(", "));
+      check(`${label}: no backdrop-filter`, glass.noBlur);
+      check(`${label}: no noise layer`, glass.noiseHidden);
+      check(`${label}: nav tint disabled`, glass.navTintOff);
+      await auditContrast(page, `${label}`);
+      await context.close();
+    }
+  }
+
+  // T18 MF-2: weapon showcase pan actually moves; first + last weapon reachable. Motion allowed, 1440.
+  console.log("\n6. Weapon showcase scroll-driven pan");
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
     const page = await context.newPage();
-    await page.addInitScript((t) => { try { localStorage.setItem("aimonsite:landingTheme", t); } catch {} }, theme);
     await page.goto(`${ORIGIN}/index.html`, { waitUntil: "load" });
     await page.waitForTimeout(300);
-    const glass = await page.evaluate(() => {
-      const el = document.querySelector(".glass");
-      const s = getComputedStyle(el);
-      return { backdrop: s.backdropFilter || s.webkitBackdropFilter, bg: s.backgroundColor };
+    const inView = `((sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); return r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; })`;
+    const readTrack = `(() => ({ t: getComputedStyle(document.querySelector(".weapon-track")).transform, firstInView: (${inView})(".weapon-track .weapon:first-child"), lastInView: (${inView})(".weapon-track .weapon:last-child") }))()`;
+    // bring showcase into view, read two scroll positions apart
+    await page.evaluate(() => document.getElementById("weapons").scrollIntoView());
+    await page.waitForTimeout(150);
+    const p1 = await page.evaluate(readTrack);
+    await page.evaluate(() => window.scrollBy(0, Math.round(window.innerHeight * 0.5)));
+    await page.waitForTimeout(150);
+    const p2 = await page.evaluate(readTrack);
+    check("MF-2: track transform differs between two scroll positions", p1.t !== p2.t, `${p1.t} vs ${p2.t}`);
+    // scan the showcase's scroll range: first + last weapon must each be in view at some scroll position
+    const scan = await page.evaluate(async () => {
+      const s = document.getElementById("weapons");
+      const top = s.offsetTop, h = s.offsetHeight, vh = window.innerHeight;
+      const inView = (sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); return r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
+      let firstSeen = false, lastSeen = false;
+      for (let y = top - vh; y <= top + h; y += 100) {
+        window.scrollTo(0, Math.max(0, y));
+        await new Promise((r) => setTimeout(r, 50));
+        firstSeen = firstSeen || inView(".weapon-track .weapon:first-child");
+        lastSeen = lastSeen || inView(".weapon-track .weapon:last-child");
+      }
+      return { firstSeen, lastSeen };
     });
-    check(`[${theme}] prefers-contrast: glass solid, no blur`, !glass.backdrop || glass.backdrop === "none", JSON.stringify(glass));
-    await auditContrast(page, `[${theme}] prefers-contrast`);
+    check("MF-2: first weapon reachable at some scroll position", scan.firstSeen, JSON.stringify(scan));
+    check("MF-2: last weapon reachable at some scroll position", scan.lastSeen, JSON.stringify(scan));
+    await context.close();
+  }
+
+  // T18 MF-3: sticky scrollytelling pin + active step. Motion allowed, 1440.
+  console.log("\n7. Sticky how-it-works active step");
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    const page = await context.newPage();
+    await page.goto(`${ORIGIN}/index.html`, { waitUntil: "load" });
+    await page.waitForTimeout(300);
+    const centerStep = (i) => page.evaluate((n) => { document.querySelectorAll(".step")[n].scrollIntoView({ block: "center" }); }, i);
+    const pinTop = () => page.evaluate(() => document.querySelector(".how-pin").getBoundingClientRect().top);
+    const stepOpacity = (i) => page.evaluate((n) => parseFloat(getComputedStyle(document.querySelectorAll(".step")[n]).opacity), i);
+    await centerStep(2); await page.waitForTimeout(150);
+    const step1WhenStep3 = await stepOpacity(0);
+    const activeStep3 = await stepOpacity(2);
+    check("MF-3: step 3 active (opacity 1) while step 1 dimmed (<1)", activeStep3 >= 0.99 && step1WhenStep3 < 0.99, `step3=${activeStep3} step1=${step1WhenStep3}`);
+    const top0 = await pinTop();
+    const stepHeight = await page.evaluate(() => document.querySelectorAll(".step")[0].getBoundingClientRect().height);
+    await page.evaluate((dy) => window.scrollBy(0, dy), Math.round(stepHeight * 0.5)); await page.waitForTimeout(150);
+    const top1 = await pinTop();
+    check("MF-3: pinned visual top constant over at least one step-height region", Math.abs(top0 - top1) <= 1, `top0=${top0.toFixed(1)} top1=${top1.toFixed(1)} stepHeight=${stepHeight.toFixed(0)}`);
+    check("MF-3: steps are tall enough to scroll past a pinned visual", stepHeight >= 0.55 * 900, `${stepHeight.toFixed(0)}px`);
+    await context.close();
+  }
+
+  // S-5: contrast audit also with motion allowed, after scrolling.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    const page = await context.newPage();
+    await page.goto(`${ORIGIN}/index.html`, { waitUntil: "load" });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window.scrollTo(0, 600)); await page.waitForTimeout(200);
+    await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
+    await auditContrast(page, "[dark] motion allowed after scrolling");
     await context.close();
   }
 
