@@ -313,7 +313,10 @@ def connect_skin_islands(base_objects, length):
 
 def restore_wasp_magazine(mag_obj, base_dir):
     before = set(bpy.context.scene.objects)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(base_dir, "smg2.glb"))
+    src = os.path.join(base_dir, "smg2.glb")
+    if not os.path.exists(src):  # T14 moved the v1 sources out of vendor/models
+        src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "src", "smg2.glb")
+    bpy.ops.import_scene.gltf(filepath=src)
     source = next(o for o in bpy.context.scene.objects if o not in before and o.type == "MESH")
     source.data.calc_loop_triangles()
     bm = bmesh.new(); bm.from_mesh(source.data)
@@ -376,7 +379,7 @@ def restore_wasp_magazine(mag_obj, base_dir):
 def build(skin_id, spec):
     weapon, primary, secondary, accent, pattern, gilded = spec
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    source = os.path.join(BASE_DIR, weapon + "-v2.glb")
+    source = os.path.join(BASE_DIR, weapon + "-v3.glb")  # T17: capped v3 bases
     bpy.ops.import_scene.gltf(filepath=source)
     objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not objects:
@@ -394,7 +397,7 @@ def build(skin_id, spec):
     if skin_bounds[3] / base_bounds[3] > 1.03:
         raise RuntimeError("Skin exceeds the 3% muzzle length budget: " + skin_id)
     os.makedirs(OUT_DIR, exist_ok=True)
-    target = os.path.join(OUT_DIR, skin_id + ".glb")
+    target = os.path.join(OUT_DIR, skin_id + "-v3.glb")  # new name: /vendor/ is immutable-cached
     bpy.ops.export_scene.gltf(filepath=target, export_format="GLB", export_apply=True)
     print("T12_SKIN " + json.dumps({"id": skin_id, "bytes": os.path.getsize(target), "parts": [o.name for o in objects]}))
 

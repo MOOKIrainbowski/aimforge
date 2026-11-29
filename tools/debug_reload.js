@@ -2,7 +2,7 @@ const { chromium } = require("./playwright"); // in-page pointer lock, see tools
 const path = require("path");
 
 // T10: per-weapon reload choreography (core/reloadAnim.js). For all 12
-// weapons: the model is the T11 v2 file and has the parts its reload kind
+// weapons: the model is the T17 v3 file (T11 parts, capped seams) and has the parts its reload kind
 // moves; mid-reload those parts are really displaced (a magazine leaves and
 // comes back, a cylinder swings, barrels drop…) and every part is back at
 // rest when the reload ends; the support hand travels with the part it
@@ -113,7 +113,7 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
       };
     }, { wid: id, mainParts: MAIN_PART });
     const moved = r.kind === "revolver" || r.kind === "breakOpen" ? r.maxTurn > 0.5 : r.maxMove > 0.05;
-    check(`${id}: v2 model with its "${r.partName}" part (${r.kind})`, /-v2$/.test(r.model) && r.hasPart, r.model);
+    check(`${id}: v3 model with its "${r.partName}" part (${r.kind})`, /-v3$/.test(r.model) && r.hasPart, r.model);
     check(`${id}: the ${r.partName} really moves mid-reload`, moved, `move ${(r.maxMove * 100).toFixed(1)}% of length, turn ${r.maxTurn.toFixed(2)} rad${r.hidden ? ", swapped out of sight" : ""}`);
     check(`${id}: every part back at rest after the reload`, r.back);
     check(`${id}: the support hand works the gun`, r.maxHand > 0.08, `${(r.maxHand * 100).toFixed(0)}% of length`);

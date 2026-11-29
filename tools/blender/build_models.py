@@ -4,8 +4,10 @@
 # The old two-argument form is still T3, so the original Revolver/breacher kitbash
 # can be reproduced unchanged. T11's `parts` mode reads the v1 source files (moved
 # to tools/blender/src/ in T14 — the game only ships the v2 files) and writes
-# <id>-v2.glb plus parts.json into vendor/models (new names: /vendor/ is
-# immutable-cached). A part is an Empty node at its pivot with the split mesh as a
+# <id>-v3.glb plus parts.json into vendor/models (new names: /vendor/ is
+# immutable-cached; T17 replaced v2). T17 also caps every opening a part split
+# leaves in the body or the part (a moving part used to reveal a see-through
+# hole: revolver frame mid-reload) and makes squashed source nodes uniform. A part is an Empty node at its pivot with the split mesh as a
 # child: the mesh keeps its original local coordinates, so weaponPbr.js' box UVs
 # and the rest pose stay identical to v1 while rotating the Empty animates the part.
 import bpy, sys, os, json, math, bmesh
@@ -412,6 +414,107 @@ def split_part(part, box, fr, exclude, claimed):
     exclude.update(o.name for o in created)
     return pivot, cpts
 
+
+def edge_key(m, a, b):
+    pa = tuple(round(c, 5) for c in (m @ a))
+    pb = tuple(round(c, 5) for c in (m @ b))
+    return (pa, pb) if pa <= pb else (pb, pa)
+
+def boundary_keys(o):
+    """Open edges by position: glTF splits vertices at hard edges, so an edge is
+    open when exactly one face of this object uses that pair of positions."""
+    m, vs, count = o.matrix_world, o.data.vertices, {}
+    for poly in o.data.polygons:
+        ids = list(poly.vertices)
+        for i in range(len(ids)):
+            k = edge_key(m, vs[ids[i]].co, vs[ids[(i + 1) % len(ids)]].co)
+            count[k] = count.get(k, 0) + 1
+    return {k for k, n in count.items() if n == 1}
+
+def unsquash(wid):
+    """T17: a node scaled non-uniformly squashes round parts into ovals
+    (pistol2 is 100/88.9/100, its muzzle reads as an oval). Make it uniform at
+    the largest factor; the normaliser rescales the gun to length 1 anyway.
+    Box primitives (LMG belt box, bipod mount) are scaled cubes and stay as they are."""
+    for o in meshes():
+        if len({tuple(round(c, 6) for c in v.co) for v in o.data.vertices}) <= 8:
+            continue  # a scaled cube: non-uniform on purpose, nothing round to squash
+        s = [abs(x) for x in o.scale]
+        if max(s) / min(s) > 1.02:
+            k = max(s)
+            o.scale = (k, k, k)
+            print(f"T17_UNSQUASH {wid}:{o.name} -> uniform {k}")
+    bpy.context.view_layer.update()
+
+def cap_material():
+    mat = bpy.data.materials.get("cap_interior") or material("cap_interior", (0.02, 0.02, 0.022), 0.3, 0.7)
+    return mat
+
+def cap_new_openings(wid, before):
+    """T17: fill every edge loop that is open now but was not open in the
+    source, i.e. the seams the part split created, with a dark interior cap
+    hung off the same parent so it moves with its mesh."""
+    report = {}
+    for o in list(meshes()):
+        new = [k for k in boundary_keys(o) if k not in before]
+        if not new:
+            continue
+        inv = o.matrix_world.inverted()
+        bm = bmesh.new()
+        verts = {}
+        def vert(p):
+            if p not in verts:
+                verts[p] = bm.verts.new(inv @ Vector(p))
+            return verts[p]
+        for a, b in new:
+            va, vb = vert(a), vert(b)
+            if va is not vb and bm.edges.get((va, vb)) is None:
+                bm.edges.new((va, vb))
+        try:
+            bmesh.ops.edgeloop_fill(bm, edges=list(bm.edges), use_smooth=False)
+        except RuntimeError:
+            pass  # some loops are not simple rings; the triangulator below takes them
+        rest = [e for e in bm.edges if not e.link_faces]
+        if rest:
+            bmesh.ops.triangle_fill(bm, edges=rest, use_beauty=True, use_dissolve=False)
+        # Whatever is still open is an open path (a seam that ends on the
+        # source's mirror plane or a Boolean sliver): fan it to its centroid.
+        rest = [e for e in bm.edges if not e.link_faces]
+        if rest:
+            centre = bm.verts.new(sum((v.co for e in rest for v in e.verts), Vector()) / (2 * len(rest)))
+            for e in rest:
+                if bm.faces.get((e.verts[0], e.verts[1], centre)) is None:
+                    bm.faces.new((e.verts[0], e.verts[1], centre))
+        bmesh.ops.triangulate(bm, faces=list(bm.faces))
+        wire = [e for e in bm.edges if not e.link_faces]
+        bmesh.ops.delete(bm, geom=wire, context="EDGES")
+        if not bm.faces:
+            bm.free()
+            report[o.name] = {"open": len(new), "capped": 0}
+            continue
+        mesh = bpy.data.meshes.new(o.name + "_cap")
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.materials.append(cap_material())
+        cap = bpy.data.objects.new(o.name + "_cap", mesh)
+        bpy.context.collection.objects.link(cap)
+        cap.parent = o.parent
+        cap.matrix_world = o.matrix_world.copy()
+        report[o.name] = {"open": len(new), "capped": len(mesh.polygons)}
+    bpy.context.view_layer.update()
+    # A cap is one sheet, so its rim is open by construction and matches the
+    # seam it closes; what is left uncapped is a new seam with no cap rim on it.
+    left = 0
+    for o in meshes():
+        if o.name.endswith("_cap"):
+            continue
+        cap = bpy.data.objects.get(o.name + "_cap")
+        rim = boundary_keys(cap) if cap else set()
+        miss = [k for k in boundary_keys(o) if k not in before and k not in rim]
+        left += len(miss)
+    print("T17_CAPS " + json.dumps({"weapon": wid, "caps": report, "uncapped_new_open_edges": left}))
+    return left
+
 def unique_materials():
     """Give every mesh its own material datablocks. core/weaponPbr.js clears
     `source.map` after moving a texture into the PBR material; when a split part
@@ -663,12 +766,16 @@ def run_parts():
     os.makedirs(out, exist_ok=True)
     manifest = {"frame": "length 1, muzzle -Z, centred on the model bounds", "parts": {}}
     report = {}
-    for wid, fname in PARTS_SOURCES.items():
+    # PARTS_ONLY=<id>[,<id>] rebuilds just those weapons (parts.json is then partial: debug only).
+    only = set(filter(None, os.environ.get("PARTS_ONLY", "").split(",")))
+    for wid, fname in [x for x in PARTS_SOURCES.items() if not only or x[0] in only]:
         reset()
         bpy.ops.import_scene.gltf(filepath=os.path.join(src, fname))
+        unsquash(wid)
         info = measure()
         fr = frame(info)
         all_v = list(world_verts())
+        before = set().union(*(boundary_keys(o) for o in meshes()))
         norm = normaliser(info, all_v)
         exclude, entries = set(), {}
         if wid == "lmg":
@@ -693,11 +800,12 @@ def run_parts():
         if wid in GENERATED_MAGS:
             pivot, cpts = generate_mag(wid, fr, exclude, norm)
             entries["mag"] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
+        cap_new_openings(wid, before)
         unique_materials()
         manifest["parts"][wid] = entries
         # Keep node transforms instead of baking them: export_apply re-evaluates
         # the mesh and drops custom corner normals on split components.
-        bpy.ops.export_scene.gltf(filepath=os.path.join(out, wid + "-v2.glb"), export_format="GLB")
+        bpy.ops.export_scene.gltf(filepath=os.path.join(out, wid + "-v3.glb"), export_format="GLB")
         report[wid] = {"parts": sorted(entries), "modelYaw": info["modelYaw"]}
     with open(os.path.join(out, "parts.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)

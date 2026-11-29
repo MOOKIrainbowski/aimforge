@@ -29,12 +29,12 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
   console.log("\n1. Files");
   const dir = path.join(__dirname, "..", "vendor", "models");
   const all = fs.readdirSync(dir).filter((f) => f.endsWith(".glb"));
-  // T14: only the v2 set ships; the v1 sources moved to tools/blender/src/.
+  // T14/T17: only the latest set (v3, capped) ships; the v1 sources moved to tools/blender/src/.
   const srcDir = path.join(__dirname, "blender", "src");
   const v1Files = fs.readdirSync(srcDir).filter((f) => f.endsWith(".glb"));
-  check("only v2 models ship in vendor/models", all.length === 12 && all.every((f) => f.endsWith("-v2.glb")), all.join(", "));
+  check("only v3 models ship in vendor/models", all.length === 12 && all.every((f) => f.endsWith("-v3.glb")), all.join(", "));
   check("v1 sources kept for the Blender pipeline", v1Files.length === 12, `${v1Files.length} in tools/blender/src`);
-  check("v2 model set within budget", sumBytes(all, dir) <= MODEL_BUDGET_BYTES, `${kb(sumBytes(all, dir))} for ${all.length} files`);
+  check("v3 model set within budget", sumBytes(all, dir) <= MODEL_BUDGET_BYTES, `${kb(sumBytes(all, dir))} for ${all.length} files`);
   check("the CC-BY casing.glb is gone", !all.includes("casing.glb"));
   const credits = fs.readFileSync(path.join(__dirname, "..", "vendor", "CREDITS.md"), "utf8");
   check("every model file is credited", all.every((f) => credits.includes(f)),
@@ -116,7 +116,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
     // widened v1 with a raw v2 failed after F4 landed (rifle 0.022, smg 0.006).
     const loadNormalized = async (id, fileName) => {
       const weapon = WEAPONS[id];
-      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/${fileName.endsWith("-v2.glb") ? "vendor/models" : "tools/blender/src"}/${fileName}`);
+      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/${fileName.endsWith("-v3.glb") ? "vendor/models" : "tools/blender/src"}/${fileName}`);
       const root = gltf.scene;
       const oriented = new THREE.Group();
       oriented.rotation.y = weapon.modelYaw;
@@ -336,7 +336,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       const gripVerts = new Set(gripTris.flatMap((tr) => tr.vs.map(coarseKey)));
       const gripArea = gripTris.reduce((n, tr) => n + tr.area, 0);
       const v0 = performance.now();
-      const v2 = await loadNormalized(id, `${id}-v2.glb`);
+      const v2 = await loadNormalized(id, `${id}-v3.glb`); // T17: the shipped split (name kept from T11)
       v2.updateMatrixWorld(true);
       // Round 4 measures generated magazines in the game's view frame: F4's
       // `viewWidth` only scales x, so apply its factor to the v2 bounds here.
@@ -381,7 +381,10 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
           (at === node ? partMeshes : bodyMeshes).push(c);
         });
         const partTris = trianglesOf(partMeshes), bodyTris = trianglesOf(bodyMeshes);
-        const partIslands = islandsFromTris(partTris), bodyIslands = islandsFromTris(bodyTris);
+        // T17 caps (`*_cap`) are new geometry by design: they close seams, so
+        // they count for open edges but are not split shards.
+        const solid = (list) => trianglesOf(list.filter((m) => !/_cap$/.test(m.name)));
+        const partIslands = islandsFromTris(solid(partMeshes)), bodyIslands = islandsFromTris(solid(bodyMeshes));
         const partSigs = new Set(partIslands.map((island) => island.sig));
         const shared = bodyIslands.filter((island) => partSigs.has(island.sig)).length;
         const partArea = partIslands.reduce((sum, island) => sum + island.area, 0);
@@ -389,13 +392,15 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
           ...bodyIslands.map((island) => ({ side: "body", island }))]
           .filter(({ island }) => !sourceIslands.has(island.sig) && island.area < partArea * 0.01)
           .map(({ side, island }) => `${side}:${island.tris}t/${island.area.toFixed(5)}@${island.center.toArray().map((n) => n.toFixed(2)).join(",")}`);
-        // An edge open on both sides is the split seam, not a hole: the part
+        // (T11 allowed an edge open on both sides as "the split seam"; T17 no longer does.) The part
         // fills it at rest, and a Boolean cut caps each side. Triangulation
         // diagonals may flip on export but never change a surface boundary.
         const partOpen = new Set([...edgesOf(partTris)].filter(([k, n]) => n === 1).map(([k]) => k));
         const bodyOpen = new Set([...edgesOf(bodyTris)].filter(([k, n]) => n === 1).map(([k]) => k));
-        const newOpenKeys = [...partOpen, ...bodyOpen].filter((k) =>
-          !(partOpen.has(k) && bodyOpen.has(k)) && !sourceOpenEdges.has(k) && !inheritedOpen(k));
+        // T17: a seam open on both sides is exactly the see-through hole the
+        // human saw mid-reload (revolver frame), so it counts too: v3 caps it.
+        const newOpenKeys = [...new Set([...partOpen, ...bodyOpen])].filter((k) =>
+          !sourceOpenEdges.has(k) && !inheritedOpen(k));
         const newOpenSample = newOpenKeys.slice(0, 3);
         const newOpen = newOpenKeys.length;
         return { name, found: Boolean(node), meshCount, pivotErr, boundsErr: Math.max(loErr, hiErr),
