@@ -1,6 +1,6 @@
 # PLAN — "Inspect & Glass" update (2026-11-29, third batch) — PRD
 
-Status: DRAFT, waiting for H1. Research: `docs/research/inspect-animation.md` (R1), `docs/research/landing-glass-scroll.md` (R2).
+Status: APPROVED at H1 2026-11-29 (Q1: V only; Q2: world FOV becomes horizontal; agy/OpenCode credits read while assigning). Research: `docs/research/inspect-animation.md` (R1), `docs/research/landing-glass-scroll.md` (R2).
 
 ## 1. Problem statement (human requests 2026-11-29) and what the code shows
 
@@ -23,8 +23,7 @@ Status: DRAFT, waiting for H1. Research: `docs/research/inspect-animation.md` (R
   a11y kept.
 
 ## 3. Non-goals
-New weapons/drills, gameplay/balance changes, new sound recordings (inspect reuses foley cues), changing the world
-FOV semantics (Q2), JS scroll libraries (no new dependencies), Apple "liquid glass" SVG refraction.
+New weapons/drills, gameplay/balance changes, new sound recordings (inspect reuses foley cues), JS scroll libraries (no new dependencies), Apple "liquid glass" SVG refraction.
 
 ## 4. Design
 
@@ -37,6 +36,10 @@ FOV semantics (Q2), JS scroll libraries (no new dependencies), Apple "liquid gla
 - Viewmodel → world mapping (muzzle → tracer, flash, casings; `viewmodel.getMuzzleWorld`, `core/main.js:559`)
   goes through NDC (project with the viewmodel camera, unproject with the world camera) so tracers still leave the
   visible muzzle. Desktop post-processing (composer) keeps working.
+- **World FOV is horizontal** (human, H1 Q2): the setting (70–110, default 96) means the horizontal FOV like
+  CS2/Valorant; the world camera gets `vFov = 2·atan(tan(h/2)/aspect)`, recomputed on resize. ADS keeps today's
+  magnification relative to the hip view (zoom ratio unchanged) and the ADS sensitivity scaling keeps matching it.
+  Hit/spread math that reads `camera.fov` keeps using the real vertical value.
 - **Bigger guns.** Units/m raised for all (2.4 → ~3.0, tuned) and long guns (sniper, Warden, LMG) held closer to
   the eye (grip depth per class) so they fill a realistic share of the frame; handguns keep the 1.8× rule; arms
   (`ARM_SCALE`) follow. The size contact sheet goes to the human before merge (H2, R-art).
@@ -58,7 +61,7 @@ anim profiles scale yaw/roll/dip. Phases: lift (0–.15) → show the right side
 side (.40–.65) → class check (.60–.85: press-check / bolt lift / pump short-stroke / barrels crack / cylinder
 out-and-spin / LMG cover lift) → settle with a small overshoot (.85–1).
 Rules: start only when idle (not reloading, cycling, equipping or aimed); cancel on fire, ADS, reload, weapon
-switch, pointer-lock loss → 0.15 s blend-out (switch: instant); re-press ignored. Keys: **V** (human) + F alias.
+switch, pointer-lock loss → 0.15 s blend-out (switch: instant); re-press ignored. Key: **V** only (human, H1 Q1); the old F binding is removed.
 Key handling moves to `core/main.js` next to R/B. Foley: existing cue names on the check phase.
 
 ### 4.4 Theme "Glass over the range" (T18, T19) — R2 option A
