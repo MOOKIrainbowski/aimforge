@@ -39,12 +39,19 @@ PARTS_BOXES = {
     "rifle": {"mag": (.46, .58, 0, .55, 0, 1)},
     "sniper": {"bolt": (.45, .60, .55, .85, 0, .55)},
     "shotgun": {"pump": (.35, .55, .30, .75, 0, 1)},
-    "breacher": {"barrels": (.60, 1.0, .65, 1.0, 0, 1)},
+    "breacher": {"barrels": (.325, 1.0, .50, .97, 0, 1)},  # T17: both barrels + fore-end, whole (strict)
     "pistol": {"slide": (.30, .98, .68, 1.0, 0, 1)},
     "pistol2": {"slide": (.25, .98, .72, .94, 0, 1)},
     "revolver": {"cylinder": (.20, .48, .50, .88, 0, 1)},
-    "lmg": {"cover": (.30, .60, .72, 1.0, 0, 1)},  # belt box is already its own object
+    "lmg": {"cover": (.30, .61, .83, 1.0, 0, 1)},  # T17: the top rail lid only (strict)  # belt box is already its own object
 }
+# T17: parts that are their own closed island in the source. The majority rule
+# above also took the revolver's frame (t .15-.53, h .41-.91: barrel-to-grip
+# bridge) with the cylinder, so mid-reload the barrel floated free of the grip
+# (the "broken revolver" the human saw). The breacher box took half of each
+# barrel and the fore-end, so only the wood hinged down; the LMG cover took half the
+# receiver and the grip with it. Strict = whole islands inside the box only.
+STRICT_PARTS = {"revolver": ("cylinder",), "breacher": ("barrels",), "lmg": ("cover",)}
 # T11 round 3: these sources fuse the magazine into the body. EXACT Boolean
 # INTERSECT/DIFFERENCE gives both sides closed cap faces instead of shards.
 BOOLEAN_MAGS = {
@@ -344,6 +351,10 @@ def split_part(part, box, fr, exclude, claimed):
             centers = [fr["canonical"](o.matrix_world @ o.data.polygons[i].center) for i in group]
             flags = [inside_box(box, c) for c in centers]
             if not any(flags):
+                continue
+            if part in STRICT_PARTS.get(fr.get("wid"), ()):
+                if all(flags):
+                    whole.update(group)  # T17: only islands wholly inside the box move
                 continue
             if sum(flags) * 2 >= len(group):
                 whole.update(group)  # most of the island is this part: move it whole
@@ -765,8 +776,12 @@ def bounds_norm(cpts, fr, norm):
 def run_parts():
     os.makedirs(out, exist_ok=True)
     manifest = {"frame": "length 1, muzzle -Z, centred on the model bounds", "parts": {}}
+    existing = os.path.join(out, "parts.json")
+    if os.environ.get("PARTS_ONLY") and os.path.exists(existing):
+        with open(existing, encoding="utf-8") as f:
+            manifest = json.load(f)  # partial rebuild: keep the other weapons' entries
     report = {}
-    # PARTS_ONLY=<id>[,<id>] rebuilds just those weapons (parts.json is then partial: debug only).
+    # PARTS_ONLY=<id>[,<id>] rebuilds just those weapons; parts.json keeps the others.
     only = set(filter(None, os.environ.get("PARTS_ONLY", "").split(",")))
     for wid, fname in [x for x in PARTS_SOURCES.items() if not only or x[0] in only]:
         reset()
@@ -774,6 +789,7 @@ def run_parts():
         unsquash(wid)
         info = measure()
         fr = frame(info)
+        fr["wid"] = wid
         all_v = list(world_verts())
         before = set().union(*(boundary_keys(o) for o in meshes()))
         norm = normaliser(info, all_v)
