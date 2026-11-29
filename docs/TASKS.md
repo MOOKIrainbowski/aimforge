@@ -1,4 +1,4 @@
-# TASKS.md — task board (writer: lead only; every agent reads it at repo_root)
+IN_PROGRESSwks_41ca16df13b3da77 | C:/Users/hanse/.paseo/worktrees/06iadgdw/aimforge-t17 |IN_PROGRESSwks_6139d130c6a1a1a5 | C:/Users/hanse/.paseo/worktrees/06iadgdw/aimforge-t18 |IN_PROGRESSwks_a871045f3ef35e15 | C:/Users/hanse/.paseo/worktrees/06iadgdw/aimforge-t16 |# TASKS.md — task board (writer: lead only; every agent reads it at repo_root)
 
 Valid `state` values: TODO, ASSIGNED, IN_PROGRESS, IMPL_DONE, IN_REVIEW, CHANGES_REQUESTED,
 APPROVED, MERGED, BLOCKED, ESCALATED. Transitions: AGENTS.md §3.
@@ -14,8 +14,8 @@ providers:              # verified by lead with `paseo provider ls` 2026-11-29
   opencode: available
   antigravity: available
 agents:                 # role → active provider/mode → Paseo agent id → workspace
-  worker-core: { provider: claude/claude-opus-5-5,   mode: auto,  agent: "", workspace: "" }
-  worker-a:    { provider: opencode,                 mode: build, agent: "", workspace: "" }
+  worker-core: { provider: claude/claude-opus-5-5,   mode: auto,  agent: "bbc7ff53-aec8-4987-8de0-cbfb88042b0b", workspace: "wks_a871045f3ef35e15" }   # T16
+  worker-a:    { provider: opencode (seaglass-alpha-free), mode: build, agent: "8ed7d936-4319-4425-ad4f-d2d2543971c3", workspace: "wks_6139d130c6a1a1a5" }   # T18
   worker-b:    { provider: opencode,                 mode: build, agent: "", workspace: "" }
   reviewer:    { provider: claude/claude-opus-5-5,   mode: auto,  agent: "", workspace: "" }   # fallback: Codex LOW; new agent per round
   research:    { provider: claude/claude-opus-5-5,   mode: auto,  agent: "", workspace: "" }   # fallback: agy unverified + Codex LOW
@@ -52,6 +52,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-29 14:40 | T16,T17,T18 | TODO→IN_PROGRESS | snapshot backups/2026-11-29-inspect-glass; T16 worker-core, T18 worker-a (OpenCode free model, quota read from its replies), T17 lead
 2026-11-29 14:30 | T16-T20 | H1 approved | human: V only; world FOV horizontal (added to T16); read agy/OpenCode credits while assigning
 2026-11-29 14:10 | T16-T20 | new→TODO | PLAN "Inspect & Glass" drafted; R1/R2 by Claude Opus research agents (agy unverified, Codex LOW); waiting H1. Note: paseo.cmd truncates multi-line prompts at the first newline — lead calls Paseo.exe directly (wrapper in %TEMP%/af/pz)
 2026-11-29 13:25 | - | kit update | Paseo kit installed (AGENTS.md, CLAUDE.md, ORCHESTRATOR, RATIONALE, roles, templates, .worktreeinclude); Runtime switched from herdr-core to Paseo
