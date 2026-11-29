@@ -37,10 +37,10 @@ export const ANIM_PROFILE_IDS = Object.keys(ANIM_PROFILES);
 
 const INSPECT_SEC = 1.6;
 
-// Rig size in the viewmodel's space. Guns are drawn at 2.4 units per real
-// metre (weapons.js viewLength; an AK is 2.11), so at 3.0 the rig's hand is
-// ~0.46 units ≈ 0.19 m — arms and guns share one scale (T15).
-const ARM_SCALE = 3.0;
+// Rig size in the viewmodel's space. Guns are drawn at 3.0 units per real
+// metre (weapons.js viewLength; an AK is 2.64), so at 3.75 the rig's hand is
+// ~0.57 units ≈ 0.19 m — arms and guns share one scale (T15, T16).
+const ARM_SCALE = 3.75;
 // Camera-space shoulders (x and y follow the FOV compensation like the gun).
 // The shoulders sit below the hip-held gun: the arms come up to it, never
 // down onto it.
