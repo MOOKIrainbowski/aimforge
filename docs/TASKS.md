@@ -18,7 +18,7 @@ agents:                 # role → active provider/mode → Paseo agent id → w
   worker-a:    { provider: opencode (seaglass-alpha-free), mode: build, agent: "8ed7d936-4319-4425-ad4f-d2d2543971c3", workspace: "wks_6139d130c6a1a1a5" }   # T18
   worker-b:    { provider: opencode,                 mode: build, agent: "", workspace: "" }
   reviewer:    { provider: claude/claude-opus-5-5,   mode: auto,  agent: "", workspace: "" }   # fallback: Codex LOW; new agent per round
-  research:    { provider: claude/claude-opus-5-5,   mode: auto,  agent: "", workspace: "" }   # fallback: agy unverified + Codex LOW
+  research:    { provider: antigravity (gemini-4-hydrogen), mode: auto, agent: "c6ba5d0a-b497-4c09-a90d-481771b6a5a4", workspace: "wks_757ba021c5993166" }   # R3; human opened agy 2026-11-29 → back to the default tool
 credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15% (`paseo usage ls --refresh`)
   claude:      { remaining_pct: 50, window: weekly, resets: "", read_at: "2026-11-29 13:25", low: false }   # session 83%
   codex:       { remaining_pct: 1,  window: 30-day, resets: "", read_at: "2026-11-29 13:25", low: true }
@@ -48,10 +48,13 @@ notes: >-
 | ID | question | state (OPEN/ANSWERED/BLOCKED) | report | asked_for |
 |----|----------|-------------------------------|--------|-----------|
 | R1 | FPS weapon inspect design + procedural build here | ANSWERED | docs/research/inspect-animation.md | T20 |
+| R3 | Home/launcher patterns of aim trainers for the glass home (T19) | OPEN | docs/research/home-launcher-patterns.md | T19 |
 | R2 | Glassmorphism recipe + CSS scroll-driven animation + landing sections/theme | ANSWERED | docs/research/landing-glass-scroll.md | T18, T19 |
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-29 16:55 | T16 | stalled→IN_PROGRESS | worker-core stopped on the Claude 5-hour limit (reset 16:50); resumed by WORKER ANSWER. Claude session 88% / weekly 42% left
+2026-11-29 16:55 | R3 | new→OPEN | human asked to use agy + opencode per their roles: agy = research (R3 for T19), opencode = worker-a (T18, then T19)
 2026-11-29 15:20 | T17 | note | root cause beyond open seams: the majority-island rule moved the revolver frame (barrel floated off the grip), half the breacher barrels + fore-end, half the LMG receiver; strict whole-island parts for those, caps elsewhere, DoubleSide gun materials; files += weaponPbr.js, CREDITS.md, v2 deletions
 2026-11-29 14:40 | T16,T17,T18 | TODO→IN_PROGRESS | snapshot backups/2026-11-29-inspect-glass; T16 worker-core, T18 worker-a (OpenCode free model, quota read from its replies), T17 lead
 2026-11-29 14:30 | T16-T20 | H1 approved | human: V only; world FOV horizontal (added to T16); read agy/OpenCode credits while assigning
