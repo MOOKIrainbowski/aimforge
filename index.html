@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 
 <head>
@@ -30,7 +30,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&display=swap" />
   <style>
-    /* Tokens: docs/design/DESIGN.md §2 (D1). Dark is the default; light via data-theme. */
+    /* Tokens: docs/design/DESIGN.md §2 (D1). Dark is the default; light via data-theme.
+       PLAN §4.4 adds six --glass-* tokens on the unchanged D1 palette ("Glass over the range", R2). */
     :root {
       --bg-page: #111318; --bg-card: #1a1d24; --bg-raised: #20242c; --bg-range: #0b0d11; --plate: #15181e;
       --text-primary: #f2f4f8; --text-secondary: #9aa4b8; --text-muted: #8f97a8; --text-on-accent: #fff;
@@ -43,6 +44,13 @@
       --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       --r-s: 6px; --r-m: 10px; --r-l: 16px;
       --ease-out: cubic-bezier(.2, .8, .2, 1);
+      /* Glass (PLAN §4.4, R2): tinted translucency over a controlled backdrop. */
+      --glass-bg: color-mix(in srgb, var(--bg-card) 70%, transparent);
+      --glass-bg-strong: color-mix(in srgb, var(--bg-card) 80%, transparent);
+      --glass-border: rgba(255, 255, 255, .10);
+      --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, .06);
+      --glass-blur: 16px;
+      --glass-glow-alpha: .35;
       color-scheme: dark;
     }
     :root[data-theme="light"] {
@@ -52,13 +60,35 @@
       --target: #e2571f; --target-soft: rgba(226, 87, 31, .12);
       --border: rgba(0, 0, 0, .08); --border-ui: #7a7f89; --grid-line: rgba(0, 0, 0, .07);
       --focus-ring: 0 0 0 2px var(--bg-page), 0 0 0 4px #1d5fae;
+      --glass-bg: color-mix(in srgb, #fff 70%, transparent);
+      --glass-bg-strong: color-mix(in srgb, #fff 80%, transparent);
+      --glass-border: rgba(0, 0, 0, .08);
+      --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, .7);
+      --glass-glow-alpha: .25;
       color-scheme: light;
     }
     @media (prefers-contrast: more) { :root { --border: var(--border-ui); } }
 
     * { box-sizing: border-box; }
     html, body { margin: 0; }
-    body { background: var(--bg-page); color: var(--text-primary); font: 15px/1.55 var(--body); }
+    /* Backdrop = range dark + floor grid + up to two accent radial glows (≤ --glass-glow-alpha),
+       fixed behind everything so glass has something to refract; base text contrast is measured against
+       this worst-case glowed backdrop in tools/debug_landing.js. */
+    body { background: var(--bg-range); color: var(--text-primary); font: 15px/1.55 var(--body); position: relative; min-height: 100vh; }
+    body::before {
+      content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background:
+        radial-gradient(60vmax 50vmax at 12% -8%, color-mix(in srgb, var(--accent) calc(var(--glass-glow-alpha) * 100%), transparent), transparent 70%),
+        radial-gradient(55vmax 45vmax at 100% 108%, color-mix(in srgb, var(--accent) calc(var(--glass-glow-alpha) * 100%), transparent), transparent 70%);
+    }
+    body::after {
+      content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background-image:
+        repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 56px),
+        repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 56px);
+      mask-image: linear-gradient(to bottom, black 0%, transparent 55%);
+      -webkit-mask-image: linear-gradient(to bottom, black 0%, transparent 55%);
+    }
     a { color: inherit; }
     :focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-s); }
     .wrap { max-width: 1200px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
@@ -67,15 +97,45 @@
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
     .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: var(--r-m); border: 1px solid transparent; font-weight: 600; text-decoration: none; transition: transform .2s var(--ease-out); }
     .btn:hover { transform: translateY(-1px); }
-    .btn.primary { background: var(--accent); color: var(--text-on-accent); }
+    .btn.primary { background: var(--accent-text); color: var(--bg-page); }
     .btn.ghost { border-color: var(--border-ui); }
     .btn.lg { padding: 13px 22px; font-size: 16px; }
 
-    /* nav */
-    header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg-page) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+    /* Glass (PLAN §4.4 / R2). At most three blurred surfaces in view; opaque `--target` orange never on glass. */
+    .glass {
+      position: relative; isolation: isolate;
+      background: var(--glass-bg);
+      -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+      backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+      border: 1px solid var(--glass-border); border-radius: var(--r-l);
+      box-shadow: var(--glass-highlight), 0 8px 24px rgba(0, 0, 0, .25);
+    }
+    .glass-strong { background: var(--glass-bg-strong); }
+    .glass::before {
+      content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+      opacity: .03;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      .glass { background: var(--bg-card); }
+    }
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+      .glass { background: var(--bg-card); backdrop-filter: none; -webkit-backdrop-filter: none; border-color: var(--border-ui); }
+      .glass-strong { background: var(--glass-bg-strong); }
+    .glass::before { display: none; }
+    }
+
+    /* nav: glass, tints on scroll; top scroll-progress bar. */
+    .scroll-progress {
+      position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 30;
+      background: var(--accent); transform-origin: 0 50%; transform: scaleX(1); pointer-events: none;
+    }
+    header { position: sticky; top: 0; z-index: 10; }
+    header.glass { border-radius: 0; border-left: 0; border-right: 0; border-top: 0; }
     nav { display: flex; align-items: center; gap: 24px; padding-block: 12px; }
     .brand { display: inline-flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 600; font-size: 18px; text-decoration: none; }
     .brand b { color: var(--accent-text); font-weight: 600; }
+    footer .brand b { color: inherit; } /* raw on backdrop: keep contrast ≥ 4.5:1 */
     .nav-links { display: flex; gap: 18px; color: var(--text-secondary); font-size: 14px; }
     .nav-links a { text-decoration: none; }
     .nav-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
@@ -83,7 +143,9 @@
     .nav-right .btn { padding: 8px 14px; }
 
     /* hero */
+    section { scroll-margin-top: 72px; }
     .hero { display: grid; grid-template-columns: 5fr 7fr; gap: 32px; align-items: center; padding-block: 48px 40px; }
+    .hero-copy { padding: clamp(16px, 2.5vw, 28px); }
     .hero h1 { font-size: clamp(38px, 5.4vw, 68px); line-height: 1; margin: 12px 0 16px; }
     .hero .sub { color: var(--text-secondary); margin: 0 0 24px; max-width: 36ch; font-size: 17px; }
     .ctas { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -91,13 +153,30 @@
     .readouts div { display: grid; }
     .readouts .mono { font-size: 30px; font-weight: 600; line-height: 1; }
     .readouts span:last-child { color: var(--text-muted); font-size: 12px; }
+    /* hero plate sits beside the live canvas; only --text-primary on the strong glass */
+    .hero-copy { color: var(--text-primary); }
     .range { position: relative; aspect-ratio: 16 / 10; max-width: 100%; border-radius: var(--r-l); overflow: hidden; background: var(--bg-range); border: 1px solid var(--border); }
     .range canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
+    /* how it works: sticky scrollytelling */
+    .how { padding-block: 48px; }
+    .how-head { margin-bottom: 24px; }
+    .how-head h2 { font-size: 28px; }
+    .how-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
+    .how-pin { position: sticky; top: 96px; min-height: 320px; }
+    .how-pin .vis { min-height: 320px; border-radius: var(--r-m); background: var(--bg-range); overflow: hidden; position: relative; border: 1px solid var(--border); }
+    .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+    .step { padding: 18px 20px; }
+    .step .n { font-family: var(--mono); color: var(--accent-text); font-size: 13px; letter-spacing: .08em; }
+    .step h3 { font-size: 18px; margin: 6px 0 4px; }
+    .step p { margin: 0; color: var(--text-secondary); font-size: 13px; }
+
     /* bento */
-    section { scroll-margin-top: 72px; }
-    .bento { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; padding-block: 24px; }
-    .tile { display: grid; grid-template-rows: auto 1fr; gap: 12px; padding: 16px; border-radius: var(--r-l); background: var(--bg-card); border: 1px solid var(--border-ui); text-decoration: none; transition: transform .2s var(--ease-out), border-color .2s var(--ease-out); min-width: 0; }
+    .bento-head { margin: 24px 0 16px; }
+    .bento-head h2 { font-size: 28px; }
+    .bento-head p { color: var(--text-secondary); margin: 8px 0 0; font-size: 14px; }
+    .bento { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; padding-block: 16px 24px; }
+    .tile { display: grid; grid-template-rows: auto 1fr; gap: 12px; padding: 16px; text-decoration: none; transition: transform .2s var(--ease-out), border-color .2s var(--ease-out); min-width: 0; }
     .tile:hover { transform: translateY(-2px); border-color: var(--accent-border); }
     .tile h3 { font-size: 18px; }
     .tile p { margin: 4px 0 0; color: var(--text-secondary); font-size: 13px; }
@@ -111,12 +190,63 @@
     .wide { grid-column: 2 / span 2; }
     .heat { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; padding: 12px; aspect-ratio: 32 / 7; align-content: center; }
     .heat i { aspect-ratio: 1; border-radius: 2px; background: var(--accent); }
+
+    /* weapon showcase: vertical scroll drives horizontal pan + slight rotation/scale */
+    .showcase { padding-block: 48px; }
+    .showcase-head { margin-bottom: 24px; }
+    .showcase-head h2 { font-size: 28px; }
+    .showcase-head p { color: var(--text-secondary); margin: 8px 0 0; font-size: 14px; }
+    .track { overflow-x: auto; padding-bottom: 8px; }
+    .weapon-track { list-style: none; margin: 0; padding: 0; display: flex; gap: 16px; width: max-content; }
+    .weapon { flex: 0 0 200px; padding: 14px; display: grid; gap: 10px; background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: var(--r-l); }
+    .weapon img { width: 100%; height: auto; display: block; aspect-ratio: 16 / 9; object-fit: contain; }
+    .weapon span { font-size: 13px; color: var(--text-secondary); font-weight: 600; }
+
+    /* proof panel: real summary screen */
+    .proof { padding-block: 48px; }
+    .proof-head { margin-bottom: 24px; }
+    .proof-head h2 { font-size: 28px; }
+    .proof-head p { color: var(--text-secondary); margin: 8px 0 0; font-size: 14px; }
+    .proof-panel { padding: 12px; margin: 0; }
+    .proof-panel img { width: 100%; height: auto; display: block; border-radius: var(--r-m); }
+    .proof-panel figcaption { color: var(--text-secondary); font-size: 12px; padding: 10px 6px 4px; }
+
+    /* CTA band */
     .band { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-block: 24px 48px; padding: 22px 24px; border-radius: var(--r-l); background: var(--accent-soft); border: 1px solid var(--accent-border); }
     .band h2 { font-size: 22px; }
-    footer { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24px 40px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 13px; }
+    footer { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24px 40px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 13px; }
+
+    /* ---- Scroll-driven motion (PLAN §4.4 / R2). CSS only, no JS scroll libraries.
+       Opacity/transform only. Final state is the default; nothing is hidden without support.
+       Everything lives inside @supports (animation-timeline: view()) AND
+       @media (prefers-reduced-motion: no-preference). ---- */
+    @media (prefers-reduced-motion: no-preference) {
+      @supports (animation-timeline: view()) {
+        .reveal { animation: rise linear both; animation-timeline: view(); animation-range: entry 10% cover 30%; }
+        @keyframes rise { from { opacity: 0; transform: translateY(24px) scale(.98); } }
+
+        /* sticky how-it-works: active step driven by view-timeline on each step */
+        .step { view-timeline-name: --step; animation: step-in linear both; animation-timeline: --step; animation-range: entry 25% cover 45%; }
+        @keyframes step-in { from { opacity: .45; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); border-color: var(--accent-border); } }
+
+        /* weapon showcase: vertical scroll -> horizontal pan + slight rotation/scale */
+        .track { overflow: hidden; }
+        .weapon-track { animation: pan linear both; animation-timeline: view(); animation-range: cover 0% cover 100%; }
+        @keyframes pan { from { transform: translateX(0) rotate(.5deg) scale(.985); } to { transform: translateX(calc(-100% + min(100vw, 1200px) - 64px)) rotate(-.5deg) scale(1.02); } }
+
+        /* glass nav tints as you scroll */
+        header { animation: navtint linear both; animation-timeline: scroll(root); animation-range: 0 120px; }
+        @keyframes navtint { to { background: var(--glass-bg-strong); border-color: var(--glass-border); } }
+        /* top scroll-progress bar */
+        .scroll-progress { animation: progress linear both; animation-timeline: scroll(root); }
+        @keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+      }
+    }
 
     @media (max-width: 900px) {
       .hero { grid-template-columns: 1fr; padding-block: 28px; }
+      .how-grid { grid-template-columns: 1fr; }
+      .how-pin { position: static; }
       .bento { grid-template-columns: 1fr 1fr; }
       .big, .wide { grid-column: 1 / -1; grid-row: auto; }
     }
@@ -131,7 +261,8 @@
 </head>
 
 <body>
-  <header>
+  <div class="scroll-progress" aria-hidden="true"></div>
+  <header class="glass">
     <nav class="wrap">
       <a class="brand" href="#top">
         <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
@@ -156,7 +287,7 @@
 
   <main id="top" class="wrap">
     <section class="hero">
-      <div>
+      <div class="hero-copy glass glass-strong">
         <div class="label" data-i18n="landing.hero.eyebrow">Aim trainer · runs in your browser</div>
         <h1 data-i18n="landing.hero.title">Measure your aim. Then fix it.</h1>
         <p class="sub" data-i18n="landing.hero.sub">Four drills, twelve weapons, real recoil. No install.</p>
@@ -173,23 +304,92 @@
       <div class="range" aria-hidden="true"><canvas id="hero"></canvas></div>
     </section>
 
-    <section class="bento">
-      <a class="tile big" id="drills" href="app/">
-        <div class="vis" aria-hidden="true"><div class="modes" id="modes"></div></div>
-        <div><h3 data-i18n="landing.tile.drills.title">Four drills</h3><p data-i18n="landing.tile.drills.caption">Flicks, tracking, target switching and pure reaction time.</p></div>
-      </a>
-      <a class="tile" id="weapons" href="app/">
-        <div class="vis plate"><img src="assets/landing/weapons.webp" width="533" height="360" alt="" loading="lazy" decoding="async" /></div>
-        <div><h3 data-i18n="landing.tile.weapons.title">Twelve weapons</h3><p data-i18n="landing.tile.weapons.caption">Pistol to belt-fed LMG, each with its own recoil.</p></div>
-      </a>
-      <a class="tile" href="app/">
-        <div class="vis plate"><img src="assets/landing/skins.webp" width="533" height="360" alt="" loading="lazy" decoding="async" /></div>
-        <div><h3 data-i18n="landing.tile.skins.title">One skin each</h3><p data-i18n="landing.tile.skins.caption">Every skin changes the finish and the reload.</p></div>
-      </a>
-      <a class="tile wide" href="app/">
-        <div class="vis" aria-hidden="true"><div class="heat" id="heat"></div></div>
-        <div><h3 data-i18n="landing.tile.stats.title">Every shot is kept</h3><p data-i18n="landing.tile.stats.caption">History, hit heatmaps and a coach that reads them.</p></div>
-      </a>
+    <section class="how" id="how">
+      <div class="how-head">
+        <h2 data-i18n="landing.how.title">How it works</h2>
+        <p class="label" data-i18n="landing.how.sub">From click to score in seconds</p>
+      </div>
+      <div class="how-grid">
+        <div class="how-pin" aria-hidden="true">
+          <div class="vis" id="how-vis"></div>
+        </div>
+        <ol class="steps">
+          <li class="step glass">
+            <span class="n">01</span>
+            <h3 data-i18n="landing.how.pick.title">Pick a drill</h3>
+            <p data-i18n="landing.how.pick.caption">Four drills, one click to start.</p>
+          </li>
+          <li class="step glass">
+            <span class="n">02</span>
+            <h3 data-i18n="landing.how.shoot.title">Shoot</h3>
+            <p data-i18n="landing.how.shoot.caption">Twelve weapons, real recoil, no install.</p>
+          </li>
+          <li class="step glass">
+            <span class="n">03</span>
+            <h3 data-i18n="landing.how.read.title">Read your numbers</h3>
+            <p data-i18n="landing.how.read.caption">Score, accuracy, per-shot times, coach.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="bento-section" id="drills">
+      <div class="bento-head">
+        <h2 data-i18n="landing.bento.title">Why AimonSite</h2>
+        <p data-i18n="landing.bento.sub">No install · KO/EN · desktop app</p>
+      </div>
+      <div class="bento">
+        <a class="tile glass big reveal" href="app/">
+          <div class="vis" aria-hidden="true"><div class="modes" id="modes"></div></div>
+          <div><h3 data-i18n="landing.tile.drills.title">Four drills</h3><p data-i18n="landing.tile.drills.caption">Flicks, tracking, target switching and pure reaction time.</p></div>
+        </a>
+        <a class="tile glass reveal" href="app/">
+          <div class="vis plate"><img src="assets/landing/weapons.webp" width="533" height="360" alt="" loading="lazy" decoding="async" /></div>
+          <div><h3 data-i18n="landing.tile.weapons.title">Twelve weapons</h3><p data-i18n="landing.tile.weapons.caption">Pistol to belt-fed LMG, each with its own recoil.</p></div>
+        </a>
+        <a class="tile glass reveal" href="app/">
+          <div class="vis plate"><img src="assets/landing/skins.webp" width="533" height="360" alt="" loading="lazy" decoding="async" /></div>
+          <div><h3 data-i18n="landing.tile.skins.title">One skin each</h3><p data-i18n="landing.tile.skins.caption">Every skin changes the finish and the reload.</p></div>
+        </a>
+        <a class="tile glass wide reveal" href="app/">
+          <div class="vis" aria-hidden="true"><div class="heat" id="heat"></div></div>
+          <div><h3 data-i18n="landing.tile.stats.title">Every shot is kept</h3><p data-i18n="landing.tile.stats.caption">History, hit heatmaps and a coach that reads them.</p></div>
+        </a>
+      </div>
+    </section>
+
+    <section class="showcase" id="weapons">
+      <div class="showcase-head">
+        <h2 data-i18n="landing.showcase.title">Twelve weapons</h2>
+        <p data-i18n="landing.showcase.sub">Real models, real recoil. Scroll to sweep the armory.</p>
+      </div>
+      <div class="track">
+        <ul class="weapon-track" role="list">
+          <li class="weapon"><img src="assets/landing/weapons/pistol.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.pistol">Pistol</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/pistol2.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.pistol2">Viper</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/revolver.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.revolver">Revolver</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/smg.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.smg">SMG</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/smg2.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.smg2">Hornet</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/rifle.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.rifle">Rifle</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/carbine.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.carbine">Carbine</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/rifle2.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.rifle2">Warden</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/lmg.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.lmg">Anvil</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/shotgun.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.shotgun">Shotgun</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/breacher.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.breacher">Breacher</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/sniper.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.sniper">Sniper</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="proof" id="proof">
+      <div class="proof-head">
+        <h2 data-i18n="landing.proof.title">Measured per shot, not guessed</h2>
+        <p data-i18n="landing.proof.sub">A real summary from a Gridshot session.</p>
+      </div>
+      <figure class="proof-panel glass reveal">
+        <img src="assets/landing/proof.webp" width="900" height="560" alt="AimonSite summary screen: score, accuracy, per-shot times and coach feedback" loading="lazy" decoding="async" data-i18n-attr="alt:landing.proof.alt" />
+        <figcaption data-i18n="landing.proof.caption">0 installs · runs in your browser · stats stay on your device</figcaption>
+      </figure>
     </section>
 
     <section class="band">
@@ -258,6 +458,10 @@
     ];
     const drillCanvases = DRILLS.map(() => modes.appendChild(document.createElement("canvas")));
 
+    // Sticky "how it works" pinned visual: same range renderer, one pinned canvas.
+    const howVis = document.getElementById("how-vis");
+    const howCanvas = howVis.appendChild(document.createElement("canvas"));
+
     // The hero range: a perspective floor, three targets and a crosshair
     // flicking between them. 2D canvas on purpose: no three.js download on
     // the landing page (Lighthouse budget, D1 §5).
@@ -310,11 +514,13 @@
     }
     const hero = document.getElementById("hero");
     const HERO = { cross: true, targets: [[.32, .36, .045], [.58, .28, .045], [.74, .48, .045]] };
+    const HOW = { cross: true, targets: [[.3, .4, .08], [.6, .32, .08], [.5, .58, .08]] };
     let t0 = null;
     function frame(now) {
       if (t0 === null) t0 = now;
       const t = Math.max(0, (now - t0) / 1000);
       drawRange(hero, t, HERO, true);
+      drawRange(howCanvas, t, HOW, true);
       drillCanvases.forEach((c, i) => drawRange(c, t, DRILLS[i], false));
       if (!still) requestAnimationFrame(frame);
     }
@@ -325,3 +531,8 @@
 </body>
 
 </html>
+
+
+
+
+
