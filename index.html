@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 
 <head>
@@ -118,11 +118,12 @@
     }
     @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
       .glass { background: var(--bg-card); }
+      .glass::before { display: none; }
     }
     @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-      .glass { background: var(--bg-card); backdrop-filter: none; -webkit-backdrop-filter: none; border-color: var(--border-ui); }
-      .glass-strong { background: var(--glass-bg-strong); }
-    .glass::before { display: none; }
+      .glass, .glass-strong { background: var(--bg-card); backdrop-filter: none; -webkit-backdrop-filter: none; border-color: var(--border-ui); }
+      .glass::before { display: none; }
+      header::after { animation: none !important; opacity: 0 !important; } /* disable nav tint; solid base */
     }
 
     /* nav: glass, tints on scroll; top scroll-progress bar. */
@@ -132,6 +133,8 @@
     }
     header { position: sticky; top: 0; z-index: 10; }
     header.glass { border-radius: 0; border-left: 0; border-right: 0; border-top: 0; }
+    /* nav tint via overlay opacity (opacity/transform only); base nav stays glass */
+    header::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--glass-bg-strong); opacity: 0; }
     nav { display: flex; align-items: center; gap: 24px; padding-block: 12px; }
     .brand { display: inline-flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 600; font-size: 18px; text-decoration: none; }
     .brand b { color: var(--accent-text); font-weight: 600; }
@@ -166,10 +169,12 @@
     .how-pin { position: sticky; top: 96px; min-height: 320px; }
     .how-pin .vis { min-height: 320px; border-radius: var(--r-m); background: var(--bg-range); overflow: hidden; position: relative; border: 1px solid var(--border); }
     .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
-    .step { padding: 18px 20px; }
+    /* solid step cards (not blurred): keeps blurred-surface count low; active step marked by opacity */
+    .step { padding: 18px 20px; background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: var(--r-l); }
     .step .n { font-family: var(--mono); color: var(--accent-text); font-size: 13px; letter-spacing: .08em; }
     .step h3 { font-size: 18px; margin: 6px 0 4px; }
     .step p { margin: 0; color: var(--text-secondary); font-size: 13px; }
+    @media (min-width: 901px) { .step { min-height: 65vh; } }
 
     /* bento */
     .bento-head { margin: 24px 0 16px; }
@@ -192,11 +197,11 @@
     .heat i { aspect-ratio: 1; border-radius: 2px; background: var(--accent); }
 
     /* weapon showcase: vertical scroll drives horizontal pan + slight rotation/scale */
-    .showcase { padding-block: 48px; }
+    .showcase { padding-block: 48px; view-timeline-name: --showcase; }
     .showcase-head { margin-bottom: 24px; }
     .showcase-head h2 { font-size: 28px; }
     .showcase-head p { color: var(--text-secondary); margin: 8px 0 0; font-size: 14px; }
-    .track { overflow-x: auto; padding-bottom: 8px; }
+    .track { overflow-x: auto; padding-bottom: 8px; container-type: inline-size; }
     .weapon-track { list-style: none; margin: 0; padding: 0; display: flex; gap: 16px; width: max-content; }
     .weapon { flex: 0 0 200px; padding: 14px; display: grid; gap: 10px; background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: var(--r-l); }
     .weapon img { width: 100%; height: auto; display: block; aspect-ratio: 16 / 9; object-fit: contain; }
@@ -222,21 +227,22 @@
        @media (prefers-reduced-motion: no-preference). ---- */
     @media (prefers-reduced-motion: no-preference) {
       @supports (animation-timeline: view()) {
-        .reveal { animation: rise linear both; animation-timeline: view(); animation-range: entry 10% cover 30%; }
+        /* reveal: animate opacity/transform only; fill backwards so hover isn't held */
+        .reveal { animation: rise linear backwards; animation-timeline: view(); animation-range: entry 10% cover 30%; }
         @keyframes rise { from { opacity: 0; transform: translateY(24px) scale(.98); } }
 
-        /* sticky how-it-works: active step driven by view-timeline on each step */
-        .step { view-timeline-name: --step; animation: step-in linear both; animation-timeline: --step; animation-range: entry 25% cover 45%; }
-        @keyframes step-in { from { opacity: .45; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); border-color: var(--accent-border); } }
+        /* sticky how-it-works: active step dims in + out, driven by view-timeline on each step; opacity/transform only */
+        .step { view-timeline-name: --step; animation: step-in linear both; animation-timeline: --step; animation-range: cover 0% cover 100%; }
+        @keyframes step-in { 0% { opacity: .45; transform: translateX(16px); } 40% { opacity: 1; transform: translateX(0); } 60% { opacity: 1; transform: translateX(0); } 100% { opacity: .45; transform: translateX(-8px); } }
 
-        /* weapon showcase: vertical scroll -> horizontal pan + slight rotation/scale */
-        .track { overflow: hidden; }
-        .weapon-track { animation: pan linear both; animation-timeline: view(); animation-range: cover 0% cover 100%; }
-        @keyframes pan { from { transform: translateX(0) rotate(.5deg) scale(.985); } to { transform: translateX(calc(-100% + min(100vw, 1200px) - 64px)) rotate(-.5deg) scale(1.02); } }
+        /* weapon showcase: vertical scroll -> horizontal pan + slight rotation/scale; clip (not scroll container) so view() binds to page */
+        .track { overflow: clip; }
+        .weapon-track { animation: pan linear both; animation-timeline: --showcase; animation-range: cover 0% cover 100%; }
+        @keyframes pan { from { transform: translateX(0) rotate(.5deg) scale(.985); } to { transform: translateX(calc(-100% + 100cqw)) rotate(-.5deg) scale(1.02); } }
 
-        /* glass nav tints as you scroll */
-        header { animation: navtint linear both; animation-timeline: scroll(root); animation-range: 0 120px; }
-        @keyframes navtint { to { background: var(--glass-bg-strong); border-color: var(--glass-border); } }
+        /* glass nav tints as you scroll: overlay opacity only */
+        header::after { animation: navtint linear both; animation-timeline: scroll(root); animation-range: 0 120px; }
+        @keyframes navtint { to { opacity: 1; } }
         /* top scroll-progress bar */
         .scroll-progress { animation: progress linear both; animation-timeline: scroll(root); }
         @keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
@@ -314,17 +320,17 @@
           <div class="vis" id="how-vis"></div>
         </div>
         <ol class="steps">
-          <li class="step glass">
+          <li class="step">
             <span class="n">01</span>
             <h3 data-i18n="landing.how.pick.title">Pick a drill</h3>
             <p data-i18n="landing.how.pick.caption">Four drills, one click to start.</p>
           </li>
-          <li class="step glass">
+          <li class="step">
             <span class="n">02</span>
             <h3 data-i18n="landing.how.shoot.title">Shoot</h3>
             <p data-i18n="landing.how.shoot.caption">Twelve weapons, real recoil, no install.</p>
           </li>
-          <li class="step glass">
+          <li class="step">
             <span class="n">03</span>
             <h3 data-i18n="landing.how.read.title">Read your numbers</h3>
             <p data-i18n="landing.how.read.caption">Score, accuracy, per-shot times, coach.</p>
@@ -365,18 +371,18 @@
       </div>
       <div class="track">
         <ul class="weapon-track" role="list">
-          <li class="weapon"><img src="assets/landing/weapons/pistol.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.pistol">Pistol</span></li>
-          <li class="weapon"><img src="assets/landing/weapons/pistol2.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.pistol2">Viper</span></li>
-          <li class="weapon"><img src="assets/landing/weapons/revolver.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.revolver">Revolver</span></li>
-          <li class="weapon"><img src="assets/landing/weapons/smg.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.smg">SMG</span></li>
-          <li class="weapon"><img src="assets/landing/weapons/smg2.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.smg2">Hornet</span></li>
-          <li class="weapon"><img src="assets/landing/weapons/rifle.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.rifle">Rifle</span></li>
-          <li class="weapon"><img src="assets/landing/weapons/carbine.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.carbine">Carbine</span></li>
-          <li class="weapon"><img src="assets/landing/weapons/rifle2.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.rifle2">Warden</span></li>
-          <li class="weapon"><img src="assets/landing/weapons/lmg.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.lmg">Anvil</span></li>
-          <li class="weapon"><img src="assets/landing/weapons/shotgun.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.shotgun">Shotgun</span></li>
-          <li class="weapon"><img src="assets/landing/weapons/breacher.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.breacher">Breacher</span></li>
-          <li class="weapon"><img src="assets/landing/weapons/sniper.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i18n="weapon.sniper">Sniper</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/pistol.webp" width="320" height="180" alt="" loading="eager" decoding="async" /><span data-i18n="weapon.pistol">Pistol</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/pistol2.webp" width="320" height="180" alt="" loading="eager" decoding="async" /><span data-i18n="weapon.pistol2">Viper</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/revolver.webp" width="320" height="180" alt="" loading="eager" decoding="async" /><span data-i18n="weapon.revolver">Revolver</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/smg.webp" width="320" height="180" alt="" loading="eager" decoding="async" /><span data-i18n="weapon.smg">SMG</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/smg2.webp" width="320" height="180" alt="" loading="eager" decoding="async" /><span data-i18n="weapon.smg2">Hornet</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/rifle.webp" width="320" height="180" alt="" loading="eager" decoding="async" /><span data-i18n="weapon.rifle">Rifle</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/carbine.webp" width="320" height="180" alt="" loading="eager" decoding="async" /><span data-i18n="weapon.carbine">Carbine</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/rifle2.webp" width="320" height="180" alt="" loading="eager" decoding="async" /><span data-i18n="weapon.rifle2">Warden</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/lmg.webp" width="320" height="180" alt="" loading="eager" decoding="async" /><span data-i18n="weapon.lmg">Anvil</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/shotgun.webp" width="320" height="180" alt="" loading="eager" decoding="async" /><span data-i18n="weapon.shotgun">Shotgun</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/breacher.webp" width="320" height="180" alt="" loading="eager" decoding="async" /><span data-i18n="weapon.breacher">Breacher</span></li>
+          <li class="weapon"><img src="assets/landing/weapons/sniper.webp" width="320" height="180" alt="" loading="eager" decoding="async" /><span data-i18n="weapon.sniper">Sniper</span></li>
         </ul>
       </div>
     </section>
@@ -387,7 +393,7 @@
         <p data-i18n="landing.proof.sub">A real summary from a Gridshot session.</p>
       </div>
       <figure class="proof-panel glass reveal">
-        <img src="assets/landing/proof.webp" width="900" height="560" alt="AimonSite summary screen: score, accuracy, per-shot times and coach feedback" loading="lazy" decoding="async" data-i18n-attr="alt:landing.proof.alt" />
+        <img src="assets/landing/proof.webp" width="900" height="560" alt="AimonSite Gridshot summary: score, accuracy, average time-to-kill, best streak and coach feedback" loading="eager" decoding="async" data-i18n-attr="alt:landing.proof.alt" />
         <figcaption data-i18n="landing.proof.caption">0 installs · runs in your browser · stats stay on your device</figcaption>
       </figure>
     </section>
@@ -531,8 +537,3 @@
 </body>
 
 </html>
-
-
-
-
-
