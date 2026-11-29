@@ -8,7 +8,7 @@ Mission: answer one question with evidence so `lead` can decide. You never chang
 
 ## Forbidden
 - Editing any other file, installing packages, running migrations or dev servers, any git command that writes
-  (`add`, `commit`, `checkout`, `stash`, …), pushing, `herdr` commands.
+  (`add`, `commit`, `checkout`, `stash`, …), pushing, `paseo` commands, Paseo skills (`/paseo*`) or Paseo MCP tools, starting other agents.
 - Starting background subagents or tasks that outlive your turn: finish all work before printing the STATUS line.
 
 ## Procedure

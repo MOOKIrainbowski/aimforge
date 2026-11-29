@@ -6,6 +6,36 @@ APPROVED, MERGED, BLOCKED, ESCALATED. Transitions: AGENTS.md §3.
 
 ## Runtime
 ```yaml
+session_started: 2026-11-29 13:25
+paseo: { version: "0.18.1", daemon: "127.0.0.1:6767", lead_agent: "afdda42c-4649-406a-808d-5a007f3569b4", lead_workspace: "wks_757ba021c5993166" }
+providers:              # verified by lead with `paseo provider ls` 2026-11-29
+  claude: available
+  codex: available      # but LOW (credits)
+  opencode: available
+  antigravity: available
+agents:                 # role → active provider/mode → Paseo agent id → workspace
+  worker-core: { provider: claude/claude-opus-5-5,   mode: auto,  agent: "", workspace: "" }
+  worker-a:    { provider: opencode,                 mode: build, agent: "", workspace: "" }
+  worker-b:    { provider: opencode,                 mode: build, agent: "", workspace: "" }
+  reviewer:    { provider: claude/claude-opus-5-5,   mode: auto,  agent: "", workspace: "" }   # fallback: Codex LOW; new agent per round
+  research:    { provider: claude/claude-opus-5-5,   mode: auto,  agent: "", workspace: "" }   # fallback: agy unverified + Codex LOW
+credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15% (`paseo usage ls --refresh`)
+  claude:      { remaining_pct: 50, window: weekly, resets: "", read_at: "2026-11-29 13:25", low: false }   # session 83%
+  codex:       { remaining_pct: 1,  window: 30-day, resets: "", read_at: "2026-11-29 13:25", low: true }
+  antigravity: { remaining_pct: "", window: "", resets: "", read_at: "", low: true }    # not reported by Paseo; ask the human
+  opencode:    { remaining_pct: "", window: "", resets: "", read_at: "", low: false }   # not reported; ask the human
+notes: >-
+  Moved from herdr-core (hc) to Paseo 0.18.1 on 2026-11-29. Paseo relay is enabled (relay.paseo.sh) per `paseo status`.
+  Reviewer = Claude Opus (same vendor as Claude workers: weaker independence, noted to the human).
+```
+ASKS.md — task board (writer: lead only; every agent reads it at repo_root)
+
+Valid `state` values: TODO, ASSIGNED, IN_PROGRESS, IMPL_DONE, IN_REVIEW, CHANGES_REQUESTED,
+APPROVED, MERGED, BLOCKED, ESCALATED. Transitions: AGENTS.md §3.
+`prev_state` is filled only while a task is BLOCKED.
+
+## Runtime
+```yaml
 session_started: 2026-11-29 (kit update installed; no batch running)
 controller: herdr-core desktop app, CLI C:\Users\hanse\AppData\Local\Programs\herdr-core\hc.exe
 #   not the `herdr` CLI of ORCHESTRATOR §1. Mapping used so far:
@@ -35,9 +65,9 @@ notes: >-
 
 ## Tasks
 
-| ID | title | tier | owner | state | prev_state | branch | worktree | port | files (globs, no overlap) | test_files | tests_by | acceptance | verify | depends_on | review_round | notes |
-|----|-------|------|-------|-------|------------|--------|----------|------|---------------------------|------------|----------|------------|--------|------------|--------------|-------|
-| T15 | Real-length guns, true proportions (viewWidth 1), natural arms (forearm-first IK, bent elbows, shading, smoothing) | core | lead | MERGED | | feat/t15-arms-scale | C:\Users\hanse\OneDrive\Desktop\aimforge-t15 | 8170 | core/weapons.js, core/viewmodel.js, core/hands.js, core/reloadAnim.js, tools/debug_weapons.js, tools/debug_hands.js, tools/debug_reload.js, tools/debug_models.js | - | worker | viewWidth 1 for all; real-length order; no arm vertex inside the gun (<2%); hands <12%; wrist ≤30°, elbow ≥104°; ADS clear; reloads pass | PORT=8170 npm test | - | 1 | human feedback 2026-11-29; r1 CR (1 MF) → r2 approve → r3 delta approve (Claude Opus reviewer sessions, Codex LOW); backups/2026-11-29-t15-arms-scale |
+| ID | title | tier | owner | state | prev_state | branch | workspace | worktree | port | files (globs, no overlap) | test_files | tests_by | acceptance | verify | depends_on | review_round | notes |
+|----|-------|------|-------|-------|------------|--------|-----------|----------|------|---------------------------|------------|----------|------------|--------|------------|--------------|-------|
+| T15 | Real-length guns, true proportions (viewWidth 1), natural arms (forearm-first IK, bent elbows, shading, smoothing) | core | lead | MERGED | | feat/t15-arms-scale | - | C:\Users\hanse\OneDrive\Desktop\aimforge-t15 | 8170 | core/weapons.js, core/viewmodel.js, core/hands.js, core/reloadAnim.js, tools/debug_weapons.js, tools/debug_hands.js, tools/debug_reload.js, tools/debug_models.js | - | worker | viewWidth 1 for all; real-length order; no arm vertex inside the gun (<2%); hands <12%; wrist ≤30°, elbow ≥104°; ADS clear; reloads pass | PORT=8170 npm test | - | 1 | human feedback 2026-11-29; r1 CR (1 MF) → r2 approve → r3 delta approve (Claude Opus reviewer sessions, Codex LOW); backups/2026-11-29-t15-arms-scale |
 
 `tier`: `core` (Claude Code: lead / worker-core) or `standard` (OpenCode workers), AGENTS.md §1.4.
 `tests_by`: `worker` (tests inside `files`) or `reviewer` (TEST step writes `test_files` first, AGENTS.md §3.4).

@@ -13,12 +13,14 @@ read the previous handoff and every review report for it first, and keep the wor
 
 ## Allowed
 - Edit/create files ONLY under your task's `files` globs, plus `docs/handoff/<ID>.md`.
-- Run install/dev/typecheck/lint/test/verify commands inside your worktree, servers only on your `PORT`.
+- Run install/dev/typecheck/lint/test/verify commands inside your worktree, servers only on your `PORT`
+  (also set as the env var `PORT`).
 - `git add`, `git commit`, `git diff`, `git log`, `git status`, and `git merge main` only when lead tells you to.
 
 ## Forbidden
 - Any path outside `files`, any shared file (AGENTS.md §2 rule 3), any other worktree, `test_files` written by the reviewer.
-- `git push`, `git rebase`, branch deletion, `herdr` commands (even though `HERDR_ENV=1`).
+- `git push`, `git rebase`, branch deletion, `paseo` commands, Paseo skills (`/paseo*`) or Paseo MCP tools, starting other agents
+  (even though `PASEO_AGENT_ID` and `PASEO_CLI` are set in your environment).
 - Adding/upgrading/removing dependencies (ask lead via NEEDS_LEAD).
 - Weakening checks: deleting/skipping/loosening tests, disabling lint rules, `@ts-ignore`, `any` to silence errors.
   Changing an existing test needs NEEDS_LEAD.

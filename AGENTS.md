@@ -1,11 +1,14 @@
-# AGENTS.md — Multi-agent operating contract (herdr)
+# AGENTS.md — Multi-agent operating contract (Paseo)
 
 This file is the single source of truth for EVERY AI agent working in this repository
 (Claude Code, OpenCode, Codex CLI, Antigravity CLI, or any other).
 Codex, OpenCode and Antigravity CLI load this file automatically; Claude Code loads it through `CLAUDE.md`.
 Read it fully before doing anything. If an instruction elsewhere (including a tool's global
-instruction file such as `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/AGENTS.md`) conflicts
-with this file, this file wins, except for direct instructions from the human.
+instruction file such as `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/AGENTS.md`, or a Paseo skill)
+conflicts with this file, this file wins, except for direct instructions from the human.
+
+Every agent runs as a Paseo agent: the Paseo desktop app on this PC runs a local daemon that hosts all agents.
+The human talks to `lead` in the Paseo app; `lead` starts and drives every other agent with the `paseo` CLI.
 
 Keywords: MUST / MUST NOT / SHOULD / MAY have their RFC 2119 meaning.
 
@@ -23,8 +26,10 @@ Operating principles (every rule below derives from these):
 
 ```yaml
 project_name: aimforge          # product name shown to users: AimonSite
-repo_root: C:\Users\hanse\OneDrive\Desktop\aimforge   # branch: main
-worktree_parent: C:\Users\hanse\OneDrive\Desktop
+repo_root: C:/Users/hanse/OneDrive/Desktop/aimforge   # branch: main
+lead_workspace: wks_757ba021c5993166   # Paseo workspace of repo_root ($PASEO_WORKSPACE_ID of lead)
+worktrees: paseo-managed        # created by `paseo workspace create --isolation worktree`; the path of each
+                                # task worktree is recorded in its task row (ORCHESTRATOR §4.2)
 stack: >-
   Static site, no build step. Plain ES modules + three.js (vendored in vendor/three), WebAudio,
   Supabase (auth + suggestion board), Electron shell in desktop/, Blender 5.3 pipelines in tools/blender/,
@@ -37,7 +42,7 @@ commands:
   test:      PORT=<port> npm test     # tools/run_tests.js serves the repo itself on PORT and runs the SUITE
 ports:                          # lead's own dev server; task ports are assigned per task row from 8140 up
   lead: 8123
-local_state: none               # no .env: the Supabase URL + anon key are public client config in core/backend/config.js
+local_state: none               # no .env: Supabase URL + anon key are public client config; .worktreeinclude is empty
 max_parallel_worker_tasks: 3    # IN_PROGRESS worker tasks at once (worker-core + worker-a + worker-b)
 max_review_rounds: 2            # CHANGES_REQUESTED beyond this → ESCALATED
 credit_reserve_pct: 15          # a tool whose remaining quota is ≤ this in ANY window is "low on credit" (§1.3)
@@ -57,32 +62,35 @@ Project notes (aimforge):
   `require("playwright")` directly: real pointer lock in headless Chromium clips the developer's mouse.
 - Third-party assets MUST be CC0 (or a licence that needs no permission); record source + licence in `vendor/CREDITS.md`.
 - `conversation.md` keeps only the open items from before the kit. Records go to `docs/PLAN.md` and `docs/TASKS.md`.
-- Workflow (human decision 2026-11-29, confirmed with the kit update): development follows P1 — task worktrees under
-  `worktree_parent`, lead integrates. Additionally, before a batch starts lead snapshots main as a restore point:
+- Workflow (human decision 2026-11-29, kept with the Paseo kit): development follows P1 — Paseo task worktrees
+  (`~/.paseo/worktrees/...`, nothing new on the Desktop), lead integrates. Before a batch starts lead snapshots main:
   `mkdir -p backups/<YYYY-MM-DD>-<batch> && git archive HEAD | tar -x -C backups/<YYYY-MM-DD>-<batch>`
-  (`backups/` is git-ignored). After each merge lead removes that task's worktree and (with H3) its branch, so only
-  `aimforge` stays on the Desktop.
+  (`backups/` is git-ignored). After each merge lead archives the task workspace (worktree removed, branch kept).
 
 ---
 
 ## 1. Roster
 
-At any moment there is exactly one live agent per role name. Role names are also the herdr agent names.
-The role is decided by `lead` (§1.1), never by which tool you are.
+At any moment there is exactly one live agent per role name. Role names are also the Paseo agent titles'
+prefix and the `role` label (`--label role=<role>`). The role is decided by `lead` (§1.1), never by which tool you are.
 
-| role name   | default tool → fallback order (§1.2) | herdr `--kind` | cwd | may write | uses herdr |
-|-------------|--------------------------------------|----------------|-----|-----------|------------|
-| `lead`      | Claude Code (Opus)                   | (started by the human) | repo_root; own worktree for its own feature tasks | code + shared files | YES (only one) |
-| `worker-core` | Claude Code (Opus), separate session → no fallback (H4) | `claude` | its assigned worktree | only its task `files` + its handoff | NO |
-| `worker-a`  | OpenCode → Claude Code (Sonnet)      | `opencode` → `claude` | its assigned worktree | only its task `files` + its handoff | NO |
-| `worker-b`  | OpenCode → Claude Code (Sonnet)      | `opencode` → `claude` | its assigned worktree | only its task `files` + its handoff | NO |
-| `reviewer`  | Codex CLI → Claude Code (Opus, separate session) | `codex` → `claude` | repo_root (read-only git) | only `docs/reviews/**`; test files only for a TEST step (§3.4) | NO |
-| `research`  | Antigravity CLI (`agy`) → Codex CLI → Claude Code (separate session) | `agy` → `codex` → `claude` | repo_root (read-only) | only `docs/research/**` | NO |
+| role name   | Paseo `--provider` → fallback order (§1.2) | `--mode` | workspace (cwd) | may write | uses `paseo` |
+|-------------|--------------------------------------------|----------|-----------------|-----------|--------------|
+| `lead`      | `claude` (Opus), started by the human in the Paseo app | human's choice | repo_root | code + shared files | YES (only one) |
+| `worker-core` | `claude/claude-opus-5-5` → no fallback (H4) | `auto` | its task worktree | only its task `files` + its handoff | NO |
+| `worker-a`  | `opencode` → `claude/claude-sonnet-5-5`     | `build` → `auto` | its task worktree | only its task `files` + its handoff | NO |
+| `worker-b`  | `opencode` → `claude/claude-sonnet-5-5`     | `build` → `auto` | its task worktree | only its task `files` + its handoff | NO |
+| `reviewer`  | `codex` → `claude/claude-opus-5-5` (new session) | `auto-review` → `auto` | the task worktree (read-only git) | only `docs/reviews/**` at repo_root; test files only for a TEST step (§3.4) | NO |
+| `research`  | `antigravity` → `codex` → `claude/claude-opus-5-5` (new session) | `auto` → `auto-review` → `auto` | repo_root (read-only) | only `docs/research/**` | NO |
 
-Lead verifies the `--kind` identifiers once per session (`ORCHESTRATOR §1`) and records them in `docs/TASKS.md` → `## Runtime`.
+Modes are Paseo mode ids (`paseo provider ls`). Lead MUST pass `--mode` explicitly: Paseo's default for
+`antigravity` is `full-access` (no prompts), which is forbidden without the human's explicit yes, as are
+`bypassPermissions` (claude) and `full-access` (codex).
+Lead verifies providers, models and modes once per session (`ORCHESTRATOR §1`) and records them in
+`docs/TASKS.md` → `## Runtime`.
 
 ### 1.1 How you know your role
-- Lead starts every agent in its own pane with the environment variable `AGENT_ROLE=<role name>` and opens
+- Lead starts every agent with the environment variable `AGENT_ROLE=<role name>` (`paseo run --env`) and opens
   every assignment with a header (`ORCHESTRATOR §4.4`):
   ```
   ROLE: <role name>
@@ -95,26 +103,27 @@ Lead verifies the `--kind` identifiers once per session (`ORCHESTRATOR §1`) and
 - Follow ONLY the role card for your role (§6 file map). Ignore instructions written for other roles.
   In particular: a Claude Code session whose role is not `lead` MUST ignore `CLAUDE.md`'s lead checklist
   and `docs/agents/ORCHESTRATOR.md`.
-- `HERDR_ENV=1` is set in every herdr pane. It does NOT mean you may use herdr (§2 rule 7).
+- `PASEO_AGENT_ID`, `PASEO_WORKSPACE_ID` and `PASEO_CLI` are set in every Paseo agent. They do NOT mean you may
+  use Paseo (§2 rule 7).
 
 ### 1.2 Fallback (tool switch)
-1. Only `lead` switches a role's tool (low on credit per §1.3, CLI missing, CLI broken), and announces it with
-   `HUMAN_GATE: H4` before switching, unless the human pre-approved the fallback order above.
-2. The previous agent for that role is stopped first. Two live agents with the same role name MUST NOT exist.
-3. The replacement starts from files only (`docs/TASKS.md`, handoff, review reports), never from a copied conversation.
-4. A `claude` reviewer or research agent is a NEW session, separate from lead's. Lead MUST NOT review or approve
+1. Only `lead` switches a role's tool (low on credit per §1.3, CLI missing, provider unavailable), and announces it
+   with `HUMAN_GATE: H4` before switching, unless the human pre-approved the fallback order above.
+2. The previous agent for that role is stopped and archived first. Two live agents with the same role name MUST NOT exist.
+3. The replacement starts from files only (`docs/TASKS.md`, handoff, review reports), never from a copied
+   conversation (no `/paseo-handoff`).
+4. A `claude` reviewer or research agent is a NEW Paseo agent, separate from lead's. Lead MUST NOT review or approve
    its own work or any worker's work in its own session.
-5. Lead records the active tool per role in `docs/TASKS.md` → `## Runtime` → `agents.<name>.tool`.
+5. Lead records the active tool and agent id per role in `docs/TASKS.md` → `## Runtime` → `agents`.
 
 ### 1.3 Credit rule (when a tool counts as "low on credit")
 - The last `credit_reserve_pct` (15%) of every tool's quota is an emergency reserve, not working budget.
-- A tool is LOW when its remaining quota is ≤ 15% in ANY of its windows (e.g. 5-hour or weekly),
+- A tool is LOW when its remaining quota is ≤ 15% in ANY of its windows (e.g. session, weekly, 30-day),
   or when it returns a usage-limit / rate-limit error (counts as 0%).
 - How lead reads remaining quota (record value, window and reset time in `## Runtime` → `credits`):
-  - Codex: `/status` inside a session that has already sent a message (shows "% left" per window).
-  - Antigravity (`agy`): `/usage` (alias `/quota`) right after launch; the panel may not refresh until relaunch.
-  - Claude Code: `/usage` (session and weekly bars show % USED; remaining = 100 − used).
-  - OpenCode: depends on the model provider; if no in-tool reading exists, lead asks the human once per session.
+  - Claude Code and Codex: `paseo usage ls --refresh` (shows "% remaining" per window for each account).
+  - Antigravity (`agy`): not reported by Paseo; lead asks the human once per session to read `/usage` in agy.
+  - OpenCode: depends on the model provider; if no reading exists, lead asks the human once per session.
   - A reading that cannot be obtained or looks inconsistent → treat as LOW until verified.
 - When a tool becomes LOW: no new task, review or research request goes to it. A turn already in progress
   may finish (the reserve exists for that); then the role switches per §1.2. The tool returns to use only
@@ -135,7 +144,7 @@ far from their reserve, lead assigns by `tier` (column in `docs/TASKS.md`):
   reassigned to `worker-core` in the same worktree (the previous worker is stopped first; one writer at a time).
 - Review: every `core` task is reviewed by Codex while Codex is not LOW (cross-vendor check of Claude's code).
   If Codex quota is scarce, spend it on `core` reviews first; `standard` reviews may then use a separate Claude session.
-- Research: routine lookups → `agy`; research that decides a `core` design → a separate Claude Code research session.
+- Research: routine lookups → `antigravity`; research that decides a `core` design → a separate Claude Code research agent.
 
 ---
 
@@ -148,17 +157,19 @@ far from their reserve, lead assigns by `tier` (column in `docs/TASKS.md`):
    (worker: `docs/handoff/<ID>.md`; reviewer: `docs/reviews/<ID>-r<N>.md`; research: `docs/research/<slug>.md`).
    Need another path → stop and emit `STATUS: NEEDS_LEAD`.
 3. SHARED FILES are lead-only: `package.json`, lockfiles, DB schema and migrations, router/global config,
-   test/lint/typecheck/build config, `.env*`, CI config, `AGENTS.md`, `CLAUDE.md`, `docs/PLAN.md`,
-   `docs/TASKS.md`, `docs/agents/**`.
+   test/lint/typecheck/build config, `.env*`, CI config, `.worktreeinclude`, `AGENTS.md`,
+   `CLAUDE.md`, `docs/PLAN.md`, `docs/TASKS.md`, `docs/agents/**`.
 4. MUST NOT: `git push` (any form), deploy, delete branches, rewrite shared history (`rebase`/`reset --hard`
    on `main` or another agent's branch), `rm -rf` outside your own worktree, commit on `main` (only lead commits
    on `main`: merges, shared files, task-board and report commits), `--no-verify`, change git config,
    add/remove/upgrade dependencies, install global packages.
-5. MUST NOT print, paste, or commit secret values. `.env.example` holds names only. Copying `.env` into a new
-   worktree is done by lead with a file copy that never displays the content.
-6. MUST NOT answer another agent's approval/permission dialog. Only the human does.
-7. Only `lead` runs `herdr` commands. Every other agent MUST NOT, even though `HERDR_ENV=1` and a herdr
-   skill may be installed in your tool.
+5. MUST NOT print, paste, or commit secret values. `.env.example` holds names only. Local secrets reach a new
+   worktree only through `.worktreeinclude` (Paseo copies the files; nobody displays them).
+6. MUST NOT answer another agent's approval/permission request — no `paseo permit allow|deny`, no clicking for it,
+   no switching its `--mode` to get around it. Only the human does, in the Paseo app.
+7. Only `lead` runs `paseo` commands, Paseo skills (`/paseo`, `/paseo-handoff`, `/paseo-committee`,
+   `/paseo-advisor`, …) and Paseo MCP tools. Every other agent MUST NOT, and MUST NOT start sub-agents,
+   even though `PASEO_AGENT_ID`/`PASEO_CLI` are set and the skills are installed in your tool.
 8. Do not invent facts about the codebase or libraries. Read files; cite `path:line`, command output, or URL.
    When unsure, write `UNVERIFIED` in your handoff/report.
 9. Never make a check pass by weakening it: no deleting, skipping, or loosening tests, no disabling lint rules,
@@ -166,8 +177,8 @@ far from their reserve, lead assigns by `tier` (column in `docs/TASKS.md`):
 10. Stay in scope: no drive-by refactors, renames or formatting. Record ideas under "Follow-ups" in your handoff.
 11. Non-lead agents never ask the human questions. Ask lead with `STATUS: NEEDS_LEAD`.
 12. Messages to the human: `human_language`. Code, commits, handoffs, reviews, research reports: English.
-13. Runtime isolation: run servers only on your assigned `PORT`; use your worktree's own local state
-    (`local_state` in §0), never another worktree's DB file; stop every process you started before your STATUS line.
+13. Runtime isolation: run servers only on your assigned `PORT` (also in env `PORT`); use your worktree's own local
+    state (`local_state` in §0), never another worktree's DB file; stop every process you started before your STATUS line.
 
 ---
 
@@ -214,7 +225,7 @@ acceptance tests only under the row's `test_files` globs and does not commit; le
 ## 4. Output protocol (machine-readable last line)
 
 Every agent MUST end each completed turn with exactly ONE status line as the LAST line of output.
-Lead parses it with `herdr agent read`. No text after it.
+Lead parses it with `paseo logs <id> --filter text`. No text after it.
 
 Format rules: `<ID>` is the task ID (`F1`, `T2`, …) or research ID (`R1`, …); `<path>` is relative to repo_root
 (or to the worktree for handoffs); `reason`/`request` values are one line, ≤ 120 characters, no double quotes.
@@ -260,9 +271,10 @@ a fallback agent or a new session resumes from it.
 ```
 AGENTS.md                         this contract (all agents)
 CLAUDE.md                         Claude Code entry point (imports this file; lead-only parts gated by role)
+.worktreeinclude                  untracked local_state files Paseo copies into each new worktree — lead-only
 docs/PLAN.md                      design written by lead in Phase 1
 docs/TASKS.md                     task board + runtime + research log (lead-only writes; read it at repo_root)
-docs/agents/ORCHESTRATOR.md       lead playbook: herdr commands, phases, management loop, human gates
+docs/agents/ORCHESTRATOR.md       lead playbook: paseo commands, phases, management loop, human gates
 docs/agents/RATIONALE.md          evidence behind these rules (humans; agents need not read it)
 docs/agents/roles/worker.md       role card: worker-core, worker-a, worker-b
 docs/agents/roles/reviewer.md     role card: reviewer

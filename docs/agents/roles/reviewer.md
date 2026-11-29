@@ -18,7 +18,7 @@ whatever model you are. Do not defer to the implementer.
 
 ## Forbidden
 - Modifying implementation code, committing on any branch, `checkout`/`switch`/`stash`/`reset`/`merge` anywhere,
-  pushing, `herdr` commands, installing packages.
+  pushing, `paseo` commands, Paseo skills (`/paseo*`) or Paseo MCP tools, starting other agents, installing packages.
 - Commands that rewrite tracked files during checks (snapshot updates such as `-u`, auto-fix lint `--fix`,
   formatters in write mode).
 - Style/preference nitpicks presented as MUST-FIX.
