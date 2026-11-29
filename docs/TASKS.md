@@ -32,6 +32,7 @@ credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15% (`p
   codex:       { remaining_pct: 1,  window: 30-day, resets: "", read_at: "2026-11-29 13:25", low: true }
   antigravity: { remaining_pct: "", window: "", resets: "", read_at: "", low: true }    # not reported by Paseo; ask the human
   opencode:    { remaining_pct: "", window: "", resets: "", read_at: "", low: false }   # not reported; ask the human
+heartbeat: { id: 2aa05a0e, name: aimforge-lead-resume, cron: "5 * * * * Asia/Seoul", expires: "2026-12-07 00:03 KST", target: lead afdda42c }
 notes: >-
   Moved from herdr-core (hc) to Paseo 0.18.1 on 2026-11-29. Paseo relay is enabled (relay.paseo.sh) per `paseo status`.
   Reviewer fallback = Claude Sonnet 5.5 (human 2026-11-29; same vendor as Claude workers: weaker independence, noted to the human).
