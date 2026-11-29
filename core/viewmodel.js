@@ -6,8 +6,16 @@ import { ReloadRig } from "./reloadAnim.js";
 
 const EQUIP_SEC = 0.35;
 
+// T16: the gun and arms are drawn by their own camera with this fixed
+// vertical FOV (core/main.js renders the world, clears depth, then this).
+// The world camera's FOV (the user's 70-110 horizontal, or ~125° vertical-ish
+// at 16:9 before T16) stretched everything off-centre into ovals; at 54° the
+// gun sits in the near-rectilinear middle of the lens. Neither the user FOV
+// nor the ADS zoom touches it any more.
+export const VIEWMODEL_FOV = 54;
+
 // The FOV the poses below are authored against. The viewmodel is a child of
-// the camera, so narrowing the FOV for ADS would otherwise magnify the gun
+// its camera, so a different FOV would otherwise magnify the gun
 // along with the world and shove it off-screen - the old aim pose fought
 // that by *also* scaling up and moving closer, which is why the weapon
 // swelled instead of tucking under the scope. Screen size of a camera-child
@@ -22,14 +30,19 @@ const REF_HALF_FOV_TAN = Math.tan(THREE.MathUtils.degToRad(FOV_REFERENCE) / 2);
 // height for a full-size weapon; each weapon's `viewOffsetY` raises it from
 // there, which is what handguns need — they are short enough to hang below
 // the frame at the shared height and read as dropped rather than carried.
-const HIP_X = 0.34;
+// T16: further right and higher (0.34, -0.53 before), so the barrel runs in
+// from the bottom-right corner toward the crosshair and a long gun shows its
+// length instead of pointing straight into the screen.
+const HIP_X = 0.62;
 // T15: the hold is defined by where the right hand's grip sits in camera
 // space, not the model's centre. With real-length guns (a sniper is 3.3x a
 // pistol) a centred hold would put a long gun's grip at the cheek and a
 // pistol's out at arm's length; anchoring the grip keeps every hand in the
 // same natural place and lets the barrel extend forward.
-const HIP_GRIP_Y = -0.53;
-const HIP_GRIP_Z = -0.62;
+const HIP_GRIP_Y = -0.44;
+// T16: long guns are held closer to the eye (cheeked), the longer the closer:
+// -0.62 up to a 2.3-unit gun, then 0.15 nearer per unit, at most -0.47.
+const hipGripZ = (len) => Math.min(-0.47, Math.max(-0.62, -0.62 + 0.15 * (len - 2.3)));
 
 // Aim: centred under the scope. `.scope-lens` in app/style.css is 44vmin
 // across, so its radius is 22vmin = 0.22 of the viewport's short side; on
@@ -92,17 +105,20 @@ class Spring {
 // cosmetic - separate from core/weapon.js's RecoilTracker, which actually
 // rotates the camera for the Recoil Control training mechanic.
 export class Viewmodel {
-  constructor(camera) {
-    this.camera = camera;
+  constructor(worldCamera) {
+    this.worldCamera = worldCamera;
+    // A child at identity: same eye and orientation as the world camera.
+    this.camera = new THREE.PerspectiveCamera(VIEWMODEL_FOV, worldCamera.aspect, 0.01, 10);
+    worldCamera.add(this.camera);
 
     this.group = new THREE.Group();
-    camera.add(this.group);
+    this.camera.add(this.group);
 
     this.holder = new THREE.Group();
     this.group.add(this.holder);
 
     // T9: arms hang from the camera and reach the gun by IK (core/hands.js).
-    this.hands = new Hands(camera);
+    this.hands = new Hands(this.camera);
     this.equipT = 0;
     if (typeof window !== "undefined") {
       window.addEventListener("keydown", (e) => {
@@ -174,12 +190,11 @@ export class Viewmodel {
     // T10: the per-weapon reload choreography, bound to this model's parts.
     this.rig = new ReloadRig(this.weapon, this.currentMesh, this.holder, this.hands.grip);
 
-    // Anchors, in the group's local space before the FOV scale is applied.
-    // The muzzle is the far end of the normalised (length 1) model; the
+    // Anchors in the holder's (normalised, length 1) model space, so they
+    // follow the drawn model at any scale. The muzzle is the far end; the
     // ejection port sits at the receiver, just right of and above centre.
-    const len = this.weapon.viewLength;
-    this._muzzleLocal.set(0, this.modelHeight * len * 0.08, -0.5 * len);
-    this._ejectLocal.set(this.modelWidth * len * 0.5, this.modelHeight * len * 0.12, -0.02 * len);
+    this._muzzleLocal.set(0, this.modelHeight * 0.08, -0.5);
+    this._ejectLocal.set(this.modelWidth * 0.5, this.modelHeight * 0.12, -0.02);
 
     this.recoilBack.reset();
     this.recoilRise.reset();
@@ -232,18 +247,33 @@ export class Viewmodel {
 
   // World-space position of the barrel tip, for tracer origins.
   getMuzzleWorld(out) {
-    this.group.updateMatrixWorld();
-    return this.group.localToWorld(out.copy(this._muzzleLocal));
+    return this._toWorld(out.copy(this._muzzleLocal));
   }
 
   // World-space position of the ejection port, for spent casings.
   getEjectionWorld(out) {
-    this.group.updateMatrixWorld();
-    return this.group.localToWorld(out.copy(this._ejectLocal));
+    return this._toWorld(out.copy(this._ejectLocal));
+  }
+
+  // Holder-space point → the world point the world camera draws on the same
+  // pixel at the same depth (T16). Both cameras share eye, orientation and
+  // aspect, so that is camera-space x and y scaled by the ratio of the
+  // half-FOV tangents.
+  _toWorld(p) {
+    this.holder.updateWorldMatrix(true, false);
+    this.camera.worldToLocal(this.holder.localToWorld(p));
+    const k = Math.tan(THREE.MathUtils.degToRad(this.worldCamera.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
+    p.x *= k;
+    p.y *= k;
+    return this.camera.localToWorld(p);
   }
 
   update(dt) {
     this.elapsed += dt;
+    if (this.camera.aspect !== this.worldCamera.aspect) {
+      this.camera.aspect = this.worldCamera.aspect;
+      this.camera.updateProjectionMatrix();
+    }
 
     const target = this.aimed ? 1 : 0;
     const step = POSE_LERP_SEC > 0 ? dt / POSE_LERP_SEC : 1;
@@ -256,16 +286,16 @@ export class Viewmodel {
     this.recoilPitch.update(dt, omega);
     this.recoilRoll.update(dt, omega);
 
-    // Screen-space compensation: holds the gun's apparent size and screen
-    // position steady while the world FOV changes underneath it (ADS zoom,
-    // or the player dragging the Field of View slider).
+    // Maps the poses authored at FOV_REFERENCE onto the viewmodel camera:
+    // same screen size and position, seen through a narrower lens (T16: a
+    // constant now that the viewmodel has its own fixed FOV).
     const fovScale = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) / REF_HALF_FOV_TAN;
 
     const grip = this.weapon.grips?.right ?? { y: 0, z: 0 };
     const len = this.weapon.viewLength;
     // The holder is scaled by len·fovScale, so the grip's offset is too: keep the
     // grip itself fixed in depth at any FOV (T15-r1 S-6).
-    const hipDepth = HIP_GRIP_Z - grip.z * len * fovScale;
+    const hipDepth = hipGripZ(len) - grip.z * len * fovScale;
     const aimDepth = AIM_GRIP_Z - grip.z * len * fovScale;
     const depth = hipDepth + (aimDepth - hipDepth) * this.aimT;
     const halfHeightAtDepth = Math.abs(depth) * REF_HALF_FOV_TAN;

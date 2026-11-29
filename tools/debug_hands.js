@@ -49,7 +49,9 @@ function check(label, condition, detail) {
     }, aimed);
   for (const id of ids) {
     const r = await page.evaluate(async (wid) => {
-      const { viewmodel: vm, camera } = window.__aimonsiteDebug;
+      // T16: the arms are drawn by the viewmodel's own camera.
+      const { viewmodel: vm } = window.__aimonsiteDebug;
+      const camera = vm.camera;
       const THREE = await import("three");
       await vm.setWeapon(wid);
       await vm.hands.ready;
