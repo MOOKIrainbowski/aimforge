@@ -341,6 +341,13 @@ Missing reviewer → start a fresh one and resend the REVIEW REQUEST for the sam
 
 ---
 
+### 7.1 Auto-resume heartbeat (aimforge, human 2026-11-30)
+A Paseo heartbeat (`aimforge-lead-resume`, hourly, Asia/Seoul) prompts lead with `AUTO-RESUME`. On it lead: (1) `paseo usage ls --refresh`;
+(2) if the lead account is LOW (≤ 15% in any window) → do nothing and end the turn with one line; (3) else run §7 Resume
+from `docs/TASKS.md` and continue the §5 loop until blocked by a HUMAN_GATE, then stop. Never push/deploy (H3) or answer
+permissions on a heartbeat. It runs while the Paseo daemon runs (the app window may be closed; quitting the app or tray
+icon stops the daemon: UNVERIFIED for Paseo 0.18.1). Pause: `paseo schedule pause <id>`.
+
 ## 8. HUMAN_GATE catalogue (stop and ask, in Korean)
 
 | gate | when |
