@@ -2245,3 +2245,207 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 }
 .weapon-skin.selected { border-color: var(--accent); background: var(--accent-soft); }
 .weapon-skin-swatch { width: 18px; height: 18px; border-radius: 5px; background: #3a3f48; border: 1px solid var(--border-ui); }
+
+/* ==========================================================================
+   T19 — "Glass over the range" on the home launcher (PLAN §4.4, DESIGN §2/§4,
+   research R3). Same six T18 --glass-* tokens on the unchanged D1 palette.
+   Glass on the sidebar, the loadout panel and the drill cards over a subtle
+   range backdrop; dark + light; contrast kept >= 4.5:1 text / 3:1 UI;
+   solid fallbacks (no backdrop-filter / prefers-contrast / reduced
+   transparency); hover + selection motion only (no scroll animation);
+   `--target` orange is never put on glass; at most three blurred surfaces in
+   view (sidebar + loadout + drill-card group; drill cards share one blur).
+   ========================================================================== */
+:root {
+  --glass-bg: color-mix(in srgb, var(--bg-card) 70%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--bg-card) 80%, transparent);
+  --glass-border: rgba(255, 255, 255, .10);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, .06);
+  --glass-blur: 16px;
+  --glass-glow-alpha: .35;
+  /* D1 `--grid-line` + `--dur-*` + `--ease-out` (DESIGN §2/§4); not per-theme. */
+  --grid-line: rgba(255, 255, 255, .05);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 360ms;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+}
+:root[data-theme="light"] {
+  --glass-bg: color-mix(in srgb, #fff 70%, transparent);
+  --glass-bg-strong: color-mix(in srgb, #fff 80%, transparent);
+  --glass-border: rgba(0, 0, 0, .08);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, .7);
+  --glass-glow-alpha: .25;
+  --grid-line: rgba(0, 0, 0, .06);
+}
+
+/* Shared `.glass` utility (DESIGN §2), provided for parity with T18. */
+.glass {
+  position: relative; isolation: isolate;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border: 1px solid var(--glass-border); border-radius: 16px;
+  box-shadow: var(--glass-highlight), 0 8px 24px rgba(0, 0, 0, .25);
+}
+.glass::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  opacity: .03;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: var(--bg-card); }
+  .glass::before { display: none; }
+  .glass { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+
+/* Home backdrop: subtle range + floor grid + up to two accent radial glows. */
+#home-screen {
+  isolation: isolate;
+  background: transparent;
+}
+#home-screen::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-color: var(--bg-range);
+  background-image:
+    radial-gradient(60vmax 50vmax at 12% -8%, color-mix(in srgb, var(--accent) calc(var(--glass-glow-alpha) * 100%), transparent), transparent 70%),
+    radial-gradient(55vmax 45vmax at 100% 108%, color-mix(in srgb, var(--accent) calc(var(--glass-glow-alpha) * 100%), transparent), transparent 70%);
+}
+#home-screen::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image:
+    repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 56px),
+    repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 56px);
+  mask-image: linear-gradient(to bottom, black 0%, transparent 55%);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, transparent 55%);
+}
+
+/* Blurred surface 1: sidebar. */
+.app-sidebar {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border-right-color: var(--glass-border);
+  box-shadow: var(--glass-highlight), 0 8px 24px rgba(0, 0, 0, .25);
+}
+.sidebar-item { transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+
+/* Blurred surface 2: loadout panel. Keep `position: sticky` (`.home-loadout`). */
+.home-loadout {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  box-shadow: var(--glass-highlight), 0 8px 24px rgba(0, 0, 0, .25);
+  isolation: isolate;
+}
+.home-loadout::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  opacity: .03;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* position: relative is required for the noise ::before; `.home-loadout` is
+   otherwise positioned `sticky` (wide) / `static` (narrow). Keep sticky. */
+.home-loadout { position: sticky; top: 24px; }
+@media (max-width: 900px) { .home-loadout { position: static; } }
+
+/* Blurred surface 3: the whole drill-card group shares one blur; cards are
+   translucent glass tiles inside it (not individually blurred). */
+.home-mode-grid {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  isolation: isolate;
+}
+.home-mode-grid .mode-card {
+  position: relative; isolation: isolate;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border); border-radius: 14px;
+  box-shadow: var(--glass-highlight), 0 8px 20px rgba(0, 0, 0, .18);
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.home-mode-grid .mode-card::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  opacity: .03;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.home-mode-grid .mode-card:not(:disabled):hover {
+  border-color: var(--accent-border);
+  transform: translateY(-2px);
+  box-shadow: var(--glass-highlight), 0 8px 24px rgba(0, 0, 0, .24);
+}
+.home-mode-grid .mode-card.selected {
+  border-color: var(--accent);
+  background: var(--glass-bg-strong);
+  box-shadow: var(--glass-highlight), 0 0 0 1px var(--accent-border), 0 8px 24px rgba(0, 0, 0, .24);
+}
+/* `.home-config` stays a solid surface (not glass) — see PLAN §4.4 / R3. */
+.home-config { background: var(--bg-card); }
+/* Eyebrow accent on accent-soft over the glowed range measured <4.5:1; use text-primary. */
+.home-screen .eyebrow { color: var(--text-primary); }
+
+/* Compact keycap legend (kbd), incl. V Inspect; labels are i18n, keys are not. */
+.home-controls {
+  display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center;
+  margin: 0; font-size: 11px; line-height: 1.4; color: var(--text-muted);
+}
+.home-controls-item { display: inline-flex; align-items: center; gap: 5px; }
+.home-controls kbd {
+  padding: 1px 5px; border: 1px solid var(--border-ui); border-radius: 4px;
+  background: var(--bg-input); color: var(--text-secondary);
+  font: 600 10px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* `#start-prompt` keycap legend shares the same kbd styling. */
+.start-prompt-keys kbd { color: var(--text-secondary); border-color: var(--border-ui); }
+
+/* Home primary CTA contrast (DESIGN §1/§4.4, T18 .btn.primary precedent):
+   `--accent` fill + white text measures 3.21:1 (dark) / 4.42:1 (light);
+   `--accent-text` fill + `--bg-page` text measures >= 4.5:1 in both themes. */
+.loadout-start { background: var(--accent-text); color: var(--bg-page); }
+.loadout-start:hover { filter: brightness(1.08); }
+
+/* Glass contrast (DESIGN §2): inside-positioned readouts keep text on a solid chip. */
+.home-loadout .loadout-chip { background: var(--accent-soft); color: var(--accent-text); }
+.home-mode-grid .mode-card .mode-best { background: var(--accent-soft); color: var(--text-primary); }
+
+/* Solid fallback: no backdrop-filter support. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .app-sidebar, .home-loadout, .home-mode-grid, .home-mode-grid .mode-card {
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .app-sidebar, .home-loadout, .home-mode-grid, .home-mode-grid .mode-card { background: var(--bg-card); }
+  .app-sidebar::before, .home-loadout::before, .home-mode-grid .mode-card::before, .glass::before { display: none; }
+  .home-mode-grid { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+
+/* Solid fallback: prefers-contrast + reduced transparency (DESIGN §2/§4). */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .app-sidebar, .home-loadout, .home-mode-grid, .home-mode-grid .mode-card {
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    border-color: var(--border-ui);
+  }
+  .app-sidebar, .home-loadout, .home-mode-grid, .home-mode-grid .mode-card { background: var(--bg-card); }
+  .app-sidebar::before, .home-loadout::before, .home-mode-grid .mode-card::before, .glass::before { display: none; }
+  .home-mode-grid { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .glass, .glass-strong { background: var(--bg-card); backdrop-filter: none; -webkit-backdrop-filter: none; border-color: var(--border-ui); }
+}
+/* Reduced motion: keep hover/selection, drop transitions + lifts. */
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar, .sidebar-item, .home-loadout, .home-mode-grid, .home-mode-grid .mode-card,
+  .loadout-start, .home-controls { transition: none; }
+  .home-mode-grid .mode-card:not(:disabled):hover { transform: none; }
+}
+
+/* Narrow viewport: `.loadout-start` becomes a fixed bar outside `.home-loadout`;
+   drop `.home-loadout` blur there so `position: fixed` resolves against the
+   viewport and no extra blurred surface is added (see `@media (max-width: 900px)` above). */
+@media (max-width: 900px) {
+  .home-loadout {
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    background: var(--bg-card);
+    isolation: auto;
+  }
+  .home-loadout::before { display: none; }
+}

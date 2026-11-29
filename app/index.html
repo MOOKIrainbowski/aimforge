@@ -48,7 +48,7 @@
     <div class="start-prompt-card">
       <h2 data-i18n="start.title">Click to Start</h2>
       <p data-i18n="start.hint">Esc releases the mouse mid-session</p>
-      <p class="start-prompt-keys"><kbd>R</kbd> <span data-i18n="start.reloadHint">reload</span> · <kbd data-i18n="start.rmb">RMB</kbd> <span data-i18n="start.adsHint">aim</span> · <kbd>B</kbd> <span data-i18n="start.weaponHint">weapons</span></p>
+      <p class="start-prompt-keys"><kbd>R</kbd> <span data-i18n="start.reloadHint">reload</span> · <kbd data-i18n="start.rmb">RMB</kbd> <span data-i18n="start.adsHint">aim</span> · <kbd>B</kbd> <span data-i18n="start.weaponHint">weapons</span> · <kbd>V</kbd> <span data-i18n="controls.inspect">Inspect</span></p>
     </div>
   </div>
 
@@ -232,6 +232,13 @@
           <span class="loadout-label" data-i18n="home.loadout.skin">Skin</span>
           <div id="loadout-skins" class="loadout-skins"></div>
           <button id="loadout-change" class="secondary" type="button" data-i18n="home.loadout.change">Change weapon</button>
+          <!-- T19 (PLAN §4.4, R3): compact keycap legend, incl. V Inspect; <kbd> is not translated, labels are. -->
+          <p class="home-controls" role="group" data-i18n-attr="aria-label:home.controls" aria-label="Controls">
+            <span class="home-controls-item"><kbd>R</kbd> <span data-i18n="start.reloadHint">reload</span></span>
+            <span class="home-controls-item"><kbd data-i18n="start.rmb">RMB</kbd> <span data-i18n="start.adsHint">aim</span></span>
+            <span class="home-controls-item"><kbd>B</kbd> <span data-i18n="start.weaponHint">weapons</span></span>
+            <span class="home-controls-item"><kbd>V</kbd> <span data-i18n="controls.inspect">Inspect</span></span>
+          </p>
           <!-- T13 (human 2026-11-28): the primary action sits with the gun you take in, not in a corner bar. -->
           <button id="home-start" class="start-button btn-primary loadout-start" type="button" data-i18n="cta.enterRange">Enter the
             Range</button>
