@@ -18,6 +18,19 @@ function check(label, condition, detail) {
   console.log(`  [${condition ? "PASS" : "FAIL"}] ${label}${detail === undefined ? "" : ` — ${detail}`}`);
 }
 
+// Headless capture now and then fails with "Unable to capture screenshot"
+// under swiftshader load (seen in the T16 suite run); a retry gets it.
+async function shoot(p, opts = {}) {
+  for (let i = 0; ; i++) {
+    try {
+      return await p.screenshot(opts);
+    } catch (e) {
+      if (i === 2) throw e;
+      await p.waitForTimeout(500);
+    }
+  }
+}
+
 (async () => {
   console.log("\n1. Asset");
   const glb = fs.readFileSync(path.join(__dirname, "..", "vendor", "hands", "arms.glb"));
@@ -49,7 +62,9 @@ function check(label, condition, detail) {
     }, aimed);
   for (const id of ids) {
     const r = await page.evaluate(async (wid) => {
-      const { viewmodel: vm, camera } = window.__aimonsiteDebug;
+      // T16: the arms are drawn by the viewmodel's own camera.
+      const { viewmodel: vm } = window.__aimonsiteDebug;
+      const camera = vm.camera;
       const THREE = await import("three");
       await vm.setWeapon(wid);
       await vm.hands.ready;
@@ -91,7 +106,9 @@ function check(label, condition, detail) {
         const q = project(p);
         return q.inFront && Math.abs(q.x) <= 1 && Math.abs(q.y) <= 1;
       };
-      // Palms on their contacts; forearm ends on the wrists.
+      // Palms on their contacts; forearm ends on the wrists. Distances are in
+      // the gun's own frame: the holder's scale (viewLength × the viewmodel's
+      // FOV compensation, T16), not viewLength alone.
       const scale = hands.rig.scale.x / hands.baseScale; // world units per rig unit
       const g = hands.grip;
       const palmGap = {};
@@ -102,7 +119,7 @@ function check(label, condition, detail) {
         const handP = b.hand.getWorldPosition(new THREE.Vector3());
         const contact = g[s].contact.clone().applyMatrix4(vm.holder.matrixWorld);
         const palm = b.palm.clone().multiplyScalar(scale).applyQuaternion(handQ).add(handP);
-        palmGap[s] = palm.distanceTo(contact) / vm.weapon.viewLength;
+        palmGap[s] = palm.distanceTo(contact) / vm.holder.scale.x;
         const foreQ = b.fore.getWorldQuaternion(new THREE.Quaternion());
         const foreEnd = new THREE.Vector3(0, b.foreLen * scale, 0).applyQuaternion(foreQ).add(b.fore.getWorldPosition(new THREE.Vector3()));
         wristGap[s] = foreEnd.distanceTo(handP) / (b.foreLen * scale);
@@ -176,7 +193,7 @@ function check(label, condition, detail) {
       return {
         visible: hands.root.visible, hit: [g.R.hit, g.L.hit], palmGap, wristGap,
         insideShare: inside / Math.max(1, handVerts.length), armInsideShare: armInside / Math.max(1, armVerts.length), handsShare, sL, sR, inLens, radius, joints,
-        reloadMove: before.distanceTo(during) / vm.weapon.viewLength,
+        reloadMove: before.distanceTo(during) / vm.holder.scale.x,
       };
     }, id);
     const fmt = (o) => JSON.stringify(o, (k, val) => (typeof val === "number" ? +val.toFixed(3) : val));
@@ -195,10 +212,10 @@ function check(label, condition, detail) {
     check(`${id}: a reload takes the support hand off the gun`, r.reloadMove > 0.05, r.reloadMove.toFixed(3));
     if (["rifle", "pistol", "shotgun", "sniper"].includes(id)) {
       await page.evaluate(() => window.__aimonsiteDebug.step());
-      shots.push(await page.screenshot());
+      shots.push(await shoot(page));
       await settle(true);
       await page.evaluate(() => window.__aimonsiteDebug.step());
-      shots.push(await page.screenshot());
+      shots.push(await shoot(page));
       await settle(false);
     }
   }
@@ -231,7 +248,7 @@ function check(label, condition, detail) {
   // Contact sheet: hip and ADS of four weapons.
   const sheet = await browser.newPage({ viewport: { width: 1920, height: 540 } });
   await sheet.setContent(`<body style="margin:0;display:grid;grid-template-columns:1fr 1fr;background:#000">${shots.map((b) => `<img style="width:960px" src="data:image/png;base64,${b.toString("base64")}">`).join("")}</body>`);
-  await sheet.screenshot({ path: path.join(__dirname, "aimonsite_hands.png"), fullPage: true });
+  await shoot(sheet, { path: path.join(__dirname, "aimonsite_hands.png"), fullPage: true });
 
   console.log(`\nPage errors: ${errors.length}`);
   for (const e of errors) console.log(e);

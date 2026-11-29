@@ -97,14 +97,27 @@ applyEnvironment(renderer, scene, quality);
 let composer = null;
 if (quality.postProcessing) {
   setLoadingProgress("loading.effects");
-  const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+  const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { Pass }] = await Promise.all([
     import("three/addons/postprocessing/EffectComposer.js"),
     import("three/addons/postprocessing/RenderPass.js"),
     import("three/addons/postprocessing/UnrealBloomPass.js"),
     import("three/addons/postprocessing/OutputPass.js"),
+    import("three/addons/postprocessing/Pass.js"),
   ]);
+  // T16: the viewmodel pass draws into the same buffer, before bloom/output.
+  class ViewmodelPass extends Pass {
+    constructor() {
+      super();
+      this.needsSwap = false;
+    }
+    render(r, writeBuffer, readBuffer) {
+      r.setRenderTarget(this.renderToScreen ? null : readBuffer);
+      renderViewmodel();
+    }
+  }
   composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new ViewmodelPass());
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.35, 0.4, 0.85));
   composer.addPass(new OutputPass());
 }
@@ -652,7 +665,8 @@ window.addEventListener("keydown", (e) => {
 
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
+  // The FOV setting is horizontal: a new aspect means a new vertical FOV.
+  applyFov(camera, rangeConfig.fov + (weapon.adsFov - rangeConfig.fov) * zoomT);
   // Re-read the device pixel ratio too: dragging the window to a display
   // with a different DPR changes it, and a stale ratio renders the whole
   // scene at the wrong resolution until reload.
@@ -660,6 +674,34 @@ window.addEventListener("resize", () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
   if (composer) composer.setSize(window.innerWidth, window.innerHeight);
 });
+
+// Second pass (T16): the gun and arms over the finished world, depth cleared,
+// drawn by the viewmodel camera (fixed FOV, no wide-angle squash). Only the
+// scene's lights stay on, so the gun is lit exactly as before; the world's
+// shadow maps were already drawn this frame.
+function renderViewmodel() {
+  const hidden = [];
+  for (const o of scene.children) {
+    if (o !== camera && !o.isLight && o.visible) {
+      o.visible = false;
+      hidden.push(o);
+    }
+  }
+  const background = scene.background;
+  const autoClear = renderer.autoClear;
+  const shadows = renderer.shadowMap.autoUpdate;
+  scene.background = null;
+  renderer.autoClear = false;
+  renderer.shadowMap.autoUpdate = false;
+  viewmodel.camera.visible = true;
+  renderer.clearDepth();
+  renderer.render(scene, viewmodel.camera);
+  viewmodel.camera.visible = false;
+  renderer.shadowMap.autoUpdate = shadows;
+  renderer.autoClear = autoClear;
+  scene.background = background;
+  for (const o of hidden) o.visible = true;
+}
 
 let lastFrameTime = performance.now();
 let firstFrameRendered = false;
@@ -754,8 +796,15 @@ function tick(now) {
     }
   }
 
+  // T16: the world pass must not draw the viewmodel; renderViewmodel() draws
+  // it on top with its own camera.
+  viewmodel.camera.visible = false;
   if (composer) composer.render();
-  else renderer.render(scene, camera);
+  else {
+    renderer.render(scene, camera);
+    renderViewmodel();
+  }
+  viewmodel.camera.visible = true;
 
   if (!firstFrameRendered) {
     firstFrameRendered = true;

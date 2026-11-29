@@ -38,7 +38,7 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
     const r = await page.evaluate(async ({ wid, mainParts }) => {
       const THREE = await import("three");
       const { reloadCues } = await import(new URL("../core/reloadAnim.js", location.href).href);
-      const { viewmodel: vm, camera } = window.__aimonsiteDebug;
+      const { viewmodel: vm } = window.__aimonsiteDebug; const camera = vm.camera; // T16: the gun is drawn by the viewmodel camera
       await vm.setWeapon(wid, null);
       await vm.hands.ready;
       vm.setReloadProgress(null);

@@ -37,10 +37,10 @@ export const ANIM_PROFILE_IDS = Object.keys(ANIM_PROFILES);
 
 const INSPECT_SEC = 1.6;
 
-// Rig size in the viewmodel's space. Guns are drawn at 2.4 units per real
-// metre (weapons.js viewLength; an AK is 2.11), so at 3.0 the rig's hand is
-// ~0.46 units ≈ 0.19 m — arms and guns share one scale (T15).
-const ARM_SCALE = 3.0;
+// Rig size in the viewmodel's space. Guns are drawn at 3.0 units per real
+// metre (weapons.js viewLength; an AK is 2.64), so at 3.75 the rig's hand is
+// ~0.57 units ≈ 0.19 m — arms and guns share one scale (T15, T16).
+const ARM_SCALE = 3.75;
 // Camera-space shoulders (x and y follow the FOV compensation like the gun).
 // The shoulders sit below the hip-held gun: the arms come up to it, never
 // down onto it.
@@ -261,8 +261,12 @@ export class Hands {
   // Finds each hand's contact on the equipped gun. `holder` is the viewmodel
   // group the gun mesh hangs from; contacts are kept in its local space, which
   // is the weapon's normalised frame (length 1, muzzle −Z).
-  fit(holder, gunMesh) {
+  // `fovScale` must be the one the gun is drawn at: the hands are seated and
+  // their fingers wrapped at that size (T16: 0.46 with the viewmodel camera;
+  // fitting at 1 made the hand 2.2x too big for the gun).
+  fit(holder, gunMesh, fovScale = 1) {
     this.holder = holder;
+    this.fitScale = fovScale;
     const grips = this.weapon?.grips;
     this.grip = null;
     this.smooth = null; // a new gun: snap to its grips, do not ease from the last one
@@ -356,7 +360,7 @@ export class Hands {
   // inside the gun: odd count of crossings along +x (materials double-sided
   // by the caller).
   _insideShare(gunMesh, s) {
-    this.pose(1);
+    this.pose(this.fitScale);
     const mesh = this.mesh;
     mesh.skeleton.update();
     mesh.updateMatrixWorld(true);
@@ -387,7 +391,7 @@ export class Hands {
   // does not change while it holds the grip). The trigger finger may only
   // bend a little, so it rests along the guard rather than wrapping the grip.
   _wrapFingers(gunMesh) {
-    this.pose(1);
+    this.pose(this.fitScale);
     const ray = new THREE.Raycaster();
     const scale = this.rig.scale.x / this.baseScale; // world units per rig unit
     const margin = 0.02 * scale; // finger skin radius, with a little air
