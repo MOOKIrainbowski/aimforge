@@ -46,6 +46,25 @@ background the token sits on):
 | `--border-ui` (new) | `#6b7385` | `#7a7f89` | inputs, buttons, chips, focusable tile edges; `--border` stays for decorative hairlines |
 | `prefers-contrast: more` | `--border` → `--border-ui` | same | and no translucency |
 
+**Glass (PLAN §4.4 "Glass over the range", T18/T19; research R2).** D1 palette and type are unchanged; add
+six tokens and one utility. Backdrop = `--bg-range` + `--grid-line` floor grid + 1–2 `--accent` radial
+glows capped at `--glass-glow-alpha`; `--target` orange is never on glass; at most three blurred surfaces
+in view; contrast ≥ 4.5:1 text / 3:1 UI (harness-measured against the worst-case glowed backdrop).
+
+| token | dark | light | use |
+|-------|------|-------|-----|
+| `--glass-bg` | `color-mix(in srgb, var(--bg-card) 70%, transparent)` | `color-mix(in srgb, #fff 70%, transparent)` | `.glass` tint |
+| `--glass-bg-strong` | `color-mix(in srgb, var(--bg-card) 80%, transparent)` | `color-mix(in srgb, #fff 80%, transparent)` | hero plate / scrolled nav; over live canvas only `--text-primary` |
+| `--glass-border` | `rgba(255,255,255,.10)` | `rgba(0,0,0,.08)` | hairline |
+| `--glass-highlight` | `inset 0 1px 0 rgba(255,255,255,.06)` | `inset 0 1px 0 rgba(255,255,255,.7)` | inner highlight |
+| `--glass-blur` | `16px` | `16px` | `backdrop-filter: blur() saturate(140%)` (keep `-webkit-` prefix) |
+| `--glass-glow-alpha` | `.35` | `.25` | max alpha of accent glows behind glass + backdrop |
+
+`.glass` = `position:relative; isolation:isolate; background:var(--glass-bg); backdrop-filter:blur(var(--glass-blur)) saturate(140%); border:1px solid var(--glass-border); border-radius:var(--r-l); box-shadow:var(--glass-highlight), 0 8px 24px rgba(0,0,0,.25);`
+plus a 3 % noise `::before` layer; `@supports not (backdrop-filter …)` → solid `--bg-card`;
+`prefers-contrast: more` / `prefers-reduced-transparency: reduce` → solid `--bg-card`, no blur, no noise,
+`--border-ui`. Orange `--target` stays reserved (§1).
+
 | pair | colours | ratio | needs |
 |------|---------|-------|-------|
 | dark text-muted on bg-raised | `#8f97a8` on `#20242c` | 5.30:1 | ≥ 4.5:1 |
@@ -80,6 +99,14 @@ background the token sits on):
 - One orchestrated moment per page: landing hero (target pops in, crosshair settles, hit flash), app home (selected weapon slowly turns).
 - `prefers-reduced-motion: reduce` → no ambient loops, no lifts, hero shows the static poster frame.
 - `prefers-contrast: more` → no translucency; borders use `--border-strong` at full opacity.
+- **Scroll-driven motion (T18, landing only; R2 / PLAN §4.4).** CSS only, no JS scroll libraries, no new
+  dependencies; animate `opacity`/`transform` only. The final state is the default, so content is never
+  hidden without support. Every scroll-driven animation lives inside
+  `@media (prefers-reduced-motion: no-preference)` + `@supports (animation-timeline: view())`
+  (`scroll(root)` for nav tint + top progress bar). Landing uses: glass nav tint on scroll + top
+  scroll-progress bar, sticky "how it works" active-step `view-timeline`, scroll `reveal` on bento/proof,
+  weapon showcase horizontal pan + slight rotation/scale on `scroll()`/`view()`. App home: no scroll
+  animation (launcher).
 
 ## 5. Landing page (`index.html`, T1)
 ```
