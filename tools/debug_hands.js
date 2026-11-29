@@ -18,6 +18,19 @@ function check(label, condition, detail) {
   console.log(`  [${condition ? "PASS" : "FAIL"}] ${label}${detail === undefined ? "" : ` — ${detail}`}`);
 }
 
+// Headless capture now and then fails with "Unable to capture screenshot"
+// under swiftshader load (seen in the T16 suite run); a retry gets it.
+async function shoot(p, opts = {}) {
+  for (let i = 0; ; i++) {
+    try {
+      return await p.screenshot(opts);
+    } catch (e) {
+      if (i === 2) throw e;
+      await p.waitForTimeout(500);
+    }
+  }
+}
+
 (async () => {
   console.log("\n1. Asset");
   const glb = fs.readFileSync(path.join(__dirname, "..", "vendor", "hands", "arms.glb"));
@@ -199,10 +212,10 @@ function check(label, condition, detail) {
     check(`${id}: a reload takes the support hand off the gun`, r.reloadMove > 0.05, r.reloadMove.toFixed(3));
     if (["rifle", "pistol", "shotgun", "sniper"].includes(id)) {
       await page.evaluate(() => window.__aimonsiteDebug.step());
-      shots.push(await page.screenshot());
+      shots.push(await shoot(page));
       await settle(true);
       await page.evaluate(() => window.__aimonsiteDebug.step());
-      shots.push(await page.screenshot());
+      shots.push(await shoot(page));
       await settle(false);
     }
   }
@@ -235,7 +248,7 @@ function check(label, condition, detail) {
   // Contact sheet: hip and ADS of four weapons.
   const sheet = await browser.newPage({ viewport: { width: 1920, height: 540 } });
   await sheet.setContent(`<body style="margin:0;display:grid;grid-template-columns:1fr 1fr;background:#000">${shots.map((b) => `<img style="width:960px" src="data:image/png;base64,${b.toString("base64")}">`).join("")}</body>`);
-  await sheet.screenshot({ path: path.join(__dirname, "aimonsite_hands.png"), fullPage: true });
+  await shoot(sheet, { path: path.join(__dirname, "aimonsite_hands.png"), fullPage: true });
 
   console.log(`\nPage errors: ${errors.length}`);
   for (const e of errors) console.log(e);
