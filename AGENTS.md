@@ -28,8 +28,8 @@ Operating principles (every rule below derives from these):
 project_name: aimforge          # product name shown to users: AimonSite
 repo_root: C:/Users/hanse/OneDrive/Desktop/aimforge   # branch: main
 lead_workspace: wks_757ba021c5993166   # Paseo workspace of repo_root ($PASEO_WORKSPACE_ID of lead)
-worktrees: paseo-managed        # created by `paseo workspace create --isolation worktree`; the path of each
-                                # task worktree is recorded in its task row (ORCHESTRATOR §4.2)
+worktrees: paseo-managed, one per role (§1.5): aimforge-worker-core|worker-a|worker-b|reviewer|research;
+                                # ids in docs/TASKS.md → ## Runtime → workspaces
 stack: >-
   Static site, no build step. Plain ES modules + three.js (vendored in vendor/three), WebAudio,
   Supabase (auth + suggestion board), Electron shell in desktop/, Blender 5.3 pipelines in tools/blender/,
@@ -62,10 +62,10 @@ Project notes (aimforge):
   `require("playwright")` directly: real pointer lock in headless Chromium clips the developer's mouse.
 - Third-party assets MUST be CC0 (or a licence that needs no permission); record source + licence in `vendor/CREDITS.md`.
 - `conversation.md` keeps only the open items from before the kit. Records go to `docs/PLAN.md` and `docs/TASKS.md`.
-- Workflow (human decision 2026-11-29, kept with the Paseo kit): development follows P1 — Paseo task worktrees
+- Workflow (human decision 2026-11-29, kept with the Paseo kit; role workspaces since §1.5): development follows P1 — Paseo role worktrees
   (`~/.paseo/worktrees/...`, nothing new on the Desktop), lead integrates. Before a batch starts lead snapshots main:
   `mkdir -p backups/<YYYY-MM-DD>-<batch> && git archive HEAD | tar -x -C backups/<YYYY-MM-DD>-<batch>`
-  (`backups/` is git-ignored). After each merge lead archives the task workspace (worktree removed, branch kept).
+  (`backups/` is git-ignored). After each merge lead detaches the role worktree to main (§1.5); nothing is archived.
 
 ---
 
@@ -76,12 +76,12 @@ prefix and the `role` label (`--label role=<role>`). The role is decided by `lea
 
 | role name   | Paseo `--provider` → fallback order (§1.2) | `--mode` | workspace (cwd) | may write | uses `paseo` |
 |-------------|--------------------------------------------|----------|-----------------|-----------|--------------|
-| `lead`      | `claude` (Opus), started by the human in the Paseo app | human's choice | repo_root | code + shared files | YES (only one) |
-| `worker-core` | `claude/claude-opus-5-5` → no fallback (H4) | `auto` | its task worktree | only its task `files` + its handoff | NO |
-| `worker-a`  | `opencode` → `claude/claude-sonnet-5-5`     | `build` → `auto` | its task worktree | only its task `files` + its handoff | NO |
-| `worker-b`  | `opencode` → `claude/claude-sonnet-5-5`     | `build` → `auto` | its task worktree | only its task `files` + its handoff | NO |
-| `reviewer`  | `codex` → `claude/claude-sonnet-5-5` (new session; human 2026-11-29) | `auto-review` → `auto` | the task worktree (read-only git) | only `docs/reviews/**` at repo_root; test files only for a TEST step (§3.4) | NO |
-| `research`  | `antigravity` → `codex` → `claude/claude-opus-5-5` (new session) | `auto` → `auto-review` → `auto` | repo_root (read-only) | only `docs/research/**` | NO |
+| `lead`      | `claude` (Opus, account `claude-lead` = paid, §1.5), started by the human in the Paseo app | human's choice | lead workspace (repo_root) | code + shared files | YES (only one) |
+| `worker-core` | `claude/claude-sonnet-5-5` on account `claude-helper` (§1.5) → no fallback (H4) | `auto` | role worktree `aimforge-worker-core` | only its task `files` + its handoff | NO |
+| `worker-a`  | `opencode` → `claude/claude-sonnet-5-5` (`claude-helper`) | `build` → `auto` | role worktree `aimforge-worker-a` | only its task `files` + its handoff | NO |
+| `worker-b`  | `opencode` → `claude/claude-sonnet-5-5` (`claude-helper`) | `build` → `auto` | role worktree `aimforge-worker-b` | only its task `files` + its handoff | NO |
+| `reviewer`  | `codex` → `claude/claude-sonnet-5-5` (`claude-helper`, new session; human 2026-11-29) | `auto-review` → `auto` | role worktree `aimforge-reviewer` (task branch checked out detached by lead; read-only) | only `docs/reviews/**` at repo_root; test files only for a TEST step (§3.4) | NO |
+| `research`  | `antigravity` → `codex` → `claude/claude-sonnet-5-5` (`claude-helper`, new session) | `auto` → `auto-review` → `auto` | role worktree `aimforge-research` (detached main, read-only) | only `docs/research/**` | NO |
 
 Modes are Paseo mode ids (`paseo provider ls`). Lead MUST pass `--mode` explicitly: Paseo's default for
 `antigravity` is `full-access` (no prompts), which is forbidden without the human's explicit yes, as are
@@ -145,6 +145,43 @@ far from their reserve, lead assigns by `tier` (column in `docs/TASKS.md`):
 - Review: every `core` task is reviewed by Codex while Codex is not LOW (cross-vendor check of Claude's code).
   If Codex quota is scarce, spend it on `core` reviews first; `standard` reviews may then use a separate Claude session.
 - Research: routine lookups → `antigravity`; research that decides a `core` design → a separate Claude Code research agent.
+
+
+### 1.5 Accounts and role workspaces (human decision 2026-11-29; overrides §1–§1.4 and ORCHESTRATOR where they differ)
+**Two Claude accounts.**
+- `claude-lead` = the paid account (default Claude config). It runs ONLY `lead`. Lead implements no task itself
+  (no own worktree work); it plans, provisions, dispatches, integrates and talks to the human.
+- `claude-helper` = a second, free Google account logged into Claude Code with its own config directory
+  `C:/Users/hanse/.claude-helper`. Every Claude role other than lead runs on it with **Sonnet 5.5**: start those
+  agents with `--provider claude/claude-sonnet-5-5 --mode auto --env CLAUDE_CONFIG_DIR=C:/Users/hanse/.claude-helper`.
+  It takes: `worker-core` (all `core` tasks), the `worker-a/b` fallback, the `reviewer` fallback, the `research`
+  fallback. Codex, OpenCode and Antigravity keep their roles and fallback order as above.
+- One-time setup by the human (lead cannot log in for them): in Git Bash
+  `CLAUDE_CONFIG_DIR=C:/Users/hanse/.claude-helper claude` → `/login` with the free Google account → `/exit`.
+  Until lead has seen one helper agent answer (and `paseo usage ls --refresh` or the human's `/usage` reading for that
+  account), the helper counts as unavailable: Claude roles wait (no fallback onto `claude-lead`, H4).
+- Credits: the 15% rule (§1.3) applies to each account separately. Helper LOW → H4 (its roles wait or switch tool);
+  lead LOW → checkpoint and H4 as before.
+- UNVERIFIED (2026-11-29): whether Paseo's claude provider honours `CLAUDE_CONFIG_DIR` from `--env`, and whether a
+  free Claude plan may use Claude Code at all. Lead verifies with the first helper agent (`/status` output names
+  the account) and records the result in `docs/TASKS.md` → `## Runtime`.
+
+**One workspace per role, not per task.** Each role has one long-lived Paseo workspace, recorded in
+`## Runtime` → `workspaces`:
+| role | workspace | what is checked out |
+|------|-----------|---------------------|
+| `lead` | `lead_workspace` (local, repo_root) | `main` |
+| `research` | worktree `aimforge-research` | detached `main` (read-only; refreshed by lead before each request) |
+| `reviewer` | worktree `aimforge-reviewer` | detached task branch `<BR>` (lead switches it before each REVIEW REQUEST) |
+| `worker-core`, `worker-a`, `worker-b` | worktree `aimforge-<role>` each | the role's current task branch |
+- Lead prepares the checkout before every prompt (`git -C <role worktree> switch -c <BR> main` for a new task,
+  `git -C <reviewer worktree> switch --detach <BR>` for a review); agents themselves never switch branches.
+- A task row's `workspace`/`worktree` columns name the role workspace it runs in. One writer per worktree still
+  holds: a worker role takes its next task only after the previous one is MERGED or parked (committed, BLOCKED).
+- The reviewer runs checks in its own worktree, so the worker no longer has to stay idle during a review.
+- Role workspaces are not archived after a merge: lead runs `git -C <worktree> switch --detach main` and deletes
+  nothing; old task branches stay (deleting them needs H3).
+- Reviewer and research still write their reports to `<repo_root>/docs/reviews|research/` (absolute paths).
 
 ---
 

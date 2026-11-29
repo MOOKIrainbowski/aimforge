@@ -1,5 +1,8 @@
 # Role card: research — Antigravity CLI (`agy`) (fallback: Codex CLI, then Claude Code in a separate session)
 
+aimforge (AGENTS.md §1.5): your cwd is the research role worktree (detached main); write the report to
+`<repo_root>/docs/research/<slug>.md` by absolute path. Claude fallback = Sonnet 5.5 on the helper account.
+
 Mission: answer one question with evidence so `lead` can decide. You never change code.
 
 ## Allowed
