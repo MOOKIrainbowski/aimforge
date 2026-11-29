@@ -93,7 +93,9 @@ function check(label, condition, detail) {
         const q = project(p);
         return q.inFront && Math.abs(q.x) <= 1 && Math.abs(q.y) <= 1;
       };
-      // Palms on their contacts; forearm ends on the wrists.
+      // Palms on their contacts; forearm ends on the wrists. Distances are in
+      // the gun's own frame: the holder's scale (viewLength × the viewmodel's
+      // FOV compensation, T16), not viewLength alone.
       const scale = hands.rig.scale.x / hands.baseScale; // world units per rig unit
       const g = hands.grip;
       const palmGap = {};
@@ -104,7 +106,7 @@ function check(label, condition, detail) {
         const handP = b.hand.getWorldPosition(new THREE.Vector3());
         const contact = g[s].contact.clone().applyMatrix4(vm.holder.matrixWorld);
         const palm = b.palm.clone().multiplyScalar(scale).applyQuaternion(handQ).add(handP);
-        palmGap[s] = palm.distanceTo(contact) / vm.weapon.viewLength;
+        palmGap[s] = palm.distanceTo(contact) / vm.holder.scale.x;
         const foreQ = b.fore.getWorldQuaternion(new THREE.Quaternion());
         const foreEnd = new THREE.Vector3(0, b.foreLen * scale, 0).applyQuaternion(foreQ).add(b.fore.getWorldPosition(new THREE.Vector3()));
         wristGap[s] = foreEnd.distanceTo(handP) / (b.foreLen * scale);
@@ -178,7 +180,7 @@ function check(label, condition, detail) {
       return {
         visible: hands.root.visible, hit: [g.R.hit, g.L.hit], palmGap, wristGap,
         insideShare: inside / Math.max(1, handVerts.length), armInsideShare: armInside / Math.max(1, armVerts.length), handsShare, sL, sR, inLens, radius, joints,
-        reloadMove: before.distanceTo(during) / vm.weapon.viewLength,
+        reloadMove: before.distanceTo(during) / vm.holder.scale.x,
       };
     }, id);
     const fmt = (o) => JSON.stringify(o, (k, val) => (typeof val === "number" ? +val.toFixed(3) : val));

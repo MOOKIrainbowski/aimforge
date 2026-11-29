@@ -12,7 +12,7 @@ const EQUIP_SEC = 0.35;
 // at 16:9 before T16) stretched everything off-centre into ovals; at 54° the
 // gun sits in the near-rectilinear middle of the lens. Neither the user FOV
 // nor the ADS zoom touches it any more.
-export const VIEWMODEL_FOV = 54;
+export const VIEWMODEL_FOV = 36;
 
 // The FOV the poses below are authored against. The viewmodel is a child of
 // its camera, so a different FOV would otherwise magnify the gun
@@ -42,8 +42,9 @@ const HIP_X = 0.62;
 // same natural place and lets the barrel extend forward.
 const HIP_GRIP_Y = -0.44;
 // T16: long guns are held closer to the eye (cheeked), the longer the closer:
-// -0.62 up to a 2.3-unit gun, then 0.15 nearer per unit, at most -0.47.
-const hipGripZ = (len) => Math.min(-0.47, Math.max(-0.62, -0.62 + 0.15 * (len - 2.3)));
+// -0.62 up to a 1.5-unit gun (handguns), then 0.12 nearer per unit, at most
+// -0.46 (sniper, Warden, LMG; -0.48 for an AK).
+const hipGripZ = (len) => Math.min(-0.46, Math.max(-0.62, -0.62 + 0.12 * (len - 1.5)));
 
 // Aim: centred under the scope. `.scope-lens` in app/style.css is 44vmin
 // across, so its radius is 22vmin = 0.22 of the viewport's short side; on

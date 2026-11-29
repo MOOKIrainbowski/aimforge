@@ -663,7 +663,9 @@ export const WEAPONS = {
     model: "lmg-v2",
     modelYaw: 180 * DEG,
     viewLength: 3.3,
-    viewOffsetY: 0.02,
+    // T16: carried lower than the rest (a heavy gun); keeps its tall feed
+    // cover inside the near-distortion-free middle of the viewmodel lens.
+    viewOffsetY: -0.04,
     viewWidth: 1,
     reload: { kind: "box" },
     grips: { right: { kind: "trigger", y: -0.012, z: 0.14, rake: -5, yaw: -10, gap: 0.012 }, left: { kind: "under", y: 0.06, z: -0.18, yaw: 55, pitch: 45 } },
