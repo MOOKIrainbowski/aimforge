@@ -2,11 +2,14 @@ const { chromium } = require("./playwright"); // in-page pointer lock, see tools
 const fs = require("fs");
 const path = require("path");
 
-// T1: the landing page at phone and desktop width — no page errors, no
+// T1 + T18: the landing page at phone and desktop width — no page errors, no
 // sideways scroll, KO/EN and theme switches work and persist, every image
 // loads, the copy stays under 40% of the pre-redesign page, and a cheap
 // performance proxy (LCP + bytes) since Lighthouse is not installed here.
-// Writes tools/aimonsite_landing_{375,1440}.png for a human to look at.
+// T18 adds: text contrast >= 4.5:1 (dark + light + prefers-contrast, measured
+// against the worst-case accent-glowed backdrop), every scroll-driven
+// animation inside @supports + prefers-reduced-motion guard, and all content
+// visible with animations off. Writes tools/aimonsite_landing_{375,1440}.png.
 
 const ORIGIN = process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`;
 // Visible text of the pre-T1 index.html (EN), measured with visibleText() below.
@@ -21,6 +24,95 @@ function check(label, condition, detail) {
 function visibleText(html) {
   const body = html.slice(html.indexOf("<body>"), html.indexOf('<script type="module">'));
   return body.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+// Runs in page: WCAG contrast for every visible text element, effective
+// background composited through ancestors (incl. translucent glass) over a
+// conservative base = accent glow at --glass-glow-alpha over --bg-range.
+const CONTRAST_AUDIT = `(() => {
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const lin = (c) => { c = clamp01(c / 255); return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  const lum = ({ r, g, b }) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (a, b) => { const la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+  const over = (fg, bg) => { // fg over bg, both {r,g,b,a}
+    const a = clamp01(fg.a ?? 1);
+    return { r: a * fg.r + (1 - a) * bg.r, g: a * fg.g + (1 - a) * bg.g, b: a * fg.b + (1 - a) * bg.b, a: 1 };
+  };
+  const cvs = document.createElement("canvas"); cvs.width = cvs.height = 1;
+  const cx = cvs.getContext("2d", { willReadFrequently: true });
+  function norm(str) { // any CSS color -> {r,g,b,a}; null if invalid/empty
+    if (!str || str === "transparent") return str === "transparent" ? { r: 0, g: 0, b: 0, a: 0 } : null;
+    cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = str;
+    cx.fillRect(0, 0, 1, 1);
+    const d = cx.getImageData(0, 0, 1, 1).data;
+    return { r: d[0], g: d[1], b: d[2], a: d[3] / 255 };
+  }
+  const root = document.documentElement, bodyStyle = getComputedStyle(document.body);
+  const num = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
+  const rootCS = getComputedStyle(root);
+  const accent = norm(rootCS.getPropertyValue("--accent").trim()) || { r: 79, g: 142, b: 247, a: 1 };
+  const range = norm(bodyStyle.backgroundColor) || { r: 11, g: 13, b: 17, a: 1 };
+  const glowAlpha = clamp01(num(rootCS.getPropertyValue("--glass-glow-alpha").trim(), 0.35));
+  // worst case: accent radial glow at full --glass-glow-alpha over --bg-range
+  const base = over({ ...accent, a: glowAlpha }, { ...range, a: 1 });
+  function effectiveBg(el) {
+    const layers = []; let cur = el;
+    while (cur && cur !== document.body) {
+      const bg = norm(getComputedStyle(cur).backgroundColor);
+      if (bg && bg.a > 0.001) layers.push(bg);
+      cur = cur.parentElement;
+    }
+    let bg = base;
+    for (const layer of layers.reverse()) bg = over(layer, bg);
+    return bg;
+  }
+  const results = [];
+  const els = [...document.body.querySelectorAll("*")].filter((el) => {
+    if (el.closest("[aria-hidden=true]")) return false;
+    if (el.tagName === "CANVAS" || el.closest("svg") || el.tagName === "SCRIPT" || el.tagName === "STYLE") return false;
+    const s = getComputedStyle(el);
+    if (s.visibility === "hidden" || s.display === "none" || num(s.opacity, 1) === 0) return false;
+    if (!el.getClientRects().length) return false;
+    return [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+  });
+  for (const el of els) {
+    const s = getComputedStyle(el);
+    const fgColor = norm(s.color); if (!fgColor) continue;
+    const bg = effectiveBg(el);
+    const fg = over(fgColor, bg);
+    const r = ratio(fg, bg);
+    const fontPx = num(s.fontSize, 15), bold = num(s.fontWeight, 400) >= 700;
+    const large = fontPx >= 24 || (fontPx >= 18.66 && bold);
+    results.push({ ratio: Math.round(r * 100) / 100, need: large ? 3 : 4.5, text: el.textContent.trim().slice(0, 40), tag: el.tagName.toLowerCase(), cls: el.className || "" });
+  }
+  return results;
+})()`;
+
+// Runs in page: every rule that sets animation-timeline (i.e. a scroll-driven
+// animation) must be nested inside @supports testing animation-timeline AND a
+// @media (prefers-reduced-motion: no-preference) block.
+const GUARD_SCAN = `(() => {
+  const violations = [];
+  const SUPPORTS = 12, MEDIA = 4;
+  function walk(rules, inSupports, inMotionGuard) {
+    for (const rule of rules) {
+      if (rule.type === SUPPORTS) { walk(rule.cssRules, inSupports || /animation-timeline/.test(rule.conditionText || ""), inMotionGuard); continue; }
+      if (rule.type === MEDIA) { walk(rule.cssRules, inSupports, inMotionGuard || /prefers-reduced-motion\\s*:\\s*no-preference/.test(rule.conditionText || "")); continue; }
+      if (rule.cssRules && rule.cssRules.length) walk(rule.cssRules, inSupports, inMotionGuard);
+      const text = rule.cssText || "";
+      if (/animation-timeline\\s*:/.test(text) && !/animation-timeline\\s*:\\s*auto/.test(text) && !(inSupports && inMotionGuard)) violations.push(text.slice(0, 140));
+    }
+  }
+  for (const sheet of document.styleSheets) { try { walk(sheet.cssRules, false, false); } catch (e) { /* cross-origin */ } }
+  return violations;
+})()`;
+
+async function auditContrast(page, label) {
+  const results = await page.evaluate(CONTRAST_AUDIT);
+  const failing = results.filter((r) => r.ratio < r.need);
+  check(`${label}: text contrast >= 4.5:1 (${results.length} text elements, worst-case backdrop)`,
+    failing.length === 0,
+    failing.length ? failing.slice(0, 6).map((f) => `${f.ratio}<${f.need} "${f.text}" ${f.tag}.${f.cls}`).join(" | ") : `min ${Math.min(...results.map((r) => r.ratio)).toFixed(2)}`);
 }
 
 (async () => {
@@ -47,9 +139,10 @@ function visibleText(html) {
         .observe({ type: "largest-contentful-paint", buffered: true });
     });
     await page.goto(`${ORIGIN}/index.html`, { waitUntil: "load" });
-    await page.mouse.wheel(0, 3000); // bring the lazy images in
+    // scroll the whole page so lazy images + scroll-driven sections load, then back to top
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(800);
-    await page.mouse.wheel(0, -3000);
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(300);
 
     const state = await page.evaluate(() => ({
@@ -77,6 +170,72 @@ function visibleText(html) {
     const after = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, h1: document.querySelector("h1").textContent }));
     check("theme and language persist across reload", after.theme === "light" && after.h1 === ko.h1, JSON.stringify(after));
     check("0 page/console errors", errors.length === 0, errors.join(" | ") || "none");
+    await context.close();
+  }
+
+  // T18: scroll-driven animations must be guarded.
+  console.log("\n3. Scroll-driven animation guards");
+  const guardPage = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await guardPage.goto(`${ORIGIN}/index.html`, { waitUntil: "load" });
+  const violations = await guardPage.evaluate(GUARD_SCAN);
+  check("every animation-timeline rule inside @supports + prefers-reduced-motion guard", violations.length === 0, violations.join(" | ") || "all guarded");
+  const usesTimelines = await guardPage.evaluate(() => {
+    let n = 0;
+    for (const sheet of document.styleSheets) {
+      try { for (const rule of sheet.cssRules) n += (rule.cssText.match(/animation-timeline\s*:/g) || []).length; } catch {}
+    }
+    return n;
+  });
+  check("page actually uses scroll-driven animation (animation-timeline present)", usesTimelines > 0, `${usesTimelines} rules`);
+  await guardPage.context().close();
+
+  // T18: all content visible with animations off + text contrast.
+  for (const theme of ["dark", "light"]) {
+    console.log(`\n4. Reduced motion + contrast (${theme})`);
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript((t) => { try { localStorage.setItem("aimonsite:landingTheme", t); } catch {} }, theme);
+    await page.goto(`${ORIGIN}/index.html`, { waitUntil: "load" });
+    await page.waitForTimeout(300);
+
+    const vis = await page.evaluate(() => {
+      const sections = [...document.querySelectorAll("main section")];
+      return {
+        sections: sections.length,
+        allVisible: sections.every((s) => {
+          const cs = getComputedStyle(s); const r = s.getBoundingClientRect();
+          return cs.opacity !== "0" && cs.visibility !== "hidden" && cs.display !== "none" && r.height > 0;
+        }),
+        hiddenReveals: [...document.querySelectorAll(".reveal, .step, .weapon, .tile, .proof-panel")].filter((el) => getComputedStyle(el).opacity === "0").length,
+        hscroll: document.documentElement.scrollWidth > innerWidth,
+        noTimelines: ![...document.styleSheets].some(() => false),
+      };
+    });
+    check(`[${theme}] reduced motion: all ${vis.sections} sections visible`, vis.allVisible, JSON.stringify(vis));
+    check(`[${theme}] reduced motion: nothing left at opacity 0`, vis.hiddenReveals === 0, `${vis.hiddenReveals}`);
+    check(`[${theme}] reduced motion: no horizontal scroll`, !vis.hscroll);
+    await auditContrast(page, `[${theme}] reduced-motion`);
+    check(`[${theme}] 0 page errors`, errors.length === 0, errors.join(" | ") || "none");
+    await context.close();
+  }
+
+  // T18: glass fallback for prefers-contrast (solid, no translucency) + contrast.
+  console.log("\n5. prefers-contrast: more");
+  for (const theme of ["dark", "light"]) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", contrast: "more" });
+    const page = await context.newPage();
+    await page.addInitScript((t) => { try { localStorage.setItem("aimonsite:landingTheme", t); } catch {} }, theme);
+    await page.goto(`${ORIGIN}/index.html`, { waitUntil: "load" });
+    await page.waitForTimeout(300);
+    const glass = await page.evaluate(() => {
+      const el = document.querySelector(".glass");
+      const s = getComputedStyle(el);
+      return { backdrop: s.backdropFilter || s.webkitBackdropFilter, bg: s.backgroundColor };
+    });
+    check(`[${theme}] prefers-contrast: glass solid, no blur`, !glass.backdrop || glass.backdrop === "none", JSON.stringify(glass));
+    await auditContrast(page, `[${theme}] prefers-contrast`);
     await context.close();
   }
 
