@@ -1,3 +1,112 @@
+# PLAN — "Inspect & Glass" update (2026-11-29, third batch) — PRD
+
+Status: DRAFT, waiting for H1. Research: `docs/research/inspect-animation.md` (R1), `docs/research/landing-glass-scroll.md` (R2).
+
+## 1. Problem statement (human requests 2026-11-29) and what the code shows
+
+| # | Human request (paraphrased) | Measured cause (lead, 2026-11-29) |
+|---|-----------------------------|-----------------------------------|
+| P1 | Warden (rifle2) and the sniper still look too small; make guns bigger and more realistic | T15 sizes are 2.4 units/m with the grip anchored at `HIP_GRIP_Z -0.62` (`core/viewmodel.js:31`); at 1280×720 the sniper's visible length is ~25 % of the screen width and it sits far from the eye, pointing up-left (lead screenshot). |
+| P2 | Models look squashed: scope and muzzle are ovals | Mesh data is round: sniper/Warden scope tube section 0.249 × 0.249, barrels W/V = 1.00 (Blender island scan). Cause 1 = projection: the viewmodel is a child of the world camera whose `fov` 96 is **vertical** (three.js) → ~125° horizontal at 16:9, so everything off-centre is stretched (rectilinear distortion). Cause 2 = `pistol2` node scale `(100, 88.9, 100)` squashes that whole model vertically (GLB scan). |
+| P3 | Revolver (and several other guns) "break" during reload | T11 split reload parts out of one mesh by box cuts and left the cut faces open. Open edges after the split: revolver body 155 (source 126) + cylinder 29, pistol slide 220, smg 102+8, lmg 133+14, breacher 32+16, smg2 44+28 (+non-manifold), carbine 62. With back-face culling the gun turns see-through where a part leaves (revolver frame looks hollow mid-reload). |
+| P4 | Inspect: press V to play an inspect motion per gun (research FPS references first) | Only a 1.6 s symmetric sine wave exists on F (`core/hands.js:463`, `core/viewmodel.js:302-320`); nothing cancels it (R1). |
+| P5 | Landing page = same as the home; show what the site does and why it is good, current UI/UX, glassmorphism mandatory, CSS scroll-driven gimmicks; raise landing + home design quality | `index.html` = hero + 4-tile bento + band; nav already blurred; no scroll motion. App home = flat white cards. |
+
+## 2. Goals (product-level acceptance)
+- G1 Guns read at a realistic, larger size; long guns clearly long. Sizes stay ordered by real length.
+- G2 No visible squash: round parts render round at hip and in ADS at any user FOV (70–110).
+- G3 No see-through or missing faces on any of the 12 guns or 12 skins at any reload phase.
+- G4 V plays a per-class inspect (lift → show right → turn to left → class check → settle), cancelled by
+  fire / ADS / reload / weapon switch / pointer-lock loss; firing is never delayed.
+- G5 The landing tells the story visually (what · how · why · proof · CTA) with glass surfaces over a designed
+  backdrop and CSS scroll-driven gimmicks; the home becomes a glass launcher in the same theme; KO/EN, dark/light,
+  a11y kept.
+
+## 3. Non-goals
+New weapons/drills, gameplay/balance changes, new sound recordings (inspect reuses foley cues), changing the world
+FOV semantics (Q2), JS scroll libraries (no new dependencies), Apple "liquid glass" SVG refraction.
+
+## 4. Design
+
+### 4.1 Viewmodel projection and size (T16)
+- **Own viewmodel camera.** Render the world with the world camera, clear depth, then render the viewmodel
+  (gun + arms) with a second camera that copies the world camera's transform/aspect but has a fixed vertical
+  `VIEWMODEL_FOV` (start ~54°, one constant, tuned by eye). Shipping FPS games do this to stop wide-angle
+  stretching of the gun. The FOV compensation (`fovScale`) then reads the viewmodel camera, so the ADS pose and
+  the lens-clear rule keep working; the world's ADS zoom (`adsFov`) no longer touches the gun.
+- Viewmodel → world mapping (muzzle → tracer, flash, casings; `viewmodel.getMuzzleWorld`, `core/main.js:559`)
+  goes through NDC (project with the viewmodel camera, unproject with the world camera) so tracers still leave the
+  visible muzzle. Desktop post-processing (composer) keeps working.
+- **Bigger guns.** Units/m raised for all (2.4 → ~3.0, tuned) and long guns (sniper, Warden, LMG) held closer to
+  the eye (grip depth per class) so they fill a realistic share of the frame; handguns keep the 1.8× rule; arms
+  (`ARM_SCALE`) follow. The size contact sheet goes to the human before merge (H2, R-art).
+
+### 4.2 Model repair v3 (T17)
+- `tools/blender/build_models.py` → `vendor/models/<id>-v3.glb` (new names: /vendor/ is immutable-cached): after
+  each part split, cap every boundary loop the cut created (fill, normals outward, dark interior material on caps
+  where a cavity shows: mag well, cylinder window, ejection port); weld duplicate verts at cut seams; make every
+  node scale uniform (pistol2: geometry rebuilt so the round parts are round, length unchanged). Part names,
+  pivots and the `vendor/models/parts.json` schema stay the same (file re-emitted).
+- Skins rebuilt from the v3 bases (`build_skins.py`) → `vendor/models/skins/<skin>-v3.glb`.
+- `core/weapons.js` `model` / `skin.model` switch to v3 names, only after T16 is merged (§6).
+
+### 4.3 Inspect (T20) — R1 option A
+Inspect = a fourth choreography played by `ReloadRig` (`core/reloadAnim.js`) with the same `[[t, value]]` keys,
+`gun` channels, `parts` and `left` hand track; a profile per reload kind (mag, boltMag, tube, breakOpen,
+revolver, box); durations pistol 2.0 s · SMG/rifle 2.6 s · shotgun 2.8 s · sniper/LMG 3.0–3.2 s (one table); skin
+anim profiles scale yaw/roll/dip. Phases: lift (0–.15) → show the right side + hold (.15–.40) → turn to the left
+side (.40–.65) → class check (.60–.85: press-check / bolt lift / pump short-stroke / barrels crack / cylinder
+out-and-spin / LMG cover lift) → settle with a small overshoot (.85–1).
+Rules: start only when idle (not reloading, cycling, equipping or aimed); cancel on fire, ADS, reload, weapon
+switch, pointer-lock loss → 0.15 s blend-out (switch: instant); re-press ignored. Keys: **V** (human) + F alias.
+Key handling moves to `core/main.js` next to R/B. Foley: existing cue names on the check phase.
+
+### 4.4 Theme "Glass over the range" (T18, T19) — R2 option A
+- Tokens: D1 palette and type unchanged (`docs/design/DESIGN.md`) + `--glass-bg` 70 %, `--glass-bg-strong` 80 %,
+  `--glass-border`, `--glass-highlight`, `--glass-blur` 16 px, `--glass-glow-alpha` (.35 dark / .25 light);
+  `.glass` utility with a 3 % noise layer, `@supports` fallback, `prefers-contrast: more` and
+  `prefers-reduced-transparency` → solid. Backdrop = range dark + floor grid + 1–2 accent radial glows.
+  ≤ 3 blurred surfaces in view; `--target` orange never on glass; contrast ≥ 4.5:1 text / 3:1 UI (R2 table).
+- **Landing (`index.html`)**, sections: (1) glass nav that tints on scroll + top scroll-progress bar; (2) hero:
+  live range canvas + H1 + CTA on a strong-glass plate + readouts; (3) "How it works" sticky scrollytelling:
+  pick drill → shoot → read your numbers, visual pinned, active step driven by `view-timeline`; (4) "Why
+  AimonSite" glass bento (drills, 12 weapons with real recoil, skins, per-shot stats heatmap, coach, no install /
+  KO-EN / desktop app) revealed on scroll; (5) weapon showcase: vertical scroll drives a horizontal pan + slight
+  rotation/scale of weapon renders (`scroll()`/`view()` timelines); (6) proof panel (real summary screen) + CTA
+  band + footer. All scroll motion is CSS only, inside `@supports (animation-timeline: view())` and
+  `prefers-reduced-motion: no-preference`, with the final state as default (content never hidden without
+  support); animate `opacity`/`transform` only. Copy is short captions (≤ 12 words each).
+- **Home (`app/`)**: same tokens; glass on the sidebar, loadout panel and drill cards over a subtle range backdrop
+  (dark + light), clearer hierarchy, hover/selection motion only, no scroll animation (launcher). The controls
+  hint lists **V Inspect**. Desktop shell regenerated.
+
+## 5. Interfaces fixed here
+- `Viewmodel` keeps its public API (`setWeapon`, `update`, `setReloadProgress`, `getMuzzleWorld`, `kick`,
+  `setZoomed`). T16 adds `viewmodel.camera` (the viewmodel camera) and a two-pass render owned by `core/main.js`.
+  T20 adds `viewmodel.inspect()`, `viewmodel.cancelInspect(reason)`, `viewmodel.isInspecting`.
+- `ReloadRig` gets a choreography-generic entry (`play(choreo, t)`); `INSPECT[kind]` lives in `core/reloadAnim.js`.
+- Part names and the `parts.json` schema are unchanged by T17.
+- i18n: new `landing.*` keys (T18), `home.*` / `controls.inspect` keys (T19); KO and EN both filled.
+
+## 6. Order
+Snapshot `backups/2026-11-29-inspect-glass` → T16 ∥ T17 (Blender part) ∥ T18 → T16 merged → T17 wires the v3
+names in `core/weapons.js` → T20 (after T16) ∥ T19 (after T18) → lead QA (full suite, contact sheets) → **H3**.
+
+## 7. Risks
+- R-art: size, inspect and design are judged by eye → every task attaches screenshots/contact sheets; the human
+  sees the size sheet (T16) and landing/home screenshots (T18/T19) before merge (H2).
+- R-proj: a two-pass render can desync tracers/muzzle flash → T16 test: muzzle projected by both passes ≤ 4 px apart.
+- R-glass-perf: backdrop-filter over the WebGL hero → small plate only; the hero already pauses off-screen.
+- R-agents: Codex LOW (1 %), Antigravity unverified → reviewer and research are fresh Claude Opus agents (same
+  vendor as Claude workers: weaker independence). OpenCode quota unknown → asked at H1.
+
+## 8. Open questions (H1)
+- Q1 Inspect keys: V only, or V + F (recommended: both)?
+- Q2 World FOV: the setting is vertical (96 → ~125° horizontal at 16:9). Keep it (recommended for this batch; the
+  viewmodel camera already removes the gun squash) or reinterpret it as horizontal like CS2/Valorant?
+
+---
+
 # PLAN — "Viewmodel v2" update (2026-11-28, second batch)
 
 Status: DONE and deployed 2026-11-29 (F4, F5, T9–T14; https://aimonsite.vercel.app). APPROVED at H1 on 2026-11-28. Skin models: lead first compares CC0 models found online with what we can
