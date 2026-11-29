@@ -24,6 +24,7 @@ export const VIEWMODEL_FOV = 54;
 // depth alone. Then the aim pose is a real pose change, not FOV bookkeeping.
 const FOV_REFERENCE = 96;
 const REF_HALF_FOV_TAN = Math.tan(THREE.MathUtils.degToRad(FOV_REFERENCE) / 2);
+const FOV_SCALE = Math.tan(THREE.MathUtils.degToRad(VIEWMODEL_FOV) / 2) / REF_HALF_FOV_TAN;
 
 // Hip: held toward the bottom-right, past the screen edge on the stock side
 // so it reads as carried rather than floating mid-screen. HIP_Y is the hold
@@ -186,7 +187,9 @@ export class Viewmodel {
     this.modelHeight = model.height;
     this.modelWidth = model.width;
     this.holder.add(this.currentMesh);
-    this.hands.fit(this.holder, this.currentMesh);
+    // Fit the hands at the size this gun is drawn at.
+    this.holder.scale.setScalar(this.weapon.viewLength * FOV_SCALE);
+    this.hands.fit(this.holder, this.currentMesh, FOV_SCALE);
     // T10: the per-weapon reload choreography, bound to this model's parts.
     this.rig = new ReloadRig(this.weapon, this.currentMesh, this.holder, this.hands.grip);
 
@@ -289,7 +292,7 @@ export class Viewmodel {
     // Maps the poses authored at FOV_REFERENCE onto the viewmodel camera:
     // same screen size and position, seen through a narrower lens (T16: a
     // constant now that the viewmodel has its own fixed FOV).
-    const fovScale = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) / REF_HALF_FOV_TAN;
+    const fovScale = FOV_SCALE;
 
     const grip = this.weapon.grips?.right ?? { y: 0, z: 0 };
     const len = this.weapon.viewLength;
