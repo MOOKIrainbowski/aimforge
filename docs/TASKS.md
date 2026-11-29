@@ -28,40 +28,6 @@ notes: >-
   Moved from herdr-core (hc) to Paseo 0.18.1 on 2026-11-29. Paseo relay is enabled (relay.paseo.sh) per `paseo status`.
   Reviewer = Claude Opus (same vendor as Claude workers: weaker independence, noted to the human).
 ```
-ASKS.md — task board (writer: lead only; every agent reads it at repo_root)
-
-Valid `state` values: TODO, ASSIGNED, IN_PROGRESS, IMPL_DONE, IN_REVIEW, CHANGES_REQUESTED,
-APPROVED, MERGED, BLOCKED, ESCALATED. Transitions: AGENTS.md §3.
-`prev_state` is filled only while a task is BLOCKED.
-
-## Runtime
-```yaml
-session_started: 2026-11-29 (kit update installed; no batch running)
-controller: herdr-core desktop app, CLI C:\Users\hanse\AppData\Local\Programs\herdr-core\hc.exe
-#   not the `herdr` CLI of ORCHESTRATOR §1. Mapping used so far:
-#   herdr agent list → hc ls | agent prompt → hc send <t> "<text>" (+ hc keys <t> enter)
-#   agent read → hc read <t> [--lines N] | agent wait → hc wait <t> | send-keys esc → hc keys <t> esc
-#   new pane+agent → hc run --bg --name <role> --cwd <dir> --outlive-parent --no-notify <cli>
-#   hc run has no --env flag (only --label): set the role through the launched shell, e.g.
-#   hc run --bg --name worker-a --cwd <DIR> ... powershell -NoProfile -Command "$env:AGENT_ROLE='worker-a'; $env:OPENCODE_DISABLE_CLAUDE_CODE_PROMPT='1'; opencode"
-#   tools found 2026-11-29: herdr 0.9.5 CLI, opencode, codex, agy, claude; jq NOT installed (parse JSON with node)
-herdr_kinds: { opencode: opencode, codex: codex, agy: agy, claude: claude }   # verify at next batch start
-agents:                 # name → active tool → terminal → cwd (none live for a task right now)
-  lead:        { tool: claude,   term: t1k, cwd: "<REPO>" }
-  worker-core: { tool: claude,   term: "",  cwd: "" }
-  worker-a:    { tool: opencode, term: t1n, cwd: "<REPO>" }
-  worker-b:    { tool: opencode, term: "",  cwd: "" }   # never two OpenCode TUIs at once: they shared one session (2026-11-28)
-  reviewer:    { tool: claude,   term: "",  cwd: "<REPO>" }   # Codex LOW → fallback Claude Opus, fresh session per round
-  research:    { tool: agy,      term: "",  cwd: "<REPO>" }
-credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15%
-  claude:   { remaining_pct: "", window: "", resets: "", read_at: "", low: false }   # read /usage at batch start
-  codex:    { remaining_pct: "~1", window: monthly, resets: "", read_at: "2026-11-29", low: true }
-  agy:      { remaining_pct: "", window: "", resets: "", read_at: "", low: true }    # unreadable / account issues → LOW until verified
-  opencode: { remaining_pct: "", window: "", resets: "", read_at: "", low: false }  # ask the human once per session
-notes: >-
-  Codex reviewers here could not write outside their cwd (sandbox): start them with --add-dir <worktree_parent>
-  (ORCHESTRATOR §4.3); reports go to repo_root.
-```
 
 ## Tasks
 
@@ -79,6 +45,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-29 13:25 | - | kit update | Paseo kit installed (AGENTS.md, CLAUDE.md, ORCHESTRATOR, RATIONALE, roles, templates, .worktreeinclude); Runtime switched from herdr-core to Paseo
 2026-11-29 | T15 | →MERGED | r1 CR MF-1 (mag width min loosened for pistols) fixed + 6 SHOULD; r2 approve; lead visual pass (backward-bent fingers, arm cut end on screen) → seating + limits, r3 delta approve; merged --no-commit, lint 97/97, suite 33/33. Next: H3 push/deploy, then remove aimforge-t15
 2026-11-29 | T15 | new→IMPL_DONE | human feedback (left arm broken-looking, overlaps, toy-size Warden/sniper, revert width); lead core task in worktree; suite 33/33; worktree folder was deleted externally once mid-task (re-applied). Review → fresh Claude Opus session (Codex LOW)
 2026-11-29 | - | kit update | human updated agent_rules; installed the new kit (AGENTS.md P1–P4 + aimforge §0/notes, CLAUDE.md role gate, ORCHESTRATOR, RATIONALE, roles, templates) and this board format; old rows archived below. Human confirmed: worktrees per kit P1, plus a backups/ snapshot before each batch
