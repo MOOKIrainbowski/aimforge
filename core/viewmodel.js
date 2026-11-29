@@ -8,10 +8,11 @@ const EQUIP_SEC = 0.35;
 
 // T16: the gun and arms are drawn by their own camera with this fixed
 // vertical FOV (core/main.js renders the world, clears depth, then this).
-// The world camera's FOV (the user's 70-110 horizontal, or ~125° vertical-ish
-// at 16:9 before T16) stretched everything off-centre into ovals; at 54° the
-// gun sits in the near-rectilinear middle of the lens. Neither the user FOV
-// nor the ADS zoom touches it any more.
+// The world camera's FOV (96° vertical before T16, ~125° horizontal at 16:9)
+// stretched everything off-centre into ovals. 36° keeps every visible round
+// part (muzzle, scope/sight line) within ~1.05 aspect at hip and ADS
+// (tools/debug_viewmodel_fov.js; 54° left the LMG/SMG sight lines at 1.09).
+// Neither the user FOV nor the ADS zoom touches it any more.
 export const VIEWMODEL_FOV = 36;
 
 // The FOV the poses below are authored against. The viewmodel is a child of
