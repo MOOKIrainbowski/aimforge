@@ -80,7 +80,7 @@ prefix and the `role` label (`--label role=<role>`). The role is decided by `lea
 | `worker-core` | `claude/claude-opus-5-5` → no fallback (H4) | `auto` | its task worktree | only its task `files` + its handoff | NO |
 | `worker-a`  | `opencode` → `claude/claude-sonnet-5-5`     | `build` → `auto` | its task worktree | only its task `files` + its handoff | NO |
 | `worker-b`  | `opencode` → `claude/claude-sonnet-5-5`     | `build` → `auto` | its task worktree | only its task `files` + its handoff | NO |
-| `reviewer`  | `codex` → `claude/claude-opus-5-5` (new session) | `auto-review` → `auto` | the task worktree (read-only git) | only `docs/reviews/**` at repo_root; test files only for a TEST step (§3.4) | NO |
+| `reviewer`  | `codex` → `claude/claude-sonnet-5-5` (new session; human 2026-11-29) | `auto-review` → `auto` | the task worktree (read-only git) | only `docs/reviews/**` at repo_root; test files only for a TEST step (§3.4) | NO |
 | `research`  | `antigravity` → `codex` → `claude/claude-opus-5-5` (new session) | `auto` → `auto-review` → `auto` | repo_root (read-only) | only `docs/research/**` | NO |
 
 Modes are Paseo mode ids (`paseo provider ls`). Lead MUST pass `--mode` explicitly: Paseo's default for

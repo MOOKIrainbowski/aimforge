@@ -17,7 +17,7 @@ agents:                 # role → active provider/mode → Paseo agent id → w
   worker-core: { provider: claude/claude-opus-5-5,   mode: auto,  agent: "bbc7ff53-aec8-4987-8de0-cbfb88042b0b", workspace: "wks_a871045f3ef35e15" }   # T16
   worker-a:    { provider: opencode (seaglass-alpha-free), mode: build, agent: "8ed7d936-4319-4425-ad4f-d2d2543971c3", workspace: "wks_6139d130c6a1a1a5" }   # T18
   worker-b:    { provider: opencode,                 mode: build, agent: "", workspace: "" }
-  reviewer:    { provider: claude/claude-opus-5-5,   mode: auto,  agent: "90c0d36e-4263-4832-9b21-13f91a735ff4", workspace: "" }   # fallback: Codex LOW; new agent per round
+  reviewer:    { provider: claude/claude-sonnet-5-5, mode: auto,  agent: "90c0d36e-4263-4832-9b21-13f91a735ff4", workspace: "wks_6139d130c6a1a1a5" }   # Codex LOW → Sonnet 5.5 (human 2026-11-29); T18 r1 still on Opus (started before)
   research:    { provider: antigravity (gemini-4-hydrogen), mode: auto, agent: "c6ba5d0a-b497-4c09-a90d-481771b6a5a4", workspace: "wks_757ba021c5993166" }   # R3; human opened agy 2026-11-29 → back to the default tool
 credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15% (`paseo usage ls --refresh`)
   claude:      { remaining_pct: 50, window: weekly, resets: "", read_at: "2026-11-29 13:25", low: false }   # session 83%
@@ -26,7 +26,7 @@ credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15% (`p
   opencode:    { remaining_pct: "", window: "", resets: "", read_at: "", low: false }   # not reported; ask the human
 notes: >-
   Moved from herdr-core (hc) to Paseo 0.18.1 on 2026-11-29. Paseo relay is enabled (relay.paseo.sh) per `paseo status`.
-  Reviewer = Claude Opus (same vendor as Claude workers: weaker independence, noted to the human).
+  Reviewer fallback = Claude Sonnet 5.5 (human 2026-11-29; same vendor as Claude workers: weaker independence, noted to the human).
 ```
 
 ## Tasks
@@ -53,6 +53,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-29 17:15 | - | human decision | reviewer fallback switched from Claude Opus to Claude Sonnet 5.5 (AGENTS.md roster, ORCHESTRATOR §4.3, reviewer card); T18 r1 already running on Opus finishes, next rounds use Sonnet
 2026-11-29 17:05 | T18 | IN_PROGRESS→IMPL_DONE→IN_REVIEW | STATUS DONE (OpenCode looped on its last turn; stopped + re-asked); scope ok, clean, handoff ok; suite 33/33 per handoff; reviewer r1 = fresh Claude Opus (Codex LOW)
 2026-11-29 16:55 | T16 | stalled→IN_PROGRESS | worker-core stopped on the Claude 5-hour limit (reset 16:50); resumed by WORKER ANSWER. Claude session 88% / weekly 42% left
 2026-11-29 16:55 | R3 | new→OPEN | human asked to use agy + opencode per their roles: agy = research (R3 for T19), opencode = worker-a (T18, then T19)

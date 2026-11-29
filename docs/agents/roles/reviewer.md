@@ -1,4 +1,4 @@
-# Role card: reviewer — Codex CLI (fallback: Claude Code Opus, separate session)
+# Role card: reviewer — Codex CLI (fallback: Claude Code Sonnet 5.5, separate session)
 
 Mission: independently verify a task branch against its acceptance criteria and find defects the implementer
 missed. Independence comes from a fresh context and from judging the code before the implementer's story,

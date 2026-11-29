@@ -163,7 +163,7 @@ Start it, parse its last line, then `paseo archive` it.
 RID=$(paseo run --no-wait -q --workspace "$WID" --title "reviewer-$ID-r$N" \
        --label role=reviewer --label task=$ID --env AGENT_ROLE=reviewer --env PORT=$PORT \
        --provider codex --mode auto-review "$MSG" | tail -n 1)        # $MSG = REVIEW REQUEST or TEST WRITE
-#   fallback: --provider claude/claude-opus-5-5 --mode auto
+#   fallback: --provider claude/claude-sonnet-5-5 --mode auto   (human 2026-11-29: Sonnet, not Opus)
 
 # research: runs in your workspace (cwd = repo_root)
 SID=$(paseo run --no-wait -q --workspace "$PASEO_WORKSPACE_ID" --title "research-R$n" \
