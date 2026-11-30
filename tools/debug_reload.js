@@ -2,15 +2,16 @@ const { chromium } = require("./playwright"); // in-page pointer lock, see tools
 const path = require("path");
 
 // T10: per-weapon reload choreography (core/reloadAnim.js). For all 12
-// weapons: the model is the T11 v2 file and has the parts its reload kind
+// weapons: the model is the T17 v3 file (T11 parts, capped seams) and has the parts its reload kind
 // moves; mid-reload those parts are really displaced (a magazine leaves and
 // comes back, a cylinder swings, barrels drop…) and every part is back at
 // rest when the reload ends; the support hand travels with the part it
 // carries; the gun is brought on screen; the foley timeline matches the kind.
 // A bolt/pump/slide also moves during the between-shot cycle. Writes
-// tools/aimonsite_reload.png (six frames of four weapons) for a human.
+// tools/aimonsite_reload.png (12 weapons x 4 reload phases, close-up) for a human.
 
 const ORIGIN = process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`;
+const SHEET_PHASES = [0.15, 0.35, 0.55, 0.8];
 let failures = 0;
 function check(label, condition, detail) {
   if (!condition) failures++;
@@ -33,7 +34,7 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
   const ids = await page.evaluate(async () => (await import(new URL("../core/weapons.js", location.href).href)).WEAPON_ORDER);
 
   console.log("\n1. Every weapon reloads with its own parts and hands");
-  const strips = [];
+  const rows = [];
   for (const id of ids) {
     const r = await page.evaluate(async ({ wid, mainParts }) => {
       const THREE = await import("three");
@@ -113,7 +114,7 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
       };
     }, { wid: id, mainParts: MAIN_PART });
     const moved = r.kind === "revolver" || r.kind === "breakOpen" ? r.maxTurn > 0.5 : r.maxMove > 0.05;
-    check(`${id}: v2 model with its "${r.partName}" part (${r.kind})`, /-v2$/.test(r.model) && r.hasPart, r.model);
+    check(`${id}: v3 model with its "${r.partName}" part (${r.kind})`, /-v3$/.test(r.model) && r.hasPart, r.model);
     check(`${id}: the ${r.partName} really moves mid-reload`, moved, `move ${(r.maxMove * 100).toFixed(1)}% of length, turn ${r.maxTurn.toFixed(2)} rad${r.hidden ? ", swapped out of sight" : ""}`);
     check(`${id}: every part back at rest after the reload`, r.back);
     check(`${id}: the support hand works the gun`, r.maxHand > 0.08, `${(r.maxHand * 100).toFixed(0)}% of length`);
@@ -123,24 +124,43 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
     check(`${id}: foley follows the kind`, MAIN_CUES[r.kind].every((c) => r.cues.includes(c)), r.cues.join(","));
     if (r.actionMove !== null) check(`${id}: the between-shot action moves its part`, r.actionMove > 0.01, r.actionMove.toFixed(3));
 
-    if (["rifle", "pistol", "shotgun", "revolver"].includes(id)) {
-      for (const t of [0.05, 0.2, 0.35, 0.5, 0.65, 0.85]) {
-        await page.evaluate((tt) => {
-          const { viewmodel: vm, renderer, scene, camera } = window.__aimonsiteDebug;
-          vm.setReloadProgress(tt);
-          vm.update(0);
-          camera.updateMatrixWorld(true);
-          renderer.render(scene, camera);
-        }, t);
-        strips.push(await page.screenshot({ clip: { x: 240, y: 200, width: 720, height: 340 } }));
+    // T17: close-up of the gun alone (offscreen render, own scene) at four reload phases.
+    rows.push(await page.evaluate(async ({ wid, phases }) => {
+      const THREE = await import("three");
+      const { viewmodel: vm } = window.__aimonsiteDebug;
+      await vm.setWeapon(wid, null);
+      const W = 420, H = 300;
+      const canvas = document.createElement("canvas");
+      canvas.width = W * phases.length; canvas.height = H;
+      const ctx = canvas.getContext("2d");
+      const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      r.setSize(W, H);
+      for (let p = 0; p < phases.length; p++) {
+        vm.setReloadProgress(phases[p]); vm.update(0);
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x8890a0);
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x333333, 2));
+        const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(2, 3, 2); scene.add(dl);
+        const clone = vm.currentMesh.clone(true);
+        scene.add(clone);
+        const box = new THREE.Box3().setFromObject(clone);
+        clone.position.sub(box.getCenter(new THREE.Vector3()));
+        const cam = new THREE.PerspectiveCamera(30, W / H, 0.001, 100);
+        cam.position.set(1, 0.25, 0.2).normalize().multiplyScalar(box.getSize(new THREE.Vector3()).length() * 1.9);
+        cam.lookAt(0, 0, 0);
+        r.render(scene, cam);
+        ctx.drawImage(r.domElement, p * W, 0);
       }
-      await page.evaluate(() => window.__aimonsiteDebug.viewmodel.setReloadProgress(null));
-    }
+      r.dispose();
+      vm.setReloadProgress(null);
+      vm.update(0);
+      return canvas.toDataURL("image/png");
+    }, { wid: id, phases: SHEET_PHASES }));
   }
 
-  // Contact sheet: one row of six frames per weapon.
-  const sheet = await browser.newPage({ viewport: { width: 1920, height: 400 } });
-  await sheet.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(6,320px);background:#000">${strips.map((b) => `<img style="width:320px" src="data:image/png;base64,${b.toString("base64")}">`).join("")}</body>`);
+  // Contact sheet: 12 weapons (rows) x 4 reload phases (columns).
+  const sheet = await browser.newPage({ viewport: { width: 420 * SHEET_PHASES.length, height: 300 * rows.length } });
+  await sheet.setContent(`<body style="margin:0;background:#000">${rows.map((u) => `<img style="display:block" src="${u}">`).join("")}</body>`);
   await sheet.screenshot({ path: path.join(__dirname, "aimonsite_reload.png"), fullPage: true });
 
   console.log(`\nPage errors: ${errors.length}`);

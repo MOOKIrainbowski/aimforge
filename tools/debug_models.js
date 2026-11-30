@@ -29,12 +29,12 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
   console.log("\n1. Files");
   const dir = path.join(__dirname, "..", "vendor", "models");
   const all = fs.readdirSync(dir).filter((f) => f.endsWith(".glb"));
-  // T14: only the v2 set ships; the v1 sources moved to tools/blender/src/.
+  // T14/T17: only the latest set (v3, capped) ships; the v1 sources moved to tools/blender/src/.
   const srcDir = path.join(__dirname, "blender", "src");
   const v1Files = fs.readdirSync(srcDir).filter((f) => f.endsWith(".glb"));
-  check("only v2 models ship in vendor/models", all.length === 12 && all.every((f) => f.endsWith("-v2.glb")), all.join(", "));
+  check("only v3 models ship in vendor/models", all.length === 12 && all.every((f) => f.endsWith("-v3.glb")), all.join(", "));
   check("v1 sources kept for the Blender pipeline", v1Files.length === 12, `${v1Files.length} in tools/blender/src`);
-  check("v2 model set within budget", sumBytes(all, dir) <= MODEL_BUDGET_BYTES, `${kb(sumBytes(all, dir))} for ${all.length} files`);
+  check("v3 model set within budget", sumBytes(all, dir) <= MODEL_BUDGET_BYTES, `${kb(sumBytes(all, dir))} for ${all.length} files`);
   check("the CC-BY casing.glb is gone", !all.includes("casing.glb"));
   const credits = fs.readFileSync(path.join(__dirname, "..", "vendor", "CREDITS.md"), "utf8");
   check("every model file is credited", all.every((f) => credits.includes(f)),
@@ -109,6 +109,35 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       return total / (a.length * 255);
     };
 
+    // T17: match tools/blender/build_models.py `unsquash()`. A node scaled
+    // non-uniformly squashes round parts into ovals (pistol2 ships 100/88.9/100
+    // in v1, made uniform at its largest factor in the v3 split); make every
+    // non-cube node's scale uniform at its largest factor before measuring, so
+    // the v1 reference is measured in the same frame as the v3 split. Scaled
+    // cubes (<=8 unique corner positions; e.g. LMG belt box, bipod mount) are
+    // scaled on purpose and stay. Thresholds are unchanged.
+    const unsquash = (root) => {
+      // glTFLoader splits a multi-primitive mesh into a parent node + child
+      // meshes and keeps node scale on the PARENT; check every node, not just
+      // isMesh, and detect a scaled cube by unique corners in its subtree.
+      const isCube = (o) => {
+        const seen = new Set();
+        o.traverse((c) => {
+          if (!c.isMesh || !c.geometry) return;
+          const pos = c.geometry.getAttribute("position");
+          if (!pos) return;
+          for (let i = 0; i < pos.count; i++) seen.add(`${pos.getX(i).toFixed(6)},${pos.getY(i).toFixed(6)},${pos.getZ(i).toFixed(6)}`);
+        });
+        return seen.size <= 8; // scaled cube: non-uniform on purpose, nothing round to squash
+      };
+      root.traverse((o) => {
+        if (o === root || isCube(o)) return;
+        const s = [Math.abs(o.scale.x), Math.abs(o.scale.y), Math.abs(o.scale.z)];
+        const mn = Math.min(...s), mx = Math.max(...s);
+        if (mn > 0 && mx / mn > 1.02) o.scale.setScalar(mx);
+      });
+      root.updateMatrixWorld(true);
+    };
     // Shared raw normaliser: the yaw/length/centre steps of core/weaponAssets.js
     // normalize(), but WITHOUT F4's `viewWidth` outer group. parts.json and the
     // v1/v2 rest-pose comparison are both in that pre-width frame, so both
@@ -116,8 +145,9 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
     // widened v1 with a raw v2 failed after F4 landed (rifle 0.022, smg 0.006).
     const loadNormalized = async (id, fileName) => {
       const weapon = WEAPONS[id];
-      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/${fileName.endsWith("-v2.glb") ? "vendor/models" : "tools/blender/src"}/${fileName}`);
+      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/${fileName.endsWith("-v3.glb") ? "vendor/models" : "tools/blender/src"}/${fileName}`);
       const root = gltf.scene;
+      unsquash(root); // T17: normalise node scales before measuring (v1 reference + v3 split alike)
       const oriented = new THREE.Group();
       oriented.rotation.y = weapon.modelYaw;
       oriented.add(root);
@@ -305,7 +335,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
 
       // T11: both files go through the same raw normaliser so bounds/pixels
       // describe the split itself, not F4's per-weapon view width.
-      // T10 points weapons.js at the -v2 files, so the v1 source is named here.
+      // T17 points weapons.js at the -v3 files, so the v1 source is named here.
       const v1File = { revolver: "revolver-cc0", breacher: "breacher-cc0" }[id] ?? id;
       const v1 = await loadNormalized(id, `${v1File}.glb`);
       const v1Meshes = [];
@@ -336,7 +366,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       const gripVerts = new Set(gripTris.flatMap((tr) => tr.vs.map(coarseKey)));
       const gripArea = gripTris.reduce((n, tr) => n + tr.area, 0);
       const v0 = performance.now();
-      const v2 = await loadNormalized(id, `${id}-v2.glb`);
+      const v2 = await loadNormalized(id, `${id}-v3.glb`); // T17: the shipped split (name kept from T11)
       v2.updateMatrixWorld(true);
       // Round 4 measures generated magazines in the game's view frame: F4's
       // `viewWidth` only scales x, so apply its factor to the v2 bounds here.
@@ -381,7 +411,10 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
           (at === node ? partMeshes : bodyMeshes).push(c);
         });
         const partTris = trianglesOf(partMeshes), bodyTris = trianglesOf(bodyMeshes);
-        const partIslands = islandsFromTris(partTris), bodyIslands = islandsFromTris(bodyTris);
+        // T17 caps (`*_cap`) are new geometry by design: they close seams, so
+        // they count for open edges but are not split shards.
+        const solid = (list) => trianglesOf(list.filter((m) => !/_cap$/.test(m.name)));
+        const partIslands = islandsFromTris(solid(partMeshes)), bodyIslands = islandsFromTris(solid(bodyMeshes));
         const partSigs = new Set(partIslands.map((island) => island.sig));
         const shared = bodyIslands.filter((island) => partSigs.has(island.sig)).length;
         const partArea = partIslands.reduce((sum, island) => sum + island.area, 0);
@@ -389,13 +422,15 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
           ...bodyIslands.map((island) => ({ side: "body", island }))]
           .filter(({ island }) => !sourceIslands.has(island.sig) && island.area < partArea * 0.01)
           .map(({ side, island }) => `${side}:${island.tris}t/${island.area.toFixed(5)}@${island.center.toArray().map((n) => n.toFixed(2)).join(",")}`);
-        // An edge open on both sides is the split seam, not a hole: the part
+        // (T11 allowed an edge open on both sides as "the split seam"; T17 no longer does.) The part
         // fills it at rest, and a Boolean cut caps each side. Triangulation
         // diagonals may flip on export but never change a surface boundary.
         const partOpen = new Set([...edgesOf(partTris)].filter(([k, n]) => n === 1).map(([k]) => k));
         const bodyOpen = new Set([...edgesOf(bodyTris)].filter(([k, n]) => n === 1).map(([k]) => k));
-        const newOpenKeys = [...partOpen, ...bodyOpen].filter((k) =>
-          !(partOpen.has(k) && bodyOpen.has(k)) && !sourceOpenEdges.has(k) && !inheritedOpen(k));
+        // T17: a seam open on both sides is exactly the see-through hole the
+        // human saw mid-reload (revolver frame), so it counts too: v3 caps it.
+        const newOpenKeys = [...new Set([...partOpen, ...bodyOpen])].filter((k) =>
+          !sourceOpenEdges.has(k) && !inheritedOpen(k));
         const newOpenSample = newOpenKeys.slice(0, 3);
         const newOpen = newOpenKeys.length;
         return { name, found: Boolean(node), meshCount, pivotErr, boundsErr: Math.max(loErr, hiErr),

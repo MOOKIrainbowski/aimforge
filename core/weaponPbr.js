@@ -265,6 +265,11 @@ export function applyPbr(root) {
       normalScale: new THREE.Vector2(spec.normalScale, spec.normalScale),
       envMap: studioEnv(),
       envMapIntensity: 0.9,
+      // T17: the CC0 sources are not closed solids (the revolver has 126 open
+      // edges before any split). Single-sided, a moving reload part reveals
+      // the void behind it and the gun reads as broken; double-sided shows the
+      // inner wall instead. The split seams themselves are capped in v3.
+      side: THREE.DoubleSide,
     });
     baseOf.set(geometry, { color: base, kind, repeat, map: source.map ?? null });
     if (source.map) source.map = null; // the texture lives on in the new material
