@@ -133,6 +133,10 @@ EXIT: human approved; PLAN.md and TASKS.md committed on main.
 - Workers MUST branch from a `main` that already contains foundation + PLAN.md + TASKS.md + role cards.
 
 ### 4.2 Provision a worker (repeat per ASSIGNED worker task)
+> aimforge (AGENTS.md §1.5, human 2026-11-29): role workspaces replace per-task ones. `workspace create` runs ONCE per
+> role (`--new-branch <role>-home --worktree-slug aimforge-<role> --title <role>`); per task lead runs
+> `git -C <role worktree> switch -c $BR main` and starts the agent with `--workspace <role WID>`. All former Claude roles here
+> use `--provider antigravity/claude-opus-4-6-thinking --mode auto`.
 ```bash
 REPO=...; NAME=...; ID=T2; id=t2; BR=feat/t2-login-ui; PORT=3001        # from AGENTS.md §0 and the task row
 WID=$(paseo workspace create -q --isolation worktree --path "$REPO" --new-branch "$BR" --base main \
@@ -144,8 +148,8 @@ AID=$(paseo run --no-wait -q --workspace "$WID" --title "worker-a-$ID" \
        --label role=worker-a --label task=$ID \
        --env AGENT_ROLE=worker-a --env PORT=$PORT --env OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1 \
        --provider opencode --mode build "$MSG" | tail -n 1)          # $MSG = WORKER START (§4.4)
-#   fallback tool: --provider claude/claude-sonnet-5-5 --mode auto
-#   core tasks:    role worker-core, --provider claude/claude-opus-5-5 --mode auto
+#   fallback tool: --provider antigravity/claude-opus-4-6-thinking --mode auto
+#   core tasks:    role worker-core, --provider antigravity/claude-opus-4-6-thinking --mode auto (§1.5)
 ```
 - Record `$WID`, `$DIR` in the task row and `$AID` in `## Runtime` → `agents`.
 - Prefer `worker-core` over implementing `core` tasks yourself: lead stays free to run the loop.
@@ -156,6 +160,9 @@ AID=$(paseo run --no-wait -q --workspace "$WID" --title "worker-a-$ID" \
   TASKS.md. Not running and no STATUS line → `paseo logs "$AID"` before doing anything else.
 
 ### 4.3 Provision reviewer and research (fresh agent per request)
+> aimforge (§1.5): reviewer runs in the `reviewer` role workspace (lead first: `git -C <reviewer worktree> switch --detach $BR`,
+> WORKTREE header = that path); research runs in the `research` role workspace (lead first: `switch --detach main`).
+> The worker need not stay idle during a review. Former Claude fallbacks run on Antigravity (§1.5).
 Reviewer and research get a NEW agent for every review round and every research question (clean context).
 Start it, parse its last line, then `paseo archive` it.
 ```bash
@@ -163,13 +170,13 @@ Start it, parse its last line, then `paseo archive` it.
 RID=$(paseo run --no-wait -q --workspace "$WID" --title "reviewer-$ID-r$N" \
        --label role=reviewer --label task=$ID --env AGENT_ROLE=reviewer --env PORT=$PORT \
        --provider codex --mode auto-review "$MSG" | tail -n 1)        # $MSG = REVIEW REQUEST or TEST WRITE
-#   fallback: --provider claude/claude-opus-5-5 --mode auto
+#   fallback: --provider antigravity/claude-opus-4-6-thinking --mode auto   (human 2026-11-29)
 
 # research: runs in your workspace (cwd = repo_root)
 SID=$(paseo run --no-wait -q --workspace "$PASEO_WORKSPACE_ID" --title "research-R$n" \
        --label role=research --label task=R$n --env AGENT_ROLE=research \
        --provider antigravity --mode auto "$MSG" | tail -n 1)          # $MSG = RESEARCH REQUEST
-#   fallback: --provider codex --mode auto-review, then --provider claude/claude-opus-5-5 --mode auto
+#   fallback: --provider codex --mode auto-review, then --provider antigravity/claude-opus-4-6-thinking --mode auto
 ```
 - Before a REVIEW REQUEST the worker MUST be idle and MUST NOT be prompted until the verdict arrives
   (the reviewer runs checks inside the worker's worktree).
@@ -316,6 +323,8 @@ git commit -m "merge(<ID>): <title>"        # only if the checks passed
 - Checks pass → MERGED. Tell in-progress workers whose `files` depend on the merged code to `git merge main`
   (WORKER ANSWER); others keep going.
 - After a batch of merges: HUMAN_GATE H3 — ask the human to push/deploy. You MUST NOT push or deploy.
+- aimforge (§1.5): no workspace archive after a merge — `git -C <role worktree> switch --detach main` once its agent is idle;
+  archive only the task's agents.
 - Cleanup per merged task (after its agents are idle): `paseo archive` each agent of the task
   (`paseo ls --label task=<ID>`), stop its dev server, then `git -C "$DIR" status --porcelain` must be empty →
   `paseo workspace archive "$WID"` (removes the worktree, keeps the branch). Dirty worktree → inspect;
@@ -332,6 +341,13 @@ Missing reviewer → start a fresh one and resend the REVIEW REQUEST for the sam
 
 ---
 
+### 7.1 Auto-resume heartbeat (aimforge, human 2026-11-30)
+A Paseo heartbeat (`aimforge-lead-resume`, hourly, Asia/Seoul) prompts lead with `AUTO-RESUME`. On it lead: (1) `paseo usage ls --refresh`;
+(2) if the lead account is LOW (≤ 15% in any window) → do nothing and end the turn with one line; (3) else run §7 Resume
+from `docs/TASKS.md` and continue the §5 loop until blocked by a HUMAN_GATE, then stop. Never push/deploy (H3) or answer
+permissions on a heartbeat. It runs while the Paseo daemon runs (the app window may be closed; quitting the app or tray
+icon stops the daemon: UNVERIFIED for Paseo 0.18.1). Pause: `paseo schedule pause <id>`.
+
 ## 8. HUMAN_GATE catalogue (stop and ask, in Korean)
 
 | gate | when |
@@ -343,6 +359,7 @@ Missing reviewer → start a fresh one and resend the REVIEW REQUEST for the sam
 | H4 | review loop exceeded `max_review_rounds`; you want to override a verdict; a tool is LOW (≤ 15% remaining) and its role must switch; or Claude Code itself is LOW |
 
 ## 9. Your own implementation work
+> aimforge (§1.5): lead implements nothing; every task goes to a role agent on Antigravity, OpenCode or Codex.
 - You may own tasks, but hand `core` implementation to `worker-core` whenever the loop has other agents to manage.
   Use your own task workspace like a worker; never implement on main except
   merges, shared-file edits and board/report commits.

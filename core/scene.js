@@ -39,11 +39,16 @@ export async function applyEnvironment(renderer, scene, quality) {
 export function createCamera(fov = 96) {
   const camera = new THREE.PerspectiveCamera(fov, window.innerWidth / window.innerHeight, 0.05, 100);
   camera.position.set(0, EYE_HEIGHT, 0);
+  applyFov(camera, fov);
   return camera;
 }
 
+// `fov` is HORIZONTAL degrees, like CS2/Valorant (human, T16 H1 Q2); three.js
+// wants the vertical one, which depends on the aspect, so call this again
+// after every aspect change. Everything that reads `camera.fov` (shot spread,
+// hit math) keeps getting the real vertical value.
 export function applyFov(camera, fov) {
-  camera.fov = fov;
+  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) / camera.aspect));
   camera.updateProjectionMatrix();
 }
 

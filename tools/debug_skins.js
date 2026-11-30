@@ -384,7 +384,7 @@ function check(label, condition, detail) {
   const handResults = await page.evaluate(async () => {
     const core = new URL("../core/", location.href).href;
     const { WEAPON_ORDER, WEAPONS } = await import(`${core}weapons.js`);
-    const { viewmodel: vm, camera } = window.__aimonsiteDebug;
+    const { viewmodel: vm } = window.__aimonsiteDebug; const camera = vm.camera; // T16: the gun is drawn by the viewmodel camera
     const THREE = await import("three");
     const results = [];
     for (const id of WEAPON_ORDER) {
