@@ -7,26 +7,21 @@ APPROVED, MERGED, BLOCKED, ESCALATED. Transitions: AGENTS.md §3.
 ## Runtime
 ```yaml
 session_started: 2026-11-29 13:25
-paseo: { version: "0.18.1", daemon: "127.0.0.1:6767", lead_agent: "afdda42c-4649-406a-808d-5a007f3569b4", lead_workspace: "wks_757ba021c5993166" }
+paseo: { version: "0.18.1", daemon: "127.0.0.1:6767", lead_agent: "", lead_workspace: "wks_757ba021c5993166" }
 providers:              # verified by lead with `paseo provider ls` 2026-11-29
   claude: available
   codex: available      # but LOW (credits)
   opencode: available
   antigravity: available
-workspaces:             # AGENTS.md §1.5 — one per role (migration: existing worktrees adopted)
+workspaces:             # AGENTS.md §1.5 — role workspaces are created on first use of the next batch (all archived 2026-12-01)
   lead:        { id: wks_757ba021c5993166, path: repo_root }
-  worker-core: { id: wks_fff647af8970ceac, path: C:/Users/hanse/.paseo/worktrees/06iadgdw/aimforge-worker-core }   # T20
-  worker-a:    { id: wks_e16766c06be0f29b, path: C:/Users/hanse/.paseo/worktrees/06iadgdw/aimforge-t19 }   # adopted T19 worktree
-  worker-b:    { id: wks_41ca16df13b3da77, path: C:/Users/hanse/.paseo/worktrees/06iadgdw/aimforge-t17 }   # adopted former worker-core worktree; T17
-  reviewer:    { id: wks_4c37f4bd4aac25b4, path: C:/Users/hanse/.paseo/worktrees/06iadgdw/aimforge-reviewer }
-  research:    { id: "", path: "" }      # created on first use: slug aimforge-research
 claude_accounts: { lead: paid (lead only), helper: "abandoned 2026-11-30 (free plan cannot use Claude Code) → Antigravity takes worker-core + fallbacks (human H4)" }
 agents:                 # role → active provider/mode → Paseo agent id → workspace
-  worker-core: { provider: claude/claude-sonnet-5-5 (paid, temporary: agy LOW),   mode: auto,  agent: "4fc8d98f-5fb8-40b7-9c4c-9dafebd1598c", workspace: "wks_4862b10164d7a5cd" }   # T20
-  worker-a:    { provider: opencode (seaglass-alpha-free), mode: build, agent: "a3b98f3a-e205-4a10-9202-c9f69603499e", workspace: "wks_e16766c06be0f29b" }   # T19
-  worker-b:    { provider: opencode,                 mode: build, agent: "4e6f3dc7-1a17-4460-b86f-6e326ee50c83", workspace: "" }
-  reviewer:    { provider: paid claude/claude-sonnet-5-5 (core) | opencode (standard) — human H4 2026-11-30, mode: auto,  agent: "64f78f8a-f758-4d54-b71b-e0c4b9420645", workspace: "wks_6139d130c6a1a1a5" }   # Codex LOW → Sonnet 5.5 (human 2026-11-29); T18 r1 still on Opus (started before)
-  research:    { provider: antigravity (gemini-4-hydrogen / claude-opus-4-6-thinking), mode: auto, agent: "c6ba5d0a-b497-4c09-a90d-481771b6a5a4", workspace: "wks_757ba021c5993166" }   # R3; human opened agy 2026-11-29 → back to the default tool
+  worker-core: { provider: claude/claude-sonnet-5-5 (paid, temporary: agy LOW),   mode: auto,  agent: "", workspace: "wks_4862b10164d7a5cd" }   # T20
+  worker-a:    { provider: opencode (seaglass-alpha-free), mode: build, agent: "", workspace: "wks_e16766c06be0f29b" }   # T19
+  worker-b:    { provider: opencode,                 mode: build, agent: "", workspace: "" }
+  reviewer:    { provider: paid claude/claude-sonnet-5-5 (core) | opencode (standard) — human H4 2026-11-30, mode: auto,  agent: "", workspace: "wks_6139d130c6a1a1a5" }   # Codex LOW → Sonnet 5.5 (human 2026-11-29); T18 r1 still on Opus (started before)
+  research:    { provider: antigravity (gemini-4-hydrogen / claude-opus-4-6-thinking), mode: auto, agent: "", workspace: "wks_757ba021c5993166" }   # R3; human opened agy 2026-11-29 → back to the default tool
 credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15% (`paseo usage ls --refresh`)
   claude:      { remaining_pct: 29, window: weekly, resets: "2026-12-05 04:59 KST", read_at: "2026-11-30 20:05 KST", low: false }   # session 59%   # session 69%   # weekly 36%   # session 83%
   codex:       { remaining_pct: 1,  window: 30-day, resets: "", read_at: "2026-11-29 13:25", low: true }
@@ -63,6 +58,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-01 | - | H3 deploy + cleanup | pushed main 0bd9fcf..d988e5e (T16-T21); Vercel live: rifle-v3/skins v3 200, rifle-v2 404, KeyV in core/main.js; live debug_landing/debug_home/debug_inspect 0 FAIL. Cleanup (human): 4 Paseo worktrees archived, merged branches feat/t15..t21 + reviewer-home deleted, empty Desktop/aimforge-t12 removed, backups kept only 2026-11-29-inspect-glass, generated tools/*.png and lead scratch files removed (kept %TEMP%/af/pz). Open follow-ups: debug_weapons/debug_audio timing flakes; tryFire one shot per frame (T21 follow-up); renderViewmodel try/finally (T16 S-2)
 2026-12-01 | T19 | →MERGED | r2 APPROVE (paid Sonnet; human: reviewer by credit); suite 36/36. Batch complete: T16-T21 merged. H3 approved by the human (push all after T19)
 2026-12-01 | T19 | r2 waits | OpenCode still at its free limit (reviewer start failed at once); T19 r2 needs another reviewer tool (H4)
 2026-12-01 | T17 | →MERGED | r2 APPROVE (paid Sonnet); merge suite 35/36 (debug_audio flake, 3/3 on rerun). Follow-up: debug_audio and debug_weapons have load/timing flakes

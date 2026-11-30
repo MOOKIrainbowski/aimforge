@@ -1,6 +1,6 @@
 # PLAN — "Inspect & Glass" update (2026-11-29, third batch) — PRD
 
-Status: APPROVED at H1 2026-11-29 (Q1: V only; Q2: world FOV becomes horizontal; agy/OpenCode credits read while assigning). Research: `docs/research/inspect-animation.md` (R1), `docs/research/landing-glass-scroll.md` (R2).
+Status: DONE and deployed 2026-12-01 (T16-T21). APPROVED at H1 2026-11-29 (Q1: V only; Q2: world FOV becomes horizontal; agy/OpenCode credits read while assigning). Research: `docs/research/inspect-animation.md` (R1), `docs/research/landing-glass-scroll.md` (R2).
 
 ## 1. Problem statement (human requests 2026-11-29) and what the code shows
 
