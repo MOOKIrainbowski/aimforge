@@ -22,15 +22,15 @@ workspaces:             # AGENTS.md §1.5 — one per role (migration: existing 
   research:    { id: "", path: "" }      # created on first use: slug aimforge-research
 claude_accounts: { lead: paid (lead only), helper: "abandoned 2026-11-30 (free plan cannot use Claude Code) → Antigravity takes worker-core + fallbacks (human H4)" }
 agents:                 # role → active provider/mode → Paseo agent id → workspace
-  worker-core: { provider: antigravity/claude-opus-4-6-thinking,   mode: auto,  agent: "071e7192-a877-4476-9e94-6b58cb1537e4", workspace: "wks_4862b10164d7a5cd" }   # T20
+  worker-core: { provider: antigravity/gemini-4-hydrogen,   mode: auto,  agent: "9040b249-0890-4b05-a319-3d5d90f8a9d7", workspace: "wks_4862b10164d7a5cd" }   # T20
   worker-a:    { provider: opencode (seaglass-alpha-free), mode: build, agent: "e6e140fc-056f-417e-8951-afb7ba39684b", workspace: "wks_e16766c06be0f29b" }   # T19
   worker-b:    { provider: opencode,                 mode: build, agent: "", workspace: "" }
-  reviewer:    { provider: codex LOW → antigravity/claude-opus-4-6-thinking, mode: auto,  agent: "074bb445-3afd-46d6-9bdc-1d7fc2a44c31", workspace: "wks_6139d130c6a1a1a5" }   # Codex LOW → Sonnet 5.5 (human 2026-11-29); T18 r1 still on Opus (started before)
+  reviewer:    { provider: codex LOW → antigravity/gemini-4-hydrogen, mode: auto,  agent: "cec97b63-79ab-43e5-acba-c824e3da8742", workspace: "wks_6139d130c6a1a1a5" }   # Codex LOW → Sonnet 5.5 (human 2026-11-29); T18 r1 still on Opus (started before)
   research:    { provider: antigravity (gemini-4-hydrogen / claude-opus-4-6-thinking), mode: auto, agent: "c6ba5d0a-b497-4c09-a90d-481771b6a5a4", workspace: "wks_757ba021c5993166" }   # R3; human opened agy 2026-11-29 → back to the default tool
 credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15% (`paseo usage ls --refresh`)
   claude:      { remaining_pct: 32, window: weekly, resets: "2026-12-05 04:59 KST", read_at: "2026-11-30", low: false }   # session 69%   # weekly 36%   # session 83%
   codex:       { remaining_pct: 1,  window: 30-day, resets: "", read_at: "2026-11-29 13:25", low: true }
-  antigravity: { remaining_pct: "", window: "", resets: "", read_at: "", low: true }    # not reported by Paseo; ask the human
+  antigravity: { remaining_pct: "claude models 0 / gemini ok", window: weekly, resets: "2026-12-07 ~17:55 KST", read_at: "2026-11-30 19:05 KST", low: "claude models only" }    # not reported by Paseo; ask the human
   opencode:    { remaining_pct: "", window: "", resets: "", read_at: "", low: false }   # not reported; ask the human
 heartbeat: { id: 2aa05a0e, name: aimforge-lead-resume, cron: "5 * * * * Asia/Seoul", expires: "2026-12-07 00:03 KST", target: lead afdda42c }
 notes: >-
@@ -62,6 +62,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-30 19:05 | T17,T19 | tool switch | agy Claude Opus 4.6 hit its third-party quota (resets in ~7 days); both agents stopped and restarted on agy gemini-4-hydrogen (same provider the human chose). T17: main merged (f1e942d), weapons.js edit uncommitted, resumed
 2026-11-30 | T19 | →IN_REVIEW | reviewer r1 on agy Claude Opus 4.6 in the reviewer role workspace (T19 detached)
 2026-11-30 | T17 | BLOCKED→IN_PROGRESS | handed to worker-core (agy Claude Opus 4.6): merge main, wire v3 names, tests, handoff
 2026-11-30 | - | human decision H4 | free helper account cannot use Claude Code (plans page); worker-core + reviewer/research/worker fallbacks → Antigravity Claude Opus 4.6 (AGENTS.md §1.5). Resuming: T19 review, T17 finish, T20
