@@ -109,6 +109,35 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       return total / (a.length * 255);
     };
 
+    // T17: match tools/blender/build_models.py `unsquash()`. A node scaled
+    // non-uniformly squashes round parts into ovals (pistol2 ships 100/88.9/100
+    // in v1, made uniform at its largest factor in the v3 split); make every
+    // non-cube node's scale uniform at its largest factor before measuring, so
+    // the v1 reference is measured in the same frame as the v3 split. Scaled
+    // cubes (<=8 unique corner positions; e.g. LMG belt box, bipod mount) are
+    // scaled on purpose and stay. Thresholds are unchanged.
+    const unsquash = (root) => {
+      // glTFLoader splits a multi-primitive mesh into a parent node + child
+      // meshes and keeps node scale on the PARENT; check every node, not just
+      // isMesh, and detect a scaled cube by unique corners in its subtree.
+      const isCube = (o) => {
+        const seen = new Set();
+        o.traverse((c) => {
+          if (!c.isMesh || !c.geometry) return;
+          const pos = c.geometry.getAttribute("position");
+          if (!pos) return;
+          for (let i = 0; i < pos.count; i++) seen.add(`${pos.getX(i).toFixed(6)},${pos.getY(i).toFixed(6)},${pos.getZ(i).toFixed(6)}`);
+        });
+        return seen.size <= 8; // scaled cube: non-uniform on purpose, nothing round to squash
+      };
+      root.traverse((o) => {
+        if (o === root || isCube(o)) return;
+        const s = [Math.abs(o.scale.x), Math.abs(o.scale.y), Math.abs(o.scale.z)];
+        const mn = Math.min(...s), mx = Math.max(...s);
+        if (mn > 0 && mx / mn > 1.02) o.scale.setScalar(mx);
+      });
+      root.updateMatrixWorld(true);
+    };
     // Shared raw normaliser: the yaw/length/centre steps of core/weaponAssets.js
     // normalize(), but WITHOUT F4's `viewWidth` outer group. parts.json and the
     // v1/v2 rest-pose comparison are both in that pre-width frame, so both
@@ -118,6 +147,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       const weapon = WEAPONS[id];
       const gltf = await new GLTFLoader().loadAsync(`${location.origin}/${fileName.endsWith("-v3.glb") ? "vendor/models" : "tools/blender/src"}/${fileName}`);
       const root = gltf.scene;
+      unsquash(root); // T17: normalise node scales before measuring (v1 reference + v3 split alike)
       const oriented = new THREE.Group();
       oriented.rotation.y = weapon.modelYaw;
       oriented.add(root);
