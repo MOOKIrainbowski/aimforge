@@ -1,3 +1,58 @@
+# PLAN — "Fixes + Skins v4" (2026-12-01, fourth batch) — PRD
+
+Status: DRAFT, waiting for H1.
+
+## 1. Human reports / requests (2026-12-01) and findings
+| # | Report / request | Finding (lead) |
+|---|------------------|----------------|
+| B1 | Landing "How it works" images do not load | `#how-vis` gets a `<canvas>` (`index.html:468`) but no CSS sizes it: it renders at the default 300×150 in the top-left of a 320 px+ dark panel, so the pinned visual looks empty. The three steps have no picture of their own (PLAN §4.4 asked for one visual per step). |
+| B2 | Handguns (revolver, Viper/pistol2, pistol): fingers and thumb go through the grip | Hand IK wraps fingers once per fit (`core/hands.js`); handgun grips are short/raked, the curl is tuned on rifles. Needs a per-finger penetration check on all three handguns (hip, ADS, reload, inspect). |
+| B3 | Shotgun reload puts shells in a strange place | The `port` anchor is `gunBox.min.y + 0.02` at `gripR.z - 0.16` (`core/reloadAnim.js:307`): the lowest point of the whole gun (stock toe/pump), not the receiver. The hand goes into empty space under the gun, and no shell is visible. A real pump shotgun is loaded through the loading port under the receiver, just ahead of the trigger guard (not the muzzle). |
+| S1 | Skins feel like the same gun recoloured; research Valorant skin features (look, effects, reload/inspect animation, sound, VFX) and rebuild every skin | Today a skin = kitbash parts + recolour (T12) + an `anim` profile. No VFX, no sound, no custom animation. |
+
+## 2. Goals
+- G1 Pinned "How it works" visual fills its panel and changes per step (pick drill → shoot → read numbers), using
+  real captures; no empty box at any width; reduced-motion safe.
+- G2 No finger/thumb vertex inside any handgun grip (≤ 2 % per finger) at hip, ADS, reload phases and inspect;
+  thumb rests on the grip's side, fingers wrap the front strap.
+- G3 Shotgun: the support hand carries a visible shell to the loading port on the receiver underside (anchor measured
+  on the mesh, not the bounding box), shell disappears into it; one shell per cue; pump at the end.
+- G4 Skins v4: each of the 12 skins is a themed "collection piece" with its own silhouette and materials, plus
+  per-skin muzzle flash / tracer colour, a fire + reload sound variant, a signature reload/inspect flourish and an
+  equip effect. Original designs only: Valorant is studied for *what makes a skin feel premium* (tiers, VFX,
+  sound, animation, finisher), never copied (no names, art, models or sounds from it).
+
+## 3. Non-goals
+Kill finishers that change gameplay, paid tiers/shop, new weapons, copying any Riot asset or skin line.
+
+## 4. Design (S1, decided after research R4)
+Skin data grows from `{ model, material, anim }` to `{ model, material, anim, vfx: { flash, tracer, equip }, sound:
+{ fire, reload }, flourish }` in `core/weapons.js`; runtime hooks in viewmodel/tracer/particles/audio read it; models
+rebuilt in Blender (`tools/blender/build_skins.py`, new names `-v4`). Exact schema written by F7 after R4.
+
+## 5. Tasks (resource note: Claude weekly 22 %, Codex LOW to 12-28, Antigravity LOW to 12-06, OpenCode at its free limit)
+| ID | what | tier | tool |
+|----|------|------|------|
+| T22 | B1 landing how-it-works visual | standard | OpenCode, else paid Sonnet |
+| T23 | B2 handgun grips/fingers | core | paid Sonnet (worker-core) |
+| T24 | B3 shotgun loading port + visible shell | core | paid Sonnet (worker-core), after T23 if both need hands.js |
+| R4 | Valorant skin features + premium-skin design patterns (research) | core research | Antigravity after 12-06, else paid Sonnet |
+| F7 | skin v4 schema + runtime hooks (VFX, sound, flourish) | core | worker-core |
+| T25 | 12 skin models v4 (Blender) | core | worker-core / Antigravity |
+| T26 | skin picker shows effects/sound preview | standard | OpenCode |
+Order: T22 ∥ T23 → T24 → (after 12-06 or with budget) R4 → F7 → T25 ∥ T26 → H3.
+
+## 6. Risks
+- R-credit: S1 is large; on Claude alone it would cross the 15 % weekly reserve. Proposal: do B1–B3 now, S1 from
+  12-06 when Antigravity resets (or with the human's OK to spend Claude).
+- R-art: skin looks judged by eye → contact sheets to the human before merge.
+
+## 7. Questions (H1)
+- Q1 Shotgun: load through the loading port under the receiver (real pump-action), not the muzzle — OK?
+- Q2 Skins: start S1 now on paid Claude (uses most of the weekly budget) or after Antigravity resets on 12-06?
+
+---
+
 # PLAN — "Inspect & Glass" update (2026-11-29, third batch) — PRD
 
 Status: DONE and deployed 2026-12-01 (T16-T21). APPROVED at H1 2026-11-29 (Q1: V only; Q2: world FOV becomes horizontal; agy/OpenCode credits read while assigning). Research: `docs/research/inspect-animation.md` (R1), `docs/research/landing-glass-scroll.md` (R2).

@@ -58,6 +58,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-01 | B1-B3,S1 | new | human: landing how-it-works visual empty, handgun fingers through grips, shotgun shells into the wrong place, skins too uniform (Valorant-style research + rebuild). PLAN "Fixes + Skins v4" drafted; waiting H1
 2026-12-01 | - | H3 deploy + cleanup | pushed main 0bd9fcf..d988e5e (T16-T21); Vercel live: rifle-v3/skins v3 200, rifle-v2 404, KeyV in core/main.js; live debug_landing/debug_home/debug_inspect 0 FAIL. Cleanup (human): 4 Paseo worktrees archived, merged branches feat/t15..t21 + reviewer-home deleted, empty Desktop/aimforge-t12 removed, backups kept only 2026-11-29-inspect-glass, generated tools/*.png and lead scratch files removed (kept %TEMP%/af/pz). Open follow-ups: debug_weapons/debug_audio timing flakes; tryFire one shot per frame (T21 follow-up); renderViewmodel try/finally (T16 S-2)
 2026-12-01 | T19 | →MERGED | r2 APPROVE (paid Sonnet; human: reviewer by credit); suite 36/36. Batch complete: T16-T21 merged. H3 approved by the human (push all after T19)
 2026-12-01 | T19 | r2 waits | OpenCode still at its free limit (reviewer start failed at once); T19 r2 needs another reviewer tool (H4)
