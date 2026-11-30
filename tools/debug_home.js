@@ -338,6 +338,55 @@ async function open(page) {
     await auditHomeContrast(`${theme}`);
   }
 
+  // MF-1 (T19-r1): solid fallback under prefers-contrast: more (shares the block
+  // with prefers-reduced-transparency: reduce). Every glass surface — incl.
+  // `.home-mode-grid .mode-card.selected` — is fully opaque (alpha 1), unblurred,
+  // noise `::before` hidden; selected drill card border is `--border-ui`.
+  const SOLID_FALLBACK = `(() => {
+    const norm = (str) => {
+      if (!str || str === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
+      const cvs = document.createElement("canvas"); cvs.width = cvs.height = 1;
+      const cx = cvs.getContext("2d", { willReadFrequently: true });
+      cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = str; cx.fillRect(0, 0, 1, 1);
+      const d = cx.getImageData(0, 0, 1, 1).data; return { r: d[0], g: d[1], b: d[2], a: d[3] / 255 };
+    };
+    const surfaces = [".app-sidebar", ".home-loadout", ".home-mode-grid", ".home-mode-grid .mode-card", ".home-mode-grid .mode-card.selected"];
+    const borderUi = norm(getComputedStyle(document.documentElement).getPropertyValue("--border-ui").trim());
+    const near = (a, b) => Math.abs(a - b) <= 1;
+    return {
+      contrastMore: matchMedia("(prefers-contrast: more)").matches,
+      surfaces: surfaces.map((sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return { sel, missing: true };
+        const s = getComputedStyle(el);
+        const before = getComputedStyle(el, "::before");
+        const bg = norm(s.backgroundColor);
+        const border = norm(s.borderTopColor);
+        const noiseHidden = before.display === "none" || before.content === "none" || before.content === "normal" || before.backgroundImage === "none" || before.opacity === "0";
+        const borderMatchesUi = !!borderUi && border.a >= 1 && near(border.r, borderUi.r) && near(border.g, borderUi.g) && near(border.b, borderUi.b);
+        return { sel, alpha: bg.a, backgroundColor: s.backgroundColor, backdropFilter: s.backdropFilter || s.webkitBackdropFilter || "none", noiseHidden, borderMatchesUi, borderTopColor: s.borderTopColor };
+      }),
+    };
+  })()`;
+
+  await page.emulateMedia({ contrast: "more", reducedMotion: "reduce" }); // reducedMotion kills transitions for a stable read
+  for (const theme of ["dark", "light"]) {
+    await open(page);
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForFunction((t) => document.documentElement.dataset.theme === t, theme, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    const solid = await page.evaluate(SOLID_FALLBACK);
+    check(`prefers-contrast: more (${theme}): prefers-contrast active`, solid.contrastMore);
+    for (const s of solid.surfaces) {
+      check(`prefers-contrast: more (${theme}): ${s.sel} solid (alpha 1, no blur, no noise)`,
+        !s.missing && s.alpha === 1 && s.backdropFilter === "none" && s.noiseHidden, JSON.stringify(s));
+    }
+    const selected = solid.surfaces.find((s) => s.sel === ".home-mode-grid .mode-card.selected");
+    check(`prefers-contrast: more (${theme}): selected drill card border is --border-ui`, !!selected && !selected.missing && selected.borderMatchesUi, JSON.stringify(selected));
+  }
+  await page.emulateMedia({ contrast: "no-preference", reducedMotion: "no-preference" });
+
   // V Inspect controls hint, KO + EN.
   await open(page);
   const inspectEN = await page.evaluate(() => {
