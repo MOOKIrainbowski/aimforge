@@ -305,7 +305,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
 
       // T11: both files go through the same raw normaliser so bounds/pixels
       // describe the split itself, not F4's per-weapon view width.
-      // T10 points weapons.js at the -v2 files, so the v1 source is named here.
+      // T17 points weapons.js at the -v3 files, so the v1 source is named here.
       const v1File = { revolver: "revolver-cc0", breacher: "breacher-cc0" }[id] ?? id;
       const v1 = await loadNormalized(id, `${v1File}.glb`);
       const v1Meshes = [];

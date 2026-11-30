@@ -762,7 +762,7 @@ def run_t3():
     vendor = os.path.join(os.path.dirname(__file__), "..", "..", "vendor", "models")
     calib = {}
     for f in sorted(os.listdir(vendor)):
-        if f.endswith(".glb") and not f.endswith("-v2.glb") and f != "casing.glb":
+        if f.endswith(".glb") and f != "casing.glb":
             reset()
             bpy.ops.import_scene.gltf(filepath=os.path.join(vendor, f))
             calib[f[:-4]] = measure()["modelYaw"]
