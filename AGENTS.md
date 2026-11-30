@@ -80,7 +80,7 @@ prefix and the `role` label (`--label role=<role>`). The role is decided by `lea
 | `worker-core` | `antigravity/claude-opus-4-6-thinking` (§1.5) → no fallback (H4) | `auto` | role worktree `aimforge-worker-core` | only its task `files` + its handoff | NO |
 | `worker-a`  | `opencode` → `antigravity/claude-opus-4-6-thinking` | `build` → `auto` | role worktree `aimforge-worker-a` | only its task `files` + its handoff | NO |
 | `worker-b`  | `opencode` → `antigravity/claude-opus-4-6-thinking` | `build` → `auto` | role worktree `aimforge-worker-b` | only its task `files` + its handoff | NO |
-| `reviewer`  | `codex` → `antigravity/claude-opus-4-6-thinking` (new agent; human 2026-11-30) | `auto-review` → `auto` | role worktree `aimforge-reviewer` (task branch checked out detached by lead; read-only) | only `docs/reviews/**` at repo_root; test files only for a TEST step (§3.4) | NO |
+| `reviewer`  | any tool with credit, §1.5 order: `codex` → `antigravity` → `opencode` → paid `claude/claude-sonnet-5-5` (new agent each round; human 2026-12-01) | `auto-review` → `auto` | role worktree `aimforge-reviewer` (task branch checked out detached by lead; read-only) | only `docs/reviews/**` at repo_root; test files only for a TEST step (§3.4) | NO |
 | `research`  | `antigravity` → `codex` → `antigravity/claude-opus-4-6-thinking` (new agent) | `auto` → `auto-review` → `auto` | role worktree `aimforge-research` (detached main, read-only) | only `docs/research/**` | NO |
 
 Modes are Paseo mode ids (`paseo provider ls`). Lead MUST pass `--mode` explicitly: Paseo's default for
@@ -160,6 +160,11 @@ far from their reserve, lead assigns by `tier` (column in `docs/TASKS.md`):
   the review request and prefer Codex for core reviews whenever Codex is not LOW.
 - Credits: Paseo does not report Antigravity quota; lead asks the human once per session (`/usage` in agy). A usage-limit
   error from agy = LOW → H4. Lead LOW → checkpoint and H4 as before.
+
+**Reviewer = whichever tool has credit (human 2026-12-01; pre-approved, no H4 needed for this switch).** For every
+review round lead picks the first tool in this order that is not LOW (§1.3) at that moment: `codex` (auto-review) →
+`antigravity` (any model with quota, mode auto) → `opencode` (build) → paid `claude/claude-sonnet-5-5` (auto, a fresh agent,
+never lead's session). Prefer a vendor different from the implementer when two are available. Record the pick in the Log.
 
 **One workspace per role, not per task.** Each role has one long-lived Paseo workspace, recorded in
 `## Runtime` → `workspaces`:

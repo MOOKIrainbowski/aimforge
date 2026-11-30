@@ -160,6 +160,8 @@ AID=$(paseo run --no-wait -q --workspace "$WID" --title "worker-a-$ID" \
   TASKS.md. Not running and no STATUS line → `paseo logs "$AID"` before doing anything else.
 
 ### 4.3 Provision reviewer and research (fresh agent per request)
+> aimforge (AGENTS.md §1.5, human 2026-12-01): pick the reviewer tool per round from the credit order codex → antigravity →
+> opencode → paid claude-sonnet-5-5; no H4 for that pick.
 > aimforge (§1.5): reviewer runs in the `reviewer` role workspace (lead first: `git -C <reviewer worktree> switch --detach $BR`,
 > WORKTREE header = that path); research runs in the `research` role workspace (lead first: `switch --detach main`).
 > The worker need not stay idle during a review. Former Claude fallbacks run on Antigravity (§1.5).
