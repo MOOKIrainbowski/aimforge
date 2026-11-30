@@ -63,6 +63,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-01 | T19 | r2 waits | OpenCode still at its free limit (reviewer start failed at once); T19 r2 needs another reviewer tool (H4)
 2026-12-01 | T17 | →MERGED | r2 APPROVE (paid Sonnet); merge suite 35/36 (debug_audio flake, 3/3 on rerun). Follow-up: debug_audio and debug_weapons have load/timing flakes
 2026-12-01 | T17 | →IN_REVIEW | r1 fix DONE (paid Sonnet): debug_reload writes a real 12x4 close-up contact sheet (lead looked: no split or see-through part); clean; r2 paid Sonnet
 2026-11-30 | T17 | IN_REVIEW→CHANGES_REQUESTED→IN_PROGRESS | r1 (paid Sonnet) MF-1: no visual 12x4 reload contact sheet (debug_reload png shows menus); worker-core (paid Sonnet) takes the fix (worker-b OpenCode out of quota)
