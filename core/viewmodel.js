@@ -2,9 +2,10 @@ import * as THREE from "three";
 import { getWeapon } from "./weapons.js";
 import { loadWeaponModel } from "./weaponAssets.js";
 import { Hands } from "./hands.js";
-import { ReloadRig } from "./reloadAnim.js";
+import { ReloadRig, inspectSec } from "./reloadAnim.js";
 
 const EQUIP_SEC = 0.35;
+const INSPECT_FADE_SEC = 0.15;
 
 // T16: the gun and arms are drawn by their own camera with this fixed
 // vertical FOV (core/main.js renders the world, clears depth, then this).
@@ -123,13 +124,6 @@ export class Viewmodel {
     // T9: arms hang from the camera and reach the gun by IK (core/hands.js).
     this.hands = new Hands(this.camera);
     this.equipT = 0;
-    if (typeof window !== "undefined") {
-      window.addEventListener("keydown", (e) => {
-        // F inspects, only while actually in the range (pointer locked).
-        if (e.code === "KeyF" && !e.repeat && document.pointerLockElement && this.reloadT === null) this.hands.inspect();
-      });
-    }
-
     // A light that travels with the weapon so it's always lit consistently
     // regardless of which way the camera is facing. The range's own lights
     // are aimed at the range, not at the player's face, and the models'
@@ -162,6 +156,9 @@ export class Viewmodel {
     // frame by main.js from the WeaponRuntime.
     this.actionT = null;
     this.reloadT = null;
+    // Inspect cancel: the sampled progress is played back to 0 over INSPECT_FADE_SEC.
+    this.inspectFadeT = 0;
+    this.inspectFadeFrom = 0;
 
     this._muzzleLocal = new THREE.Vector3();
     this._ejectLocal = new THREE.Vector3();
@@ -175,6 +172,8 @@ export class Viewmodel {
   async setWeapon(id, skin = this.skin) {
     this.weapon = getWeapon(id);
     this.skin = skin ?? null;
+    this.cancelInspect(true);
+    this.hands.inspectSec = inspectSec(this.weapon);
     const token = ++this.loadToken;
     const [model] = await Promise.all([loadWeaponModel(this.weapon.id, this.skin), this.hands.setWeapon(this.weapon)]);
     if (token !== this.loadToken) return;
@@ -218,12 +217,35 @@ export class Viewmodel {
   }
 
   setAimed(aimed) {
+    if (aimed) this.cancelInspect();
     this.aimed = aimed;
+  }
+
+  // V: starts the inspect only when idle (not reloading, cycling, equipping or aimed).
+  startInspect() {
+    const idle = this.rig && this.reloadT === null && this.actionT === null && this.equipT === 0 && !this.aimed && this.aimT < 0.01;
+    if (!idle || this.hands.inspectT !== null || this.inspectFadeT > 0) return false;
+    this.hands.inspect();
+    return true;
+  }
+
+  // A shot, ADS, a reload, a bolt/pump cycle, pointer-lock loss: blend out over
+  // INSPECT_FADE_SEC. A weapon switch drops it at once.
+  cancelInspect(instant = false) {
+    const t = this.hands.inspectT;
+    if (instant) this.inspectFadeT = 0;
+    if (t === null) return;
+    this.hands.cancelInspect();
+    if (!instant) {
+      this.inspectFadeT = INSPECT_FADE_SEC;
+      this.inspectFadeFrom = t;
+    }
   }
 
   // Called on every shot. Displacements come from the weapon's own `kick`
   // block, so a shotgun heaves and an SMG chatters off the same code.
   kick() {
+    this.cancelInspect();
     const k = this.weapon.kick;
     this.recoilBack.impulse(k.back);
     this.recoilRise.impulse(k.rise);
@@ -242,10 +264,12 @@ export class Viewmodel {
 
   // 0..1 bolt/pump progress, or null when the action isn't running.
   setActionProgress(t) {
+    if (t !== null) this.cancelInspect();
     this.actionT = t;
   }
 
   setReloadProgress(t) {
+    if (t !== null) this.cancelInspect();
     this.reloadT = t;
     this.hands.setReloadProgress(t);
   }
@@ -314,12 +338,24 @@ export class Viewmodel {
     // A reload plays the weapon's own choreography (core/reloadAnim.js): the
     // gun's extra pose, its parts and the support hand's path.
     let reload = null;
+    let insp = null;
+    // V: the inspect choreography, or its blend-out after a cancel (the sampled
+    // progress played back toward 0). A reload or bolt cycle takes the parts
+    // and the hands; the fading inspect then only adds its gun pose.
+    let ip = this.hands.update(dt);
+    if (ip === null && this.inspectFadeT > 0) {
+      this.inspectFadeT = Math.max(0, this.inspectFadeT - dt);
+      ip = this.inspectFadeFrom * (this.inspectFadeT / INSPECT_FADE_SEC);
+    }
     if (this.rig) {
-      this.rig.rest();
+      const busy = this.reloadT !== null || this.actionT !== null;
+      if (ip !== null) insp = this.rig.inspect(ip);
+      if (busy || !insp) this.rig.rest();
       if (this.reloadT !== null) reload = this.rig.reload(this.reloadT);
       else if (this.actionT !== null) this.rig.action(this.actionT);
     }
     const gun = reload?.gun ?? { tilt: 0, roll: 0, yaw: 0, dx: 0, dy: 0, dz: 0 };
+    const ig = insp?.gun ?? { tilt: 0, roll: 0, yaw: 0, dx: 0, dy: 0, dz: 0 };
     const actionDip = this.actionT === null ? 0 : Math.sin(this.actionT * Math.PI) * 0.05;
     const actionRoll = this.actionT === null ? 0 : Math.sin(this.actionT * Math.PI) * 0.28;
     // The skin's animation profile (core/hands.js) shapes these, so each skin
@@ -330,13 +366,10 @@ export class Viewmodel {
     // deeper, so scale the sideways/vertical moves to keep the same on-screen
     // travel (T15).
     const reach = Math.abs(depth) / 0.95;
-    const reloadDip = -gun.dy * prof.dip * reach;
-    const reloadRoll = gun.roll * prof.roll;
-    const reloadYaw = gun.yaw + reloadWave * prof.yaw;
+    const reloadDip = -(gun.dy + ig.dy) * prof.dip * reach;
+    const reloadRoll = (gun.roll + ig.roll) * prof.roll;
+    const reloadYaw = gun.yaw + reloadWave * prof.yaw + ig.yaw * (1 + prof.yaw);
     const actionTilt = this.actionT === null ? 0 : Math.sin(this.actionT * Math.PI) * prof.tilt;
-    // F: turn the gun to show its side, then bring it back.
-    const inspect = this.hands.update(dt);
-    const inspectWave = inspect === null ? 0 : Math.sin(inspect * Math.PI);
     // Equip: the new weapon comes up from below the frame.
     this.equipT = Math.max(0, this.equipT - dt / EQUIP_SEC);
     const equipDip = this.equipT * this.equipT * 0.35;
@@ -345,17 +378,18 @@ export class Viewmodel {
     // fades out as the weapon comes up: the aimed height is derived from the
     // scope lens and must not be nudged out from under it.
     const hipY = HIP_GRIP_Y - grip.y * len + (this.weapon.viewOffsetY ?? 0);
-    const x = HIP_X * (1 - this.aimT) + gun.dx * reach;
+    const x = HIP_X * (1 - this.aimT) + (gun.dx + ig.dx) * reach;
     const y = hipY + (aimY - hipY) * this.aimT + sway + this.recoilRise.value - actionDip - reloadDip - equipDip;
 
     this.group.position.set(x * fovScale, y * fovScale, depth - this.recoilBack.value + gun.dz);
     this.group.rotation.set(
-      this.recoilPitch.value + actionTilt + gun.tilt + inspectWave * 0.25,
-      reloadYaw + inspectWave * 0.9,
-      this.recoilRoll.value + actionRoll + reloadRoll + inspectWave * 0.35
+      this.recoilPitch.value + actionTilt + gun.tilt + ig.tilt,
+      reloadYaw,
+      this.recoilRoll.value + actionRoll + reloadRoll
     );
 
     this.holder.scale.setScalar(this.weapon.viewLength * fovScale);
-    this.hands.pose(fovScale, reload ? { L: reload.left, ...(reload.right ? { R: reload.right } : {}) } : null, dt);
+    const hand = reload ?? insp;
+    this.hands.pose(fovScale, hand ? { L: hand.left, ...(hand.right ? { R: hand.right } : {}) } : null, dt);
   }
 }
