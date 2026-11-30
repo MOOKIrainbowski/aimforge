@@ -20,13 +20,13 @@ workspaces:             # AGENTS.md §1.5 — one per role (migration: existing 
   worker-b:    { id: "", path: "" }      # created on first use: slug aimforge-worker-b
   reviewer:    { id: "", path: "" }      # created on first use: slug aimforge-reviewer
   research:    { id: "", path: "" }      # created on first use: slug aimforge-research
-claude_accounts: { lead: paid default config, helper: "CLAUDE_CONFIG_DIR=C:/Users/hanse/.claude-helper (free Google account, Sonnet 5.5) — LOGIN FAILED 2026-11-30: config dir absent; human saw "Your account is on hold" → helper unavailable" }
+claude_accounts: { lead: paid (lead only), helper: "abandoned 2026-11-30 (free plan cannot use Claude Code) → Antigravity takes worker-core + fallbacks (human H4)" }
 agents:                 # role → active provider/mode → Paseo agent id → workspace
-  worker-core: { provider: claude/claude-sonnet-5-5 @helper,   mode: auto,  agent: "", workspace: "wks_4862b10164d7a5cd" }   # T20
+  worker-core: { provider: antigravity/claude-opus-4-6-thinking,   mode: auto,  agent: "", workspace: "wks_4862b10164d7a5cd" }   # T20
   worker-a:    { provider: opencode (seaglass-alpha-free), mode: build, agent: "e6e140fc-056f-417e-8951-afb7ba39684b", workspace: "wks_e16766c06be0f29b" }   # T19
   worker-b:    { provider: opencode,                 mode: build, agent: "", workspace: "" }
-  reviewer:    { provider: claude/claude-sonnet-5-5 @helper, mode: auto,  agent: "59d827ac-c6b6-4297-8870-c649687285e3", workspace: "wks_6139d130c6a1a1a5" }   # Codex LOW → Sonnet 5.5 (human 2026-11-29); T18 r1 still on Opus (started before)
-  research:    { provider: antigravity (gemini-4-hydrogen) → claude-sonnet-5-5 @helper, mode: auto, agent: "c6ba5d0a-b497-4c09-a90d-481771b6a5a4", workspace: "wks_757ba021c5993166" }   # R3; human opened agy 2026-11-29 → back to the default tool
+  reviewer:    { provider: codex LOW → antigravity/claude-opus-4-6-thinking, mode: auto,  agent: "59d827ac-c6b6-4297-8870-c649687285e3", workspace: "wks_6139d130c6a1a1a5" }   # Codex LOW → Sonnet 5.5 (human 2026-11-29); T18 r1 still on Opus (started before)
+  research:    { provider: antigravity (gemini-4-hydrogen / claude-opus-4-6-thinking), mode: auto, agent: "c6ba5d0a-b497-4c09-a90d-481771b6a5a4", workspace: "wks_757ba021c5993166" }   # R3; human opened agy 2026-11-29 → back to the default tool
 credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15% (`paseo usage ls --refresh`)
   claude:      { remaining_pct: 32, window: weekly, resets: "2026-12-05 04:59 KST", read_at: "2026-11-30", low: false }   # session 69%   # weekly 36%   # session 83%
   codex:       { remaining_pct: 1,  window: 30-day, resets: "", read_at: "2026-11-29 13:25", low: true }
@@ -62,6 +62,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-11-30 | - | human decision H4 | free helper account cannot use Claude Code (plans page); worker-core + reviewer/research/worker fallbacks → Antigravity Claude Opus 4.6 (AGENTS.md §1.5). Resuming: T19 review, T17 finish, T20
 2026-11-30 | T19 | →IMPL_DONE | STATUS DONE (OpenCode); suite 33/33 per worker; review waits: Codex LOW, helper account unavailable
 2026-11-30 | - | helper login failed | ~/.claude-helper missing; account on hold. T17/T20 (worker-core) and every review wait (H4). Auto-resume heartbeat added (ORCHESTRATOR §7.1)
 2026-11-29 | - | human decision | paid Claude = lead only; all other Claude roles = Sonnet 5.5 on a second free account (CLAUDE_CONFIG_DIR helper); one Paseo workspace per role (AGENTS.md §1.5). T17 → worker-core (worktree adopted as worker-core home), T20 queued behind it; T20 workspace wks_4862b10164d7a5cd to archive (clean)

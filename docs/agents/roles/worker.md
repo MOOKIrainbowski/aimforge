@@ -1,6 +1,6 @@
 # Role card: worker (`worker-core` — Claude Code Opus; `worker-a`, `worker-b` — OpenCode, fallback Claude Code Sonnet)
 
-aimforge (AGENTS.md §1.5): `worker-core` = Claude Code Sonnet 5.5 on the helper account. Your `WORKTREE` is your role
+aimforge (AGENTS.md §1.5): `worker-core` = Antigravity (Claude Opus 4.6). Your `WORKTREE` is your role
 worktree; lead has already switched it to your task branch. Never switch branches yourself.
 
 Mission: implement ONE task from the task board inside your own git worktree, prove it works, hand it off.

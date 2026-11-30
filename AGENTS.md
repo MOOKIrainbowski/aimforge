@@ -77,11 +77,11 @@ prefix and the `role` label (`--label role=<role>`). The role is decided by `lea
 | role name   | Paseo `--provider` → fallback order (§1.2) | `--mode` | workspace (cwd) | may write | uses `paseo` |
 |-------------|--------------------------------------------|----------|-----------------|-----------|--------------|
 | `lead`      | `claude` (Opus, account `claude-lead` = paid, §1.5), started by the human in the Paseo app | human's choice | lead workspace (repo_root) | code + shared files | YES (only one) |
-| `worker-core` | `claude/claude-sonnet-5-5` on account `claude-helper` (§1.5) → no fallback (H4) | `auto` | role worktree `aimforge-worker-core` | only its task `files` + its handoff | NO |
-| `worker-a`  | `opencode` → `claude/claude-sonnet-5-5` (`claude-helper`) | `build` → `auto` | role worktree `aimforge-worker-a` | only its task `files` + its handoff | NO |
-| `worker-b`  | `opencode` → `claude/claude-sonnet-5-5` (`claude-helper`) | `build` → `auto` | role worktree `aimforge-worker-b` | only its task `files` + its handoff | NO |
-| `reviewer`  | `codex` → `claude/claude-sonnet-5-5` (`claude-helper`, new session; human 2026-11-29) | `auto-review` → `auto` | role worktree `aimforge-reviewer` (task branch checked out detached by lead; read-only) | only `docs/reviews/**` at repo_root; test files only for a TEST step (§3.4) | NO |
-| `research`  | `antigravity` → `codex` → `claude/claude-sonnet-5-5` (`claude-helper`, new session) | `auto` → `auto-review` → `auto` | role worktree `aimforge-research` (detached main, read-only) | only `docs/research/**` | NO |
+| `worker-core` | `antigravity/claude-opus-4-6-thinking` (§1.5) → no fallback (H4) | `auto` | role worktree `aimforge-worker-core` | only its task `files` + its handoff | NO |
+| `worker-a`  | `opencode` → `antigravity/claude-opus-4-6-thinking` | `build` → `auto` | role worktree `aimforge-worker-a` | only its task `files` + its handoff | NO |
+| `worker-b`  | `opencode` → `antigravity/claude-opus-4-6-thinking` | `build` → `auto` | role worktree `aimforge-worker-b` | only its task `files` + its handoff | NO |
+| `reviewer`  | `codex` → `antigravity/claude-opus-4-6-thinking` (new agent; human 2026-11-30) | `auto-review` → `auto` | role worktree `aimforge-reviewer` (task branch checked out detached by lead; read-only) | only `docs/reviews/**` at repo_root; test files only for a TEST step (§3.4) | NO |
+| `research`  | `antigravity` → `codex` → `antigravity/claude-opus-4-6-thinking` (new agent) | `auto` → `auto-review` → `auto` | role worktree `aimforge-research` (detached main, read-only) | only `docs/research/**` | NO |
 
 Modes are Paseo mode ids (`paseo provider ls`). Lead MUST pass `--mode` explicitly: Paseo's default for
 `antigravity` is `full-access` (no prompts), which is forbidden without the human's explicit yes, as are
@@ -147,24 +147,19 @@ far from their reserve, lead assigns by `tier` (column in `docs/TASKS.md`):
 - Research: routine lookups → `antigravity`; research that decides a `core` design → a separate Claude Code research agent.
 
 
-### 1.5 Accounts and role workspaces (human decision 2026-11-29; overrides §1–§1.4 and ORCHESTRATOR where they differ)
-**Two Claude accounts.**
-- `claude-lead` = the paid account (default Claude config). It runs ONLY `lead`. Lead implements no task itself
-  (no own worktree work); it plans, provisions, dispatches, integrates and talks to the human.
-- `claude-helper` = a second, free Google account logged into Claude Code with its own config directory
-  `C:/Users/hanse/.claude-helper`. Every Claude role other than lead runs on it with **Sonnet 5.5**: start those
-  agents with `--provider claude/claude-sonnet-5-5 --mode auto --env CLAUDE_CONFIG_DIR=C:/Users/hanse/.claude-helper`.
-  It takes: `worker-core` (all `core` tasks), the `worker-a/b` fallback, the `reviewer` fallback, the `research`
-  fallback. Codex, OpenCode and Antigravity keep their roles and fallback order as above.
-- One-time setup by the human (lead cannot log in for them): in Git Bash
-  `CLAUDE_CONFIG_DIR=C:/Users/hanse/.claude-helper claude` → `/login` with the free Google account → `/exit`.
-  Until lead has seen one helper agent answer (and `paseo usage ls --refresh` or the human's `/usage` reading for that
-  account), the helper counts as unavailable: Claude roles wait (no fallback onto `claude-lead`, H4).
-- Credits: the 15% rule (§1.3) applies to each account separately. Helper LOW → H4 (its roles wait or switch tool);
-  lead LOW → checkpoint and H4 as before.
-- UNVERIFIED (2026-11-29): whether Paseo's claude provider honours `CLAUDE_CONFIG_DIR` from `--env`, and whether a
-  free Claude plan may use Claude Code at all. Lead verifies with the first helper agent (`/status` output names
-  the account) and records the result in `docs/TASKS.md` → `## Runtime`.
+### 1.5 Accounts and role workspaces (human decisions 2026-11-29/30; overrides §1–§1.4 and ORCHESTRATOR where they differ)
+**Paid Claude = lead only; every other former Claude role runs on Antigravity.**
+- The paid Claude account runs ONLY `lead`. Lead implements no task itself; it plans, provisions, dispatches,
+  integrates and talks to the human.
+- History: a free second Claude account (`claude-helper`) was tried on 2026-11-30 and failed: a free plan cannot use
+  Claude Code (login stops at the plans page). Human decision (H4, 2026-11-30): use Antigravity instead.
+- `worker-core` (all `core` tasks), the `worker-a/b` fallback, the `reviewer` fallback and the `research` default/fallback
+  run on Antigravity with Claude Opus 4.6: `--provider antigravity/claude-opus-4-6-thinking --mode auto`
+  (never `full-access`). Codex and OpenCode keep their roles.
+- Independence: a reviewer on agy/Claude Opus 4.6 reviewing agy/Claude Opus 4.6 work is the same model family; note it in
+  the review request and prefer Codex for core reviews whenever Codex is not LOW.
+- Credits: Paseo does not report Antigravity quota; lead asks the human once per session (`/usage` in agy). A usage-limit
+  error from agy = LOW → H4. Lead LOW → checkpoint and H4 as before.
 
 **One workspace per role, not per task.** Each role has one long-lived Paseo workspace, recorded in
 `## Runtime` → `workspaces`:

@@ -1,4 +1,4 @@
-# Role card: reviewer — Codex CLI (fallback: Claude Code Sonnet 5.5 on the helper account, separate session)
+# Role card: reviewer — Codex CLI (fallback: Antigravity (Claude Opus 4.6), separate session)
 
 aimforge (AGENTS.md §1.5): `WORKTREE` is the reviewer role worktree; lead has checked the task branch out there
 (detached) before your request. Run every check there; you still never switch branches yourself.
