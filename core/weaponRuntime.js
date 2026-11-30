@@ -90,7 +90,14 @@ export class WeaponRuntime {
       this.bloomAt = now;
     }
 
-    this.nextShotAt = now + this.nextIntervalMs(now);
+    // Schedule from the previous due time, not the frame time, so the frame
+    // of lateness is carried instead of lost (T21: 29 vs ~41 SMG shots in
+    // 2.6 s at low fps). Only while less than one interval late: after a
+    // pause or an idle gap the clock restarts at `now`, so there is no
+    // catch-up burst.
+    const interval = this.nextIntervalMs(now);
+    const due = this.nextShotAt;
+    this.nextShotAt = (due > 0 && now - due < interval ? due : now) + interval;
     this.lastShotAt = now;
     if (hasManualAction(this.weapon)) {
       this.cycleUntil = now + this.weapon.cycleMs;
