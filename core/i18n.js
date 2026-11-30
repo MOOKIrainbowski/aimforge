@@ -298,6 +298,8 @@ const STRINGS = {
     "start.adsHint": "aim",
     "start.rmb": "RMB",
     "start.weaponHint": "weapons",
+    "controls.inspect": "Inspect",
+    "home.controls": "Controls",
 
     // Suggestion box
     "nav.suggestions": "Suggestion Box",
@@ -633,6 +635,8 @@ const STRINGS = {
     "start.adsHint": "\uc815\ubc00\uc870\uc900",
     "start.rmb": "\uc6b0\ud074\ub9ad",
     "start.weaponHint": "\ubb34\uae30 \uad50\uccb4",
+    "controls.inspect": "\uc810\uac80",
+    "home.controls": "\uc870\uc791 \ud0a4",
 
     // Suggestion box
     "nav.suggestions": "\uac74\uc758\ud568",
