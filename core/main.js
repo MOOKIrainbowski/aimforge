@@ -514,6 +514,7 @@ document.getElementById("admin-back").addEventListener("click", () => {
 refreshAdminBadge();
 
 function handleLockChange(locked) {
+  if (!locked) viewmodel.cancelInspect();
   crosshair.classList.toggle("hidden", !locked);
   // The click-to-start prompt only applies before a drill's first lock;
   // once a drill is running, a lost lock shows the pause overlay instead.
@@ -653,6 +654,12 @@ canvas.addEventListener("mouseup", (e) => {
 window.addEventListener("keydown", (e) => {
   if (e.code === "KeyR") {
     if (appState === "PLAYING" && controls.locked) tryReload(performance.now());
+    return;
+  }
+  // V inspects the weapon, only inside the range (pointer locked) and only when
+  // idle; fire, ADS, reload, a switch or losing the lock cancels it (T20).
+  if (e.code === "KeyV" && !e.repeat) {
+    if (appState === "PLAYING" && controls.locked) viewmodel.startInspect();
     return;
   }
   // B toggles the picker, and works from the pause screen and the start

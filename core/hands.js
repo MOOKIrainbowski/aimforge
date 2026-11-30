@@ -35,8 +35,6 @@ export const ANIM_PROFILES = {
 };
 export const ANIM_PROFILE_IDS = Object.keys(ANIM_PROFILES);
 
-const INSPECT_SEC = 1.6;
-
 // Rig size in the viewmodel's space. Guns are drawn at 3.0 units per real
 // metre (weapons.js viewLength; an AK is 2.64), so at 3.75 the rig's hand is
 // ~0.57 units ≈ 0.19 m — arms and guns share one scale (T15, T16).
@@ -151,6 +149,7 @@ export class Hands {
     this.profile = "standard";
     this.params = ANIM_PROFILES.standard;
     this.inspectT = null;
+    this.inspectSec = 2.6; // per weapon, set by the viewmodel (reloadAnim.js inspectSec)
     this.reloadT = null;
     this.grip = null; // per-weapon contacts in holder space, from fit()
     this.hidden = false;
@@ -468,10 +467,14 @@ export class Hands {
     if (this.inspectT === null) this.inspectT = 0;
   }
 
+  cancelInspect() {
+    this.inspectT = null;
+  }
+
   // Seconds-based inspect progress 0..1, or null when not inspecting.
   update(dt) {
     if (this.inspectT === null) return null;
-    this.inspectT += dt / INSPECT_SEC;
+    this.inspectT += dt / this.inspectSec;
     if (this.inspectT >= 1) this.inspectT = null;
     return this.inspectT;
   }

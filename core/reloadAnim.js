@@ -183,6 +183,56 @@ const BOX = {
 
 export const RELOAD_KINDS = { mag: MAG, boltMag: BOLT_MAG, tube: TUBE, breakOpen: BREAK, revolver: REVOLVER, box: BOX };
 
+// Inspect (T20, PLAN §4.3, R1): the same machinery as a reload, played on V.
+// Five phases on t 0..1: lift (0-.15) → right side held (.15-.40) → left side
+// (.40-.65) → a per-kind check (.60-.85) → settle with a little overshoot.
+// The gun's turns are shared; only the check differs per reload kind.
+const INSPECT_GUN = {
+  tilt: [[0, 0], [0.15, 0.15], [0.55, 0.12], [0.72, 0.22], [0.85, 0.08], [1, 0]],
+  roll: [[0, 0], [0.15, -0.1], [0.3, -0.5], [0.4, -0.5], [0.52, 0.7], [0.65, 0.7], [0.85, 0.05], [0.93, -0.05], [1, 0]],
+  yaw: [[0, 0], [0.15, 0], [0.3, -0.6], [0.4, -0.6], [0.52, 0.4], [0.65, 0.4], [0.85, 0], [1, 0]],
+  dx: [[0, 0], [0.15, -0.1], [0.85, -0.1], [1, 0]],
+  dy: [[0, 0], [0.15, 0.12], [0.85, 0.12], [1, 0]],
+};
+const GRIP_ONLY = [[0, "grip"], [1, "grip"]];
+const inspectKind = (k) => ({ gun: INSPECT_GUN, left: GRIP_ONLY, ...k });
+const INSPECT_KINDS = {
+  // Press-check: the slide on a pistol, a tug at the charging handle otherwise.
+  mag: inspectKind({
+    parts: { slide: { move: [[0, [0, 0, 0]], [0.7, [0, 0, 0]], [0.76, [0, 0, 0.04]], [0.82, [0, 0, 0]]] } },
+    left: [[0, "grip"], [0.58, "grip"], [0.64, "rack", "down"], [0.7, "rack", "down"], [0.76, "rack", "down", [0, 0, 0.04]], [0.82, "rack", "down"], [0.9, "grip"], [1, "grip"]],
+  }),
+  // Bolt lifted and closed again, worked by the strong hand.
+  boltMag: inspectKind({
+    parts: { bolt: { turnZ: [[0, 0], [0.6, 0], [0.66, -1.0], [0.78, -1.0], [0.84, 0]], move: [[0, [0, 0, 0]], [0.66, [0, 0, 0]], [0.72, [0, 0, 0.1]], [0.78, [0, 0, 0]]] } },
+    right: [[0, "grip"], [0.56, "grip"], [0.62, "bolt", "pinch"], [0.84, "bolt", "pinch"], [0.9, "grip"], [1, "grip"]],
+  }),
+  // Pump short-stroke; the support grip rides the pump.
+  tube: inspectKind({ parts: { pump: { move: [[0, [0, 0, 0]], [0.62, [0, 0, 0]], [0.7, [0, 0, 0.04]], [0.78, [0, 0, 0]]] } } }),
+  // Barrels cracked open and shut.
+  breakOpen: inspectKind({
+    parts: { barrels: { turnX: [[0, 0], [0.6, 0], [0.7, -0.25], [0.78, -0.25], [0.85, 0]] } },
+    left: [[0, "grip"], [0.56, "grip"], [0.62, "barrels", "down"], [0.8, "barrels", "down"], [0.88, "grip"], [1, "grip"]],
+  }),
+  // Cylinder swung partway out, then spun shut (a full turn lands on rest).
+  revolver: inspectKind({
+    parts: { cylinder: { turnZ: [[0, 0], [0.6, 0], [0.68, 0.5], [0.72, 0.5], [0.84, 2 * Math.PI]] } },
+    left: [[0, "grip"], [0.56, "grip"], [0.62, "cylinder", "right"], [0.82, "cylinder", "right"], [0.9, "grip"], [1, "grip"]],
+  }),
+  // Top cover lifted a little.
+  box: inspectKind({
+    parts: { cover: { turnX: [[0, 0], [0.6, 0], [0.7, 0.35], [0.78, 0.35], [0.86, 0]] } },
+    left: [[0, "grip"], [0.56, "grip"], [0.62, "cover", "up"], [0.8, "cover", "up"], [0.9, "grip"], [1, "grip"]],
+  }),
+};
+
+// Seconds per inspect, one table (R1: tuning starts, UNVERIFIED against the reference games).
+const INSPECT_SEC = {
+  pistol: 2.0, pistol2: 2.0, revolver: 2.2, smg: 2.6, smg2: 2.6, carbine: 2.6, rifle: 2.6, rifle2: 2.6,
+  shotgun: 2.8, breacher: 2.8, sniper: 3.0, lmg: 3.2,
+};
+export const inspectSec = (weapon) => INSPECT_SEC[weapon?.id] ?? 2.6;
+
 // The foley timeline for a weapon's reload: [[t 0..1, cue name], ...].
 export function reloadCues(weapon) {
   return (RELOAD_KINDS[weapon?.reload?.kind] ?? MAG).cues;
@@ -211,6 +261,7 @@ export class ReloadRig {
   constructor(weapon, gunMesh, holder, grip) {
     this.weapon = weapon;
     this.kind = RELOAD_KINDS[weapon.reload?.kind] ?? MAG;
+    this.inspectKind = INSPECT_KINDS[weapon.reload?.kind] ?? INSPECT_KINDS.mag;
     this.holder = holder;
     this.grip = grip;
     holder.updateWorldMatrix(true, true);
@@ -305,7 +356,15 @@ export class ReloadRig {
   // Poses the parts for reload progress t and returns the gun's extra pose
   // and the support hand's target: { gun, left: { contact, normal, fingers, curl } }.
   reload(t) {
-    const k = this.kind;
+    return this.pose(this.kind, t);
+  }
+
+  // The inspect choreography at progress t (same return shape as reload()).
+  inspect(t) {
+    return this.pose(this.inspectKind, t);
+  }
+
+  pose(k, t) {
     for (const [name, tracks] of Object.entries(k.parts ?? {})) {
       const part = this.parts[name];
       if (!part) continue;
