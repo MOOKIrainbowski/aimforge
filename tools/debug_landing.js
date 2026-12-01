@@ -331,6 +331,98 @@ async function auditContrast(page, label) {
     await context.close();
   }
 
+  // T22 (B1): pinned "how it works" visual — fills .how-pin .vis at 1440 + 375 (no 300x150 default),
+  // a distinct visual per step driven by the active step (CSS scroll-driven, @supports guarded),
+  // reduced-motion / no-support fallback shows all, every step visual loads.
+  console.log("\n8. T22 pinned how-it-works visual");
+  const HOW_PROBE = `(() => {
+    const vis = document.querySelector(".how-pin .vis");
+    const layers = [...document.querySelectorAll(".how-pin .vis .how-layer")];
+    const rect = (el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, top: r.top, left: r.left }; };
+    return {
+      visRect: vis ? rect(vis) : null,
+      pinRect: document.querySelector(".how-pin") ? rect(document.querySelector(".how-pin")) : null,
+      layerCount: layers.length,
+      layers: layers.map((l) => {
+        const img = l.querySelector("img");
+        const ir = img ? img.getBoundingClientRect() : null;
+        const cs = getComputedStyle(l);
+        return {
+          step: l.getAttribute("data-step"),
+          opacity: parseFloat(cs.opacity),
+          display: cs.display,
+          visibility: cs.visibility,
+          rect: rect(l),
+          imgSrc: img ? img.getAttribute("src") : null,
+          imgLoaded: !!(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0),
+          imgNatural: img ? [img.naturalWidth, img.naturalHeight] : null,
+          imgRect: ir ? { w: ir.width, h: ir.height, top: ir.top, left: ir.left } : null,
+        };
+      }),
+      canvasInside: !!document.querySelector(".how-pin canvas"),
+    };
+  })()`;
+  async function probeHow(browser, width, reducedMotion) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion });
+    const page = await context.newPage();
+    await page.goto(`${ORIGIN}/index.html`, { waitUntil: "load" });
+    await page.waitForTimeout(300);
+    const out = { width, reducedMotion };
+    // scroll-driven mode: center each step in turn and read opacities
+    out.perStep = [];
+    for (let n = 0; n < 3; n++) {
+      await page.evaluate((i) => document.querySelectorAll(".step")[i].scrollIntoView({ block: "center" }), n);
+      await page.waitForTimeout(200);
+      out.perStep.push(await page.evaluate(HOW_PROBE));
+    }
+    // measure size at the last scroll position (section fully scrolled)
+    out.probe = await page.evaluate(HOW_PROBE);
+    await context.close();
+    return out;
+  }
+
+  for (const width of [1440, 375]) {
+    const p = await probeHow(browser, width, "no-preference");
+    const vis = p.probe.visRect;
+    const label = `[T22 ${width}px]`;
+    check(`${label} .how-pin .vis has real size (not 300x150 default)`, !!vis && vis.w > 100 && vis.h >= 300 && !(vis.w === 300 && vis.h === 150), vis ? `${vis.w.toFixed(0)}x${vis.h.toFixed(0)}` : "missing");
+    check(`${label} no canvas inside pinned visual`, p.probe.canvasInside === false);
+    check(`${label} three distinct step visuals`, p.probe.layerCount === 3 && new Set(p.probe.layers.map((l) => l.imgSrc)).size === 3 && p.probe.layers.map((l) => l.step).join(",") === "1,2,3", `layers=${p.probe.layerCount}`);
+    check(`${label} every step visual loads`, p.probe.layers.length === 3 && p.probe.layers.every((l) => l.imgLoaded && l.imgNatural[0] > 0 && l.imgNatural[1] > 0), p.probe.layers.map((l) => `${l.step}:${l.imgLoaded}`).join(","));
+    // visual fills .how-pin .vis (at a scroll-driven position)
+    const last = p.probe;
+    const active = last.layers.filter((l) => l.opacity > 0.5);
+    const fillTarget = active[0] || last.layers[0];
+    if (vis && fillTarget && fillTarget.imgRect) {
+      const dw = Math.abs(fillTarget.imgRect.w - (vis.w - 2)); // 1px border each side
+      const dh = Math.abs(fillTarget.imgRect.h - (vis.h - 2));
+      const dt = Math.abs(fillTarget.imgRect.top - (vis.top + 1));
+      check(`${label} visual fills .how-pin .vis`, dw <= 3 && dh <= 3 && dt <= 3, `img=${fillTarget.imgRect.w.toFixed(0)}x${fillTarget.imgRect.h.toFixed(0)}@${fillTarget.imgRect.top.toFixed(0)} vis=${vis.w.toFixed(0)}x${vis.h.toFixed(0)}@${vis.top.toFixed(0)}`);
+    } else check(`${label} visual fills .how-pin .vis`, false, "no active visual");
+    // scroll-driven: distinct visual per step, active layer driven by the active step
+    p.perStep.forEach((snap, i) => {
+      const act = snap.layers.filter((l) => l.opacity > 0.5).map((l) => l.step);
+      const self = snap.layers[i];
+      check(`${label} step ${i + 1} active -> its visual shown, others hidden`, self && self.opacity > 0.5 && snap.layers.filter((l) => l.opacity > 0.5).length === 1, `active=[${act.join(",")}]`);
+    });
+  }
+
+  // reduced-motion fallback: scroll-driven swap off, every visual shown
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await page.goto(`${ORIGIN}/index.html`, { waitUntil: "load" });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => document.getElementById("how").scrollIntoView());
+    await page.waitForTimeout(200);
+    const snap = await page.evaluate(HOW_PROBE);
+    check("[T22 reduced-motion] fallback shows all step visuals", snap.layerCount === 3 && snap.layers.every((l) => l.opacity === 1 && l.display !== "none" && l.visibility !== "hidden"), snap.layers.map((l) => `${l.step}:${l.opacity}`).join(","));
+    check("[T22 reduced-motion] every step visual loads", snap.layers.every((l) => l.imgLoaded));
+    const vis = snap.visRect;
+    check("[T22 reduced-motion] .how-pin .vis still has real size", !!vis && vis.w > 100 && vis.h >= 300, vis ? `${vis.w.toFixed(0)}x${vis.h.toFixed(0)}` : "missing");
+    await context.close();
+  }
+
   console.log(`\nPage errors: 0`);
   console.log(failures === 0 ? "All checks passed." : `${failures} check(s) FAILED.`);
   await browser.close();
