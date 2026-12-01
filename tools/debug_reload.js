@@ -158,6 +158,64 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
     }, { wid: id, phases: SHEET_PHASES }));
   }
 
+  // T24 (B3): the tube kind loads through a port on the receiver's underside, with a visible shell.
+  console.log("\n2. Pump shotgun: shells go into the loading port");
+  const tubeIds = await page.evaluate(async () => {
+    const { WEAPONS } = await import(new URL("../core/weapons.js", location.href).href);
+    return Object.values(WEAPONS).filter((w) => w.reload?.kind === "tube").map((w) => w.id);
+  });
+  for (const id of tubeIds) {
+    const r = await page.evaluate(async (wid) => {
+      const THREE = await import("three");
+      const { reloadCues } = await import(new URL("../core/reloadAnim.js", location.href).href);
+      const { viewmodel: vm } = window.__aimonsiteDebug;
+      await vm.setWeapon(wid, null);
+      await vm.hands.ready;
+      vm.setReloadProgress(null);
+      for (let i = 0; i < 40; i++) vm.update(1 / 30);
+      const rig = vm.rig;
+      const inv = vm.holder.matrixWorld.clone().invert();
+      // Independent measure: nearest vertex of a non-pump mesh to the port point.
+      let nearest = Infinity;
+      const box = new THREE.Box3();
+      const v = new THREE.Vector3();
+      vm.currentMesh.updateWorldMatrix(true, true);
+      vm.currentMesh.traverse((o) => {
+        if (!o.isMesh) return;
+        const pos = o.geometry.attributes.position;
+        const m = o.matrixWorld.clone().premultiply(inv);
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(m);
+          box.expandByPoint(v);
+          if (!rig._inPart(o) && Math.abs(v.x) < 0.03) nearest = Math.min(nearest, Math.abs(v.y - rig.portPoint.y) + Math.max(0, Math.abs(v.z - rig.portPoint.z) - 0.04)); // a receiver vertex at the port height within the port band
+        }
+      });
+      const cues = reloadCues(vm.weapon).filter((c) => c[1] === "shell").map((c) => c[0]);
+      const shell = rig.shell;
+      let windows = 0, was = false, outside = 0, atCue = 0, afterCue = 0;
+      const grown = box.clone().expandByScalar(0.03);
+      for (let t = 0.001; t < 1; t += 0.002) {
+        vm.setReloadProgress(t);
+        vm.update(0);
+        if (shell.visible && !was) windows++;
+        was = shell.visible;
+        if (shell.visible && !grown.containsPoint(shell.position)) outside++;
+      }
+      for (const c of cues) {
+        vm.setReloadProgress(c); vm.update(0); if (shell.visible) atCue++;
+        vm.setReloadProgress(c + 0.03); vm.update(0); if (!shell.visible) afterCue++;
+      }
+      vm.setReloadProgress(null);
+      vm.update(0);
+      return { port: rig.portPoint.toArray(), minY: box.min.y, nearest, cues: cues.length, windows, outside, atCue, afterCue, restHidden: !shell.visible };
+    }, id);
+    check(`${id}: port anchor sits on the receiver mesh, not the bbox bottom`, r.nearest < 0.01 && r.port[1] > r.minY + 0.05, `port y ${r.port[1].toFixed(3)}, bbox min ${r.minY.toFixed(3)}, mesh gap ${r.nearest.toFixed(4)}`);
+    check(`${id}: one visible shell per shell cue`, r.cues > 0 && r.windows === r.cues, `${r.windows} windows / ${r.cues} cues`);
+    check(`${id}: shell is in hand at each cue and gone inside the port after it`, r.atCue === r.cues && r.afterCue === r.cues);
+    check(`${id}: shell never leaves the gun's bounds`, r.outside === 0, `${r.outside} samples outside`);
+    check(`${id}: shell hidden when not reloading`, r.restHidden);
+  }
+
   // Contact sheet: 12 weapons (rows) x 4 reload phases (columns).
   const sheet = await browser.newPage({ viewport: { width: 420 * SHEET_PHASES.length, height: 300 * rows.length } });
   await sheet.setContent(`<body style="margin:0;background:#000">${rows.map((u) => `<img style="display:block" src="${u}">`).join("")}</body>`);
