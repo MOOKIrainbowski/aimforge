@@ -1,6 +1,6 @@
 # PLAN — "Fixes + Skins v4" (2026-12-01, fourth batch) — PRD
 
-Status: DRAFT, waiting for H1.
+Status: APPROVED at H1 2026-12-02 (human: do everything now on the Claude reserve; shotgun loads like a real pump-action).
 
 ## 1. Human reports / requests (2026-12-01) and findings
 | # | Report / request | Finding (lead) |
