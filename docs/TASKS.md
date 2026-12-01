@@ -28,7 +28,7 @@ agents:                 # role → active provider/mode → Paseo agent id → w
   reviewer:    { provider: paid claude/claude-sonnet-5-5 (core) | opencode (standard) — human H4 2026-11-30, mode: auto,  agent: "", workspace: "wks_6139d130c6a1a1a5" }   # Codex LOW → Sonnet 5.5 (human 2026-11-29); T18 r1 still on Opus (started before)
   research:    { provider: antigravity (gemini-4-hydrogen / claude-opus-4-6-thinking), mode: auto, agent: "", workspace: "wks_757ba021c5993166" }   # R3; human opened agy 2026-11-29 → back to the default tool
 credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15% (`paseo usage ls --refresh`)
-  claude:      { remaining_pct: 29, window: weekly, resets: "2026-12-05 04:59 KST", read_at: "2026-11-30 20:05 KST", low: false }   # session 59%   # session 69%   # weekly 36%   # session 83%
+  claude:      { remaining_pct: 4, window: session, resets: "see Log", read_at: "2026-12-02", low: true }   # weekly 10%; human approved reserve use 2026-12-02   # session 59%   # session 69%   # weekly 36%   # session 83%
   codex:       { remaining_pct: 1,  window: 30-day, resets: "", read_at: "2026-11-29 13:25", low: true }
   antigravity: { remaining_pct: 0, window: individual weekly, resets: "2026-12-06 13:38 KST", read_at: "2026-11-30 19:38 KST", low: true }   # Claude models AND Gemini exhausted    # not reported by Paseo; ask the human
   opencode:    { remaining_pct: 0, window: free usage, resets: "unknown", read_at: "2026-11-30", low: true }   # "Free usage limit reached"   # not reported; ask the human
@@ -68,6 +68,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-02 | - | CHECKPOINT Claude session 4% / weekly 10% | in flight: T22 (OpenCode, running suite), T23 worker-core (paid Sonnet, tuning finger fits), T24 r1 reviewer (paid Sonnet, waiting on its own background suite). Next on resume: T24 verdict → merge; T23/T22 STATUS → review (by credit) → merge; then T25 skins (R4 answered). Heartbeat resumes when the session resets
 2026-12-02 | T24 | →IN_REVIEW | DONE; scope ok, clean; reviewer by credit = paid Sonnet (codex/agy LOW, OpenCode busy with T22)
 2026-12-02 | R4 | →ANSWERED | 4 tiers, data-driven skin {tier,vfx,sound,flourish}, procedural VFX/audio, -v4 Blender kits; feeds T25
 2026-12-02 | T22,T23,T24,R4 | →IN_PROGRESS | snapshot backups/2026-12-02-fixes-skins; T22 OpenCode (worker-a), T23 worker-core + T24 worker-b on paid Sonnet 5.5 (agy LOW to 12-06), R4 research on paid Sonnet; agents 9178299f / 1f82084e / 9b42e487 / 8fe249c3
