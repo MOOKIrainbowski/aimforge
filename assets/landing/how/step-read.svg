@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" role="img" aria-label="Read your numbers">
+  <defs>
+    <style>
+      .t { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: #f2f4f8; }
+      .m { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8f97a8; }
+      .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #f2f4f8; font-weight: 600; }
+    </style>
+  </defs>
+  <!-- panel title -->
+  <text class="m" x="32" y="52" font-size="14" letter-spacing="2">STEP 03</text>
+  <text class="t" x="32" y="88" font-size="30" font-weight="600">Read your numbers</text>
+  <text class="m" x="32" y="116" font-size="14">Score, accuracy, per-shot times, coach.</text>
+
+  <!-- big score card -->
+  <rect x="32" y="144" width="280" height="120" rx="14" fill="#1a1d24" stroke="rgba(255,255,255,0.10)" stroke-width="1.5"/>
+  <text class="m" x="56" y="176" font-size="13">SCORE</text>
+  <text class="num" x="56" y="236" font-size="56">8,742</text>
+  <text class="m" x="200" y="236" font-size="13">pts</text>
+
+  <!-- accuracy card -->
+  <rect x="328" y="144" width="280" height="120" rx="14" fill="#1a1d24" stroke="rgba(255,255,255,0.10)" stroke-width="1.5"/>
+  <text class="m" x="352" y="176" font-size="13">ACCURACY</text>
+  <text class="num" x="352" y="236" font-size="56">94<tspan font-size="28">%</tspan></text>
+  <circle cx="570" cy="204" r="22" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="5"/>
+  <circle cx="570" cy="204" r="22" fill="none" stroke="#4f8ef7" stroke-width="5" stroke-linecap="round"
+          stroke-dasharray="124" stroke-dashoffset="8" transform="rotate(-90 570 204)"/>
+
+  <!-- per-shot time bars -->
+  <g>
+    <text class="m" x="32" y="304" font-size="13">PER-SHOT TIME</text>
+    <g fill="#4f8ef7">
+      <rect x="32"  y="320" width="28" height="46" rx="3"/>
+      <rect x="68"  y="334" width="28" height="32" rx="3"/>
+      <rect x="104" y="312" width="28" height="54" rx="3"/>
+      <rect x="140" y="328" width="28" height="38" rx="3"/>
+      <rect x="176" y="318" width="28" height="48" rx="3"/>
+      <rect x="212" y="336" width="28" height="30" rx="3"/>
+      <rect x="248" y="322" width="28" height="44" rx="3"/>
+    </g>
+    <line x1="32" y1="368" x2="276" y2="368" stroke="rgba(255,255,255,0.10)" stroke-width="1.5"/>
+  </g>
+
+  <!-- coach note -->
+  <rect x="328" y="288" width="280" height="84" rx="14" fill="rgba(79,142,247,0.12)" stroke="rgba(79,142,247,0.5)" stroke-width="1.5"/>
+  <text class="t" x="352" y="318" font-size="16" font-weight="600">Coach</text>
+  <text class="m" x="352" y="342" font-size="13">Lead the target a touch.</text>
+  <text class="m" x="352" y="362" font-size="13">Shave 40 ms off first shots.</text>
+</svg>
