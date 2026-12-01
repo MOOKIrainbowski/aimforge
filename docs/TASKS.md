@@ -62,12 +62,13 @@ notes: >-
 | ID | question | state (OPEN/ANSWERED/BLOCKED) | report | asked_for |
 |----|----------|-------------------------------|--------|-----------|
 | R1 | FPS weapon inspect design + procedural build here | ANSWERED | docs/research/inspect-animation.md | T20 |
-| R4 | Premium FPS weapon-skin design (Valorant as reference): what makes skins feel distinct (silhouette, VFX, sound, animation, tiers) and a 12-skin original concept sheet for this repo | OPEN | docs/research/skins-v4.md | T25 |
+| R4 | Premium FPS weapon-skin design (Valorant as reference): what makes skins feel distinct (silhouette, VFX, sound, animation, tiers) and a 12-skin original concept sheet for this repo | ANSWERED | docs/research/skins-v4.md | T25 |
 | R3 | Home/launcher patterns of aim trainers for the glass home (T19) | ANSWERED | docs/research/home-launcher-patterns.md | T19 |
 | R2 | Glassmorphism recipe + CSS scroll-driven animation + landing sections/theme | ANSWERED | docs/research/landing-glass-scroll.md | T18, T19 |
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-02 | R4 | →ANSWERED | 4 tiers, data-driven skin {tier,vfx,sound,flourish}, procedural VFX/audio, -v4 Blender kits; feeds T25
 2026-12-02 | T22,T23,T24,R4 | →IN_PROGRESS | snapshot backups/2026-12-02-fixes-skins; T22 OpenCode (worker-a), T23 worker-core + T24 worker-b on paid Sonnet 5.5 (agy LOW to 12-06), R4 research on paid Sonnet; agents 9178299f / 1f82084e / 9b42e487 / 8fe249c3
 2026-12-02 | T22-T25,R4 | H1 approved | human: run the whole plan now using the Claude reserve; shotgun = real pump-action loading port. Claude weekly 14% (reserve in use, human OK)
 2026-12-01 | B1-B3,S1 | new | human: landing how-it-works visual empty, handgun fingers through grips, shotgun shells into the wrong place, skins too uniform (Valorant-style research + rebuild). PLAN "Fixes + Skins v4" drafted; waiting H1
