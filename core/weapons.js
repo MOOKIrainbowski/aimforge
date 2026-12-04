@@ -446,7 +446,7 @@ export const WEAPONS = {
     viewOffsetY: 0.11,
     viewWidth: 1,
     reload: { kind: "mag" },
-    grips: { right: { kind: "trigger", y: -0.06, z: 0.37, rake: 10, yaw: -10, gap: 0.012 }, left: { kind: "side", y: -0.12, z: 0.38, rake: 10 } },
+    grips: { right: { kind: "trigger", y: -0.06, z: 0.37, rake: 10, yaw: 0, roll: 30, gap: 0.085 }, left: { kind: "side", y: -0.12, z: 0.38, rake: 10, roll: -30, gap: 0.04 } }, // T23: handgun hands (yaw 0, rolled) keep fingers/thumb off the frame
     fireMode: "semi",
     rpm: 420,
     pellets: 1,
@@ -491,7 +491,7 @@ export const WEAPONS = {
     viewOffsetY: 0.24,
     viewWidth: 1,
     reload: { kind: "revolver" },
-    grips: { right: { kind: "trigger", y: -0.09, z: 0.4, rake: 10, yaw: -10 }, left: { kind: "side", y: -0.16, z: 0.42, rake: 10 } },
+    grips: { right: { kind: "trigger", y: -0.09, z: 0.4, rake: 10, yaw: 0, roll: 30, gap: 0.055 }, left: { kind: "side", y: -0.16, z: 0.42, rake: 10, roll: -30, gap: 0.04 } }, // T23
     fireMode: "semi",
     rpm: 190,
     pellets: 1,
@@ -535,7 +535,7 @@ export const WEAPONS = {
     viewOffsetY: 0.11,
     viewWidth: 1,
     reload: { kind: "mag" },
-    grips: { right: { kind: "trigger", y: -0.08, z: 0.31, rake: 10, yaw: -10 }, left: { kind: "side", y: -0.24, z: 0.33, rake: 10, gap: 0.012 } },
+    grips: { right: { kind: "trigger", y: -0.08, z: 0.31, rake: 10, yaw: 0, roll: 20, gap: 0.07 }, left: { kind: "side", y: -0.24, z: 0.33, rake: 10, roll: -30, gap: 0.07 } }, // T23 (the magazine is wider than the grip: bigger gap)
     fireMode: "burst",
     burst: { count: 3, intervalMs: 60 },
     spinUpMs: 0,
