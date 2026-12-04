@@ -332,15 +332,19 @@ async function auditContrast(page, label) {
   }
 
   // T22 (B1): pinned "how it works" visual — fills .how-pin .vis at 1440 + 375 (no 300x150 default),
-  // a distinct visual per step driven by the active step (CSS scroll-driven, @supports guarded),
-  // reduced-motion / no-support fallback shows all, every step visual loads.
+  // a distinct visual per step driven by the active step (CSS scroll-driven, @supports guarded,
+  // desktop only; below 901px all three are stacked statically), reduced-motion fallback shows all,
+  // every step visual loads.
   console.log("\n8. T22 pinned how-it-works visual");
   const HOW_PROBE = `(() => {
     const vis = document.querySelector(".how-pin .vis");
     const layers = [...document.querySelectorAll(".how-pin .vis .how-layer")];
-    const rect = (el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, top: r.top, left: r.left }; };
+    const rect = (el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, top: r.top, left: r.left, bottom: r.bottom }; };
+    const visRect = vis ? rect(vis) : null;
     return {
-      visRect: vis ? rect(vis) : null,
+      vh: innerHeight,
+      visRect,
+      visInViewport: !!visRect && visRect.top >= -1 && visRect.bottom <= innerHeight + 1,
       pinRect: document.querySelector(".how-pin") ? rect(document.querySelector(".how-pin")) : null,
       layerCount: layers.length,
       layers: layers.map((l) => {
@@ -375,36 +379,47 @@ async function auditContrast(page, label) {
       await page.waitForTimeout(200);
       out.perStep.push(await page.evaluate(HOW_PROBE));
     }
-    // measure size at the last scroll position (section fully scrolled)
-    out.probe = await page.evaluate(HOW_PROBE);
+    // size/fill at a scroll position where the visual itself is on screen
+    await page.evaluate(() => document.querySelector(".how-pin .vis").scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(200);
+    out.visProbe = await page.evaluate(HOW_PROBE);
     await context.close();
     return out;
   }
 
   for (const width of [1440, 375]) {
     const p = await probeHow(browser, width, "no-preference");
-    const vis = p.probe.visRect;
+    const vis = p.visProbe.visRect;
     const label = `[T22 ${width}px]`;
     check(`${label} .how-pin .vis has real size (not 300x150 default)`, !!vis && vis.w > 100 && vis.h >= 300 && !(vis.w === 300 && vis.h === 150), vis ? `${vis.w.toFixed(0)}x${vis.h.toFixed(0)}` : "missing");
-    check(`${label} no canvas inside pinned visual`, p.probe.canvasInside === false);
-    check(`${label} three distinct step visuals`, p.probe.layerCount === 3 && new Set(p.probe.layers.map((l) => l.imgSrc)).size === 3 && p.probe.layers.map((l) => l.step).join(",") === "1,2,3", `layers=${p.probe.layerCount}`);
-    check(`${label} every step visual loads`, p.probe.layers.length === 3 && p.probe.layers.every((l) => l.imgLoaded && l.imgNatural[0] > 0 && l.imgNatural[1] > 0), p.probe.layers.map((l) => `${l.step}:${l.imgLoaded}`).join(","));
-    // visual fills .how-pin .vis (at a scroll-driven position)
-    const last = p.probe;
-    const active = last.layers.filter((l) => l.opacity > 0.5);
-    const fillTarget = active[0] || last.layers[0];
-    if (vis && fillTarget && fillTarget.imgRect) {
-      const dw = Math.abs(fillTarget.imgRect.w - (vis.w - 2)); // 1px border each side
-      const dh = Math.abs(fillTarget.imgRect.h - (vis.h - 2));
-      const dt = Math.abs(fillTarget.imgRect.top - (vis.top + 1));
-      check(`${label} visual fills .how-pin .vis`, dw <= 3 && dh <= 3 && dt <= 3, `img=${fillTarget.imgRect.w.toFixed(0)}x${fillTarget.imgRect.h.toFixed(0)}@${fillTarget.imgRect.top.toFixed(0)} vis=${vis.w.toFixed(0)}x${vis.h.toFixed(0)}@${vis.top.toFixed(0)}`);
-    } else check(`${label} visual fills .how-pin .vis`, false, "no active visual");
-    // scroll-driven: distinct visual per step, active layer driven by the active step
-    p.perStep.forEach((snap, i) => {
-      const act = snap.layers.filter((l) => l.opacity > 0.5).map((l) => l.step);
-      const self = snap.layers[i];
-      check(`${label} step ${i + 1} active -> its visual shown, others hidden`, self && self.opacity > 0.5 && snap.layers.filter((l) => l.opacity > 0.5).length === 1, `active=[${act.join(",")}]`);
-    });
+    check(`${label} no canvas inside pinned visual`, p.visProbe.canvasInside === false);
+    check(`${label} three distinct step visuals`, p.visProbe.layerCount === 3 && new Set(p.visProbe.layers.map((l) => l.imgSrc)).size === 3 && p.visProbe.layers.map((l) => l.step).join(",") === "1,2,3", `layers=${p.visProbe.layerCount}`);
+    check(`${label} every step visual loads`, p.visProbe.layers.length === 3 && p.visProbe.layers.every((l) => l.imgLoaded && l.imgNatural[0] > 0 && l.imgNatural[1] > 0), p.visProbe.layers.map((l) => `${l.step}:${l.imgLoaded}`).join(","));
+    if (width > 900) {
+      // scroll-driven at desktop: only the active step's layer is visible, and the pinned visual is on screen
+      p.perStep.forEach((snap, i) => {
+        const self = snap.layers[i];
+        const others = snap.layers.filter((_, j) => j !== i);
+        const shown = snap.layers.filter((l) => l.opacity > 0.05).map((l) => l.step);
+        check(`${label} step ${i + 1} active -> only its visual shown`, self && self.opacity > 0.5 && others.every((l) => l.opacity < 0.05), `shown=[${shown.join(",")}] opacity=[${snap.layers.map((l) => l.opacity.toFixed(2)).join(",")}]`);
+        check(`${label} step ${i + 1} visual pinned inside viewport`, snap.visInViewport, `vis top=${snap.visRect.top.toFixed(0)} bottom=${snap.visRect.bottom.toFixed(0)} vh=${snap.vh}`);
+      });
+      // visual fills .how-pin .vis (at a scroll-driven position)
+      const active = p.visProbe.layers.filter((l) => l.opacity > 0.5);
+      const fillTarget = active[0] || p.visProbe.layers[0];
+      if (vis && fillTarget && fillTarget.imgRect) {
+        const dw = Math.abs(fillTarget.imgRect.w - (vis.w - 2)); // 1px border each side
+        const dh = Math.abs(fillTarget.imgRect.h - (vis.h - 2));
+        const dt = Math.abs(fillTarget.imgRect.top - (vis.top + 1));
+        check(`${label} visual fills .how-pin .vis`, dw <= 3 && dh <= 3 && dt <= 3, `img=${fillTarget.imgRect.w.toFixed(0)}x${fillTarget.imgRect.h.toFixed(0)}@${fillTarget.imgRect.top.toFixed(0)} vis=${vis.w.toFixed(0)}x${vis.h.toFixed(0)}@${vis.top.toFixed(0)}`);
+      } else check(`${label} visual fills .how-pin .vis`, false, "no active visual");
+    } else {
+      // below 901px .how-pin is static, so there is no scroll-driven swap: all three visuals are shown
+      check(`${label} mobile fallback shows all step visuals`, p.visProbe.layers.every((l) => l.opacity === 1 && l.display !== "none" && l.visibility !== "hidden"), p.visProbe.layers.map((l) => `${l.step}:${l.opacity}`).join(","));
+      check(`${label} mobile fallback visual is on screen`, p.visProbe.visInViewport, `vis top=${p.visProbe.visRect.top.toFixed(0)} bottom=${p.visProbe.visRect.bottom.toFixed(0)} vh=${p.visProbe.vh}`);
+      const stacked = p.visProbe.layers.reduce((a, l) => a + l.rect.h, 0) + 4 * (p.visProbe.layerCount - 1); // 4px grid gap
+      check(`${label} stacked layers fill .how-pin .vis`, p.visProbe.layers.every((l) => Math.abs(l.rect.w - (vis.w - 2)) <= 3) && Math.abs(stacked - (vis.h - 2)) <= 3, `layers=${p.visProbe.layers.map((l) => `${l.rect.w.toFixed(0)}x${l.rect.h.toFixed(0)}`).join(",")} vis=${vis.w.toFixed(0)}x${vis.h.toFixed(0)}`);
+    }
   }
 
   // reduced-motion fallback: scroll-driven swap off, every visual shown
@@ -420,6 +435,7 @@ async function auditContrast(page, label) {
     check("[T22 reduced-motion] every step visual loads", snap.layers.every((l) => l.imgLoaded));
     const vis = snap.visRect;
     check("[T22 reduced-motion] .how-pin .vis still has real size", !!vis && vis.w > 100 && vis.h >= 300, vis ? `${vis.w.toFixed(0)}x${vis.h.toFixed(0)}` : "missing");
+    check("[T22 reduced-motion] .how-pin .vis is on screen", snap.visInViewport, `top=${snap.visRect.top.toFixed(0)} bottom=${snap.visRect.bottom.toFixed(0)} vh=${snap.vh}`);
     await context.close();
   }
 
