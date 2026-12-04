@@ -167,7 +167,13 @@
     .how-head h2 { font-size: 28px; }
     .how-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
     .how-pin { position: sticky; top: 96px; min-height: 320px; }
-    .how-pin .vis { min-height: 320px; border-radius: var(--r-m); background: var(--bg-range); overflow: hidden; position: relative; border: 1px solid var(--border); }
+    /* T22 (B1): pinned visual always has a real size; the per-step art fills it; never the 300x150 canvas default. */
+    .how-pin .vis { width: 100%; min-height: 320px; border-radius: var(--r-m); background: #0b0d11; overflow: hidden; position: relative; border: 1px solid var(--border); }
+    /* T22 (B1): three per-step visuals. Default (no scroll-driven CSS / reduced motion): every layer visible in a 3-row grid. */
+    .how-pin .vis { display: grid; grid-template-rows: repeat(3, 1fr); gap: 4px; }
+    .how-layer { display: block; min-width: 0; min-height: 0; border-radius: calc(var(--r-m) - 4px); overflow: hidden; background: #0b0d11; position: relative; }
+    /* absolute so the image never stretches the 1fr fallback rows: the 3-row grid stays inside 320px */
+    .how-layer img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
     .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
     /* solid step cards (not blurred): keeps blurred-surface count low; active step marked by opacity */
     .step { padding: 18px 20px; background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: var(--r-l); }
@@ -235,6 +241,27 @@
         .step { view-timeline-name: --step; animation: step-in linear both; animation-timeline: --step; animation-range: cover 0% cover 100%; }
         @keyframes step-in { 0% { opacity: .45; transform: translateX(16px); } 40% { opacity: 1; transform: translateX(0); } 60% { opacity: 1; transform: translateX(0); } 100% { opacity: .45; transform: translateX(-8px); } }
 
+        /* T22 (B1): pinned visual follows the active step. Distinct per-step layer; opacity only.
+           view-timeline names stay distinct per step so each layer tracks its own .step.
+           Desktop only: below 901px .how-pin is static (index.html mobile block), so the swap would
+           happen off-screen; there the 3-row fallback shows all three visuals instead. */
+        @media (min-width: 901px) {
+          .steps .step:nth-child(1) { view-timeline-name: --step, --step-1; }
+          .steps .step:nth-child(2) { view-timeline-name: --step, --step-2; }
+          .steps .step:nth-child(3) { view-timeline-name: --step, --step-3; }
+          /* named view-timelines are scoped to their element; bring --step-N into scope for the sibling pinned visual */
+          .how-grid { timeline-scope: --step-1, --step-2, --step-3; }
+          .how-pin .vis { display: block; }
+          .how-layer { position: absolute; inset: 0; opacity: 0; animation: how-layer linear both; animation-range: cover 0% cover 100%; }
+          .how-layer[data-step="1"] { animation-timeline: --step-1; }
+          .how-layer[data-step="2"] { animation-timeline: --step-2; }
+          .how-layer[data-step="3"] { animation-timeline: --step-3; }
+          /* one centered step is ~50% of its cover range and its neighbours sit at ~9%/91%:
+             0 before 30% and after 70% means only the active step's layer is ever visible
+             when a step is centered (no cross-fade ghosts of neighbouring steps). */
+          @keyframes how-layer { 0% { opacity: 0; } 30% { opacity: 0; } 50% { opacity: 1; } 70% { opacity: 0; } 100% { opacity: 0; } }
+        }
+
         /* weapon showcase: vertical scroll -> horizontal pan + slight rotation/scale; clip (not scroll container) so view() binds to page */
         .track { overflow: clip; }
         .weapon-track { animation: pan linear both; animation-timeline: --showcase; animation-range: cover 0% cover 100%; }
@@ -253,6 +280,10 @@
       .hero { grid-template-columns: 1fr; padding-block: 28px; }
       .how-grid { grid-template-columns: 1fr; }
       .how-pin { position: static; }
+      /* T22 (B1): with the pin static the per-step swap cannot be seen, so show all three
+         step visuals stacked at their natural aspect ratio (the no-scroll-driven fallback). */
+      .how-pin .vis { grid-template-rows: repeat(3, auto); }
+      .how-layer { aspect-ratio: 640 / 400; max-height: 220px; }
       .bento { grid-template-columns: 1fr 1fr; }
       .big, .wide { grid-column: 1 / -1; grid-row: auto; }
     }
@@ -317,7 +348,11 @@
       </div>
       <div class="how-grid">
         <div class="how-pin" aria-hidden="true">
-          <div class="vis" id="how-vis"></div>
+          <div class="vis" id="how-vis">
+            <span class="how-layer" data-step="1"><img src="assets/landing/how/step-pick.svg" width="640" height="400" alt="" decoding="async" /></span>
+            <span class="how-layer" data-step="2"><img src="assets/landing/how/step-shoot.svg" width="640" height="400" alt="" decoding="async" /></span>
+            <span class="how-layer" data-step="3"><img src="assets/landing/how/step-read.svg" width="640" height="400" alt="" decoding="async" /></span>
+          </div>
         </div>
         <ol class="steps">
           <li class="step">
@@ -464,10 +499,6 @@
     ];
     const drillCanvases = DRILLS.map(() => modes.appendChild(document.createElement("canvas")));
 
-    // Sticky "how it works" pinned visual: same range renderer, one pinned canvas.
-    const howVis = document.getElementById("how-vis");
-    const howCanvas = howVis.appendChild(document.createElement("canvas"));
-
     // The hero range: a perspective floor, three targets and a crosshair
     // flicking between them. 2D canvas on purpose: no three.js download on
     // the landing page (Lighthouse budget, D1 §5).
@@ -520,13 +551,11 @@
     }
     const hero = document.getElementById("hero");
     const HERO = { cross: true, targets: [[.32, .36, .045], [.58, .28, .045], [.74, .48, .045]] };
-    const HOW = { cross: true, targets: [[.3, .4, .08], [.6, .32, .08], [.5, .58, .08]] };
     let t0 = null;
     function frame(now) {
       if (t0 === null) t0 = now;
       const t = Math.max(0, (now - t0) / 1000);
       drawRange(hero, t, HERO, true);
-      drawRange(howCanvas, t, HOW, true);
       drillCanvases.forEach((c, i) => drawRange(c, t, DRILLS[i], false));
       if (!still) requestAnimationFrame(frame);
     }

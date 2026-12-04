@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" role="img" aria-label="Shoot">
+  <defs>
+    <style>
+      .t { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: #f2f4f8; }
+      .m { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8f97a8; }
+    </style>
+  </defs>
+  <!-- panel title -->
+  <text class="m" x="32" y="52" font-size="14" letter-spacing="2">STEP 02</text>
+  <text class="t" x="32" y="88" font-size="30" font-weight="600">Shoot</text>
+  <text class="m" x="32" y="116" font-size="14">Twelve weapons, real recoil, no install.</text>
+
+  <!-- range floor -->
+  <g stroke="rgba(255,255,255,0.06)" stroke-width="1" fill="none">
+    <!-- horizon -->
+    <line x1="0" y1="250" x2="640" y2="250"/>
+    <!-- perspective grid -->
+    <line x1="320" y1="250" x2="0" y2="400"/>
+    <line x1="320" y1="250" x2="160" y2="400"/>
+    <line x1="320" y1="250" x2="320" y2="400"/>
+    <line x1="320" y1="250" x2="480" y2="400"/>
+    <line x1="320" y1="250" x2="640" y2="400"/>
+    <line x1="60" y1="320" x2="580" y2="320"/>
+    <line x1="20" y1="370" x2="620" y2="370"/>
+  </g>
+
+  <!-- target on the range -->
+  <g transform="translate(430 236)">
+    <circle cx="0" cy="0" r="34" fill="rgba(255,122,69,0.14)" stroke="#ff7a45" stroke-width="3"/>
+    <circle cx="0" cy="0" r="18" fill="rgba(255,122,69,0.22)" stroke="#ff7a45" stroke-width="2"/>
+    <circle cx="0" cy="0" r="5" fill="#ff7a45"/>
+  </g>
+
+  <!-- shot tracer from muzzle to target -->
+  <line x1="250" y1="352" x2="430" y2="236" stroke="#ff7a45" stroke-width="2" stroke-dasharray="6 5" opacity="0.8"/>
+
+  <!-- weapon silhouette -->
+  <g fill="#1a1d24" stroke="rgba(255,255,255,0.10)" stroke-width="1.5">
+    <path d="M120 330 h90 l16 -18 h54 v-14 h-40 l8 -30 h34 v-12 h-46 l-10 18 h-30 l-16 -22 h-26 v34 l-30 30 z"/>
+    <rect x="196" y="300" width="16" height="44" rx="3" fill="#20242c"/>
+  </g>
+
+  <!-- crosshair -->
+  <g stroke="#4f8ef7" stroke-width="2.5" fill="none" stroke-linecap="round">
+    <circle cx="320" cy="236" r="18" opacity="0.5"/>
+    <line x1="320" y1="196" x2="320" y2="216"/>
+    <line x1="320" y1="256" x2="320" y2="276"/>
+    <line x1="280" y1="236" x2="300" y2="236"/>
+    <line x1="340" y1="236" x2="360" y2="236"/>
+  </g>
+
+  <!-- muzzle flash -->
+  <g fill="#ff7a45">
+    <path d="M250 340 l-22 -8 l14 12 l-16 12 l24 -4 z" opacity="0.9"/>
+  </g>
+</svg>

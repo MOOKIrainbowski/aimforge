@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" role="img" aria-label="Pick a drill">
+  <defs>
+    <style>
+      .t { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: #f2f4f8; }
+      .m { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8f97a8; }
+    </style>
+  </defs>
+  <!-- panel title -->
+  <text class="m" x="32" y="52" font-size="14" letter-spacing="2">STEP 01</text>
+  <text class="t" x="32" y="88" font-size="30" font-weight="600">Pick a drill</text>
+  <text class="m" x="32" y="116" font-size="14">Four drills, one click to start.</text>
+
+  <!-- four drill cards; the first is selected -->
+  <g>
+    <!-- selected card -->
+    <rect x="32" y="144" width="264" height="104" rx="14" fill="rgba(79,142,247,0.16)" stroke="#4f8ef7" stroke-width="2"/>
+    <text class="t" x="56" y="184" font-size="20" font-weight="600">Gridshot</text>
+    <text class="m" x="56" y="210" font-size="13">flick between targets</text>
+    <circle cx="272" cy="176" r="8" fill="#4f8ef7"/>
+    <path d="M268 176 l4 4 l7 -9" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <rect x="32" y="260" width="264" height="104" rx="14" fill="#1a1d24" stroke="rgba(255,255,255,0.10)" stroke-width="1.5"/>
+    <text class="t" x="56" y="300" font-size="20" font-weight="600">Tracking</text>
+    <text class="m" x="56" y="326" font-size="13">follow a moving target</text>
+
+    <rect x="330" y="144" width="278" height="104" rx="14" fill="#1a1d24" stroke="rgba(255,255,255,0.10)" stroke-width="1.5"/>
+    <text class="t" x="354" y="184" font-size="20" font-weight="600">Switching</text>
+    <text class="m" x="354" y="210" font-size="13">hit one, then the next</text>
+
+    <rect x="330" y="260" width="278" height="104" rx="14" fill="#1a1d24" stroke="rgba(255,255,255,0.10)" stroke-width="1.5"/>
+    <text class="t" x="354" y="300" font-size="20" font-weight="600">Reaction</text>
+    <text class="m" x="354" y="326" font-size="13">react to a single pulse</text>
+  </g>
+
+  <!-- start hint -->
+  <g>
+    <rect x="32" y="384" width="120" height="10" rx="5" fill="#4f8ef7"/>
+    <rect x="168" y="384" width="120" height="10" rx="5" fill="rgba(255,255,255,0.10)"/>
+    <rect x="304" y="384" width="120" height="10" rx="5" fill="rgba(255,255,255,0.10)"/>
+  </g>
+</svg>
