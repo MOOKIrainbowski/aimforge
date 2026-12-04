@@ -193,7 +193,7 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
       const cues = reloadCues(vm.weapon).filter((c) => c[1] === "shell").map((c) => c[0]);
       const shell = rig.shell;
       let windows = 0, was = false, outside = 0, atCue = 0, afterCue = 0;
-      const grown = box.clone().expandByScalar(0.03);
+      const grown = box.clone().expandByScalar(0.011);
       for (let t = 0.001; t < 1; t += 0.002) {
         vm.setReloadProgress(t);
         vm.update(0);
@@ -202,8 +202,8 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
         if (shell.visible && !grown.containsPoint(shell.position)) outside++;
       }
       for (const c of cues) {
-        vm.setReloadProgress(c); vm.update(0); if (shell.visible) atCue++;
-        vm.setReloadProgress(c + 0.03); vm.update(0); if (!shell.visible) afterCue++;
+        vm.setReloadProgress(c - 0.04); vm.update(0); if (shell.visible) atCue++;
+        vm.setReloadProgress(c); vm.update(0); if (!shell.visible) afterCue++;
       }
       vm.setReloadProgress(null);
       vm.update(0);
@@ -211,7 +211,7 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
     }, id);
     check(`${id}: port anchor sits on the receiver mesh, not the bbox bottom`, r.nearest < 0.01 && r.port[1] > r.minY + 0.05, `port y ${r.port[1].toFixed(3)}, bbox min ${r.minY.toFixed(3)}, mesh gap ${r.nearest.toFixed(4)}`);
     check(`${id}: one visible shell per shell cue`, r.cues > 0 && r.windows === r.cues, `${r.windows} windows / ${r.cues} cues`);
-    check(`${id}: shell is in hand at each cue and gone inside the port after it`, r.atCue === r.cues && r.afterCue === r.cues);
+    check(`${id}: shell is in hand just before each cue and gone inside the port at it`, r.atCue === r.cues && r.afterCue === r.cues);
     check(`${id}: shell never leaves the gun's bounds`, r.outside === 0, `${r.outside} samples outside`);
     check(`${id}: shell hidden when not reloading`, r.restHidden);
   }

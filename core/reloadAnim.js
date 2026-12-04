@@ -107,7 +107,7 @@ const TUBE = (() => {
     const t0 = 0.1 + i * 0.17;
     left.push([t0 + 0.05, "pouch", "open"], [t0 + 0.11, "port", "up"], [t0 + 0.15, "port", "up", [0, 0.02, 0]]);
     cues.push([t0 + 0.13, "shell"]);
-    shells.push([t0 + 0.055, t0 + 0.14]); // T24: the shell is in the hand from the pouch until it is inside the port
+    shells.push([t0 + 0.055, t0 + 0.11]); // T24: in the hand from the pouch until it reaches the port; hidden there so it never rides up out of the receiver (review r1 MF-1)
   }
   left.push([0.82, "grip"], [1, "grip"]);
   cues.push([0.88, "cycle"]);
