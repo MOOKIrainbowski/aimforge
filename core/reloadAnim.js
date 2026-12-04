@@ -102,15 +102,18 @@ const BOLT_MAG = {
 const TUBE = (() => {
   const left = [[0, "grip"], [0.08, "port", "up"]];
   const cues = [];
+  const shells = [];
   for (let i = 0; i < 4; i++) {
     const t0 = 0.1 + i * 0.17;
     left.push([t0 + 0.05, "pouch", "open"], [t0 + 0.11, "port", "up"], [t0 + 0.15, "port", "up", [0, 0.02, 0]]);
     cues.push([t0 + 0.13, "shell"]);
+    shells.push([t0 + 0.055, t0 + 0.11]); // T24: in the hand from the pouch until it reaches the port; hidden there so it never rides up out of the receiver (review r1 MF-1)
   }
   left.push([0.82, "grip"], [1, "grip"]);
   cues.push([0.88, "cycle"]);
   return {
     cues,
+    shells,
     gun: {
       roll: [[0, 0], [0.08, -1.1], [0.8, -1.1], [0.86, 0], [1, 0]],
       tilt: [[0, 0], [0.08, 0.14], [0.8, 0.14], [0.86, 0.05], [1, 0]],
@@ -180,6 +183,11 @@ const BOX = {
     [0.76, "cover", "down"], [0.86, "cover", "down"], [0.93, "grip"], [1, "grip"],
   ],
 };
+
+// A 12-gauge shell in the gun's normalised frame (length 1): a little oversized so it reads on screen.
+const SHELL_LEN = 0.08;
+const SHELL_R = 0.011;
+const SHELL_LIFT = 0.04; // the shell rides this far above the palm
 
 export const RELOAD_KINDS = { mag: MAG, boltMag: BOLT_MAG, tube: TUBE, breakOpen: BREAK, revolver: REVOLVER, box: BOX };
 
@@ -302,19 +310,65 @@ export class ReloadRig {
       pin("cover", new THREE.Vector3(0, P.cover.box.max.y, P.cover.box.min.z + 0.02), "cover");
       pin("feed", new THREE.Vector3(0, P.cover.box.min.y + 0.01, centre(P.cover.box).z), null);
     }
-    // Shotgun loading port: the receiver's underside just ahead of the grip.
+    // Shotgun loading port (T24, B3): the receiver's underside just ahead of the trigger guard,
+    // measured on the mesh (lowest vertex of the pump-free receiver in a z band ahead of the
+    // strong grip), not on the gun's bounding box (that is the stock toe / pump).
     const gripR = grip?.R?.contact ?? new THREE.Vector3(0, 0, 0.2);
-    pin("port", new THREE.Vector3(0, gunBox.min.y + 0.02, gripR.z - 0.16), null);
+    const portZ = gripR.z - 0.2;
+    const under = this._undersideY(gunMesh, portZ - 0.035, portZ + 0.035);
+    const port = new THREE.Vector3(0, Number.isFinite(under) ? under : gunBox.min.y + 0.02, portZ);
+    // The palm waits below the port; the shell rides on top of it and goes up into the port.
+    pin("port", port.clone().add(new THREE.Vector3(0, -SHELL_LIFT, 0)), null);
+    this.portPoint = port;
     // A support grip that sits on a moving part (the shotgun's pump) rides it.
     for (const [name, part] of Object.entries(P)) {
       if (grip?.L && part.box.clone().expandByScalar(0.02).containsPoint(grip.L.contact)) pin("grip", grip.L.contact, name);
     }
     anchors.grip ??= { point: gripL.clone() };
     anchors.away = { point: new THREE.Vector3(...AWAY) };
-    // Shotgun shells come from a carrier just under the receiver, not off screen.
-    anchors.pouch = { point: new THREE.Vector3(-0.08, gunBox.min.y - 0.22, gripR.z - 0.05) };
+    // Shotgun shells come from a carrier just under the receiver, not off screen (shell stays inside the gun's box).
+    anchors.pouch = { point: new THREE.Vector3(-0.03, port.y - 0.1, portZ + 0.05) };
     this.anchors = anchors;
     this._v = new THREE.Vector3();
+    // T24: a visible shell for the kinds that load through a port (tube).
+    for (const old of holder.children.filter((c) => c.name === "reloadShell")) holder.remove(old);
+    this.shell = null;
+    if (this.kind.shells) {
+      const body = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.6 });
+      const brass = new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.4, metalness: 0.8 });
+      this.shell = new THREE.Group();
+      this.shell.name = "reloadShell";
+      const hull = new THREE.Mesh(new THREE.CylinderGeometry(SHELL_R, SHELL_R, SHELL_LEN * 0.7, 12), body);
+      hull.position.y = SHELL_LEN * 0.15;
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(SHELL_R * 1.05, SHELL_R * 1.05, SHELL_LEN * 0.3, 12), brass);
+      base.position.y = -SHELL_LEN * 0.35;
+      this.shell.add(hull, base);
+      this.shell.visible = false;
+      holder.add(this.shell);
+    }
+  }
+
+  // Lowest vertex y of the gun's static meshes (not the pump) with z in [z0, z1] and |x| < 0.03.
+  _undersideY(gunMesh, z0, z1) {
+    const inv = this.holder.matrixWorld.clone().invert();
+    const v = new THREE.Vector3();
+    let low = Infinity;
+    gunMesh.updateWorldMatrix(true, true);
+    gunMesh.traverse((o) => {
+      if (!o.isMesh || this._inPart(o)) return;
+      const pos = o.geometry.attributes.position;
+      const m = o.matrixWorld.clone().premultiply(inv);
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m);
+        if (v.z >= z0 && v.z <= z1 && Math.abs(v.x) < 0.03) low = Math.min(low, v.y);
+      }
+    });
+    return low;
+  }
+
+  _inPart(o) {
+    for (let n = o; n; n = n.parent) if (Object.hasOwn(this.parts, n.name)) return true;
+    return false;
   }
 
   _anchor(name) {
@@ -330,6 +384,7 @@ export class ReloadRig {
       p.node.quaternion.copy(p.rest.q);
       p.node.visible = true;
     }
+    if (this.shell) this.shell.visible = false;
   }
 
   _posePart(part, { move = null, turnX = 0, turnZ = 0, show = 1 }) {
@@ -414,6 +469,11 @@ export class ReloadRig {
       };
     };
     const left = track(k.left, "L");
+    if (this.shell) {
+      const on = k.shells?.some(([a, b]) => t >= a && t < b);
+      this.shell.visible = Boolean(on);
+      if (on) this.shell.position.copy(left.contact).add(new THREE.Vector3(0, SHELL_LIFT, 0));
+    }
     const right = k.right ? track(k.right, "R") : null;
     return { gun, left, right };
   }
