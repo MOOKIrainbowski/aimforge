@@ -68,6 +68,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-06 | T22-T25 | H3 deployed | human approved; pushed 6e52ff9..cc4f9de; live v4 skins, skinFx.js, how-it-works SVGs 200; live debug_landing/debug_home/debug_skins 0 FAIL. Role workspaces kept (AGENTS.md §1.5)
 2026-12-06 | T25 | →MERGED | r3 APPROVE; suite 36/36. Batch "Fixes + Skins v4" (T22-T25) complete on main; push waits for H3
 2026-12-06 | T25 | →IN_REVIEW | r2 fix DONE; clean; r3 paid Sonnet
 2026-12-05 | T25 | r2 CR (round 2) | MF-1b: sound variant + flourish still unproven at runtime; WORKER FIX (last allowed round; another CR → ESCALATED H4)
