@@ -843,8 +843,10 @@ export class Hands {
       const hint = (FOREARM_FROM[g.kind] ?? FOREARM_FROM.under).clone().applyQuaternion(holderQ).negate().normalize();
       const fore = hint.clone();
       const bend = fore.angleTo(rest);
-      if (bend > WRIST_MAX) {
-        fore.copy(rest).applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(rest, hint), WRIST_MAX / bend));
+      const wm = this.weapon?.grips?.[s === "L" ? "left" : "right"]?.wristMax;
+      const wristMax = wm === undefined ? WRIST_MAX : THREE.MathUtils.degToRad(wm);
+      if (bend > wristMax) {
+        fore.copy(rest).applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(rest, hint), wristMax / bend));
       }
       const elbow = wrist.clone().addScaledVector(fore, -c);
       // Upper arm toward the nominal shoulder, kept open at the elbow.

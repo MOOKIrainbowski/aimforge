@@ -162,6 +162,9 @@ async function shoot(p, opts = {}) {
         joints[s] = {
           wrist: THREE.MathUtils.radToDeg(wr.clone().sub(el).normalize().angleTo(rest)),
           elbow: THREE.MathUtils.radToDeg(sh.clone().sub(el).angleTo(wr.clone().sub(el))),
+          // T26: how far the elbow sits above the wrist, view space (an arm that
+          // humps up to its elbow reads as broken).
+          humpUp: el.clone().applyMatrix4(camera.matrixWorldInverse).y - wr.clone().applyMatrix4(camera.matrixWorldInverse).y,
         };
       }
       const sL = project(B("upper_armL").getWorldPosition(new THREE.Vector3()));
@@ -192,6 +195,7 @@ async function shoot(p, opts = {}) {
       vm.setReloadProgress(null);
       vm.update(0);
       return {
+        wristMaxL: vm.weapon.grips?.left?.wristMax,
         visible: hands.root.visible, hit: [g.R.hit, g.L.hit], palmGap, wristGap,
         insideShare: inside / Math.max(1, handVerts.length), armInsideShare: armInside / Math.max(1, armVerts.length), handsShare, sL, sR, inLens, radius, joints,
         reloadMove: before.distanceTo(during) / vm.holder.scale.x,
@@ -202,8 +206,11 @@ async function shoot(p, opts = {}) {
     check(`${id}: palms sit on their contacts`, r.palmGap.R < 0.01 && r.palmGap.L < 0.01, fmt(r.palmGap));
     check(`${id}: wrists joined to the forearms`, r.wristGap.R < 0.05 && r.wristGap.L < 0.05, fmt(r.wristGap));
     const j = r.joints;
-    check(`${id}: wrists bend ≤ 30° and elbows open ≥ 104°`,
-      Math.max(j.L.wrist, j.R.wrist) <= 30 && Math.min(j.L.elbow, j.R.elbow) >= 104, fmt(j));
+    // T26: a grip may declare a wider wrist (`wristMax`, revolver support hand).
+    const wl = r.wristMaxL ?? 30;
+    check(`${id}: wrists bend ≤ ${wl}° (support hand) / 30° and elbows open ≥ 104°`,
+      j.L.wrist <= wl && j.R.wrist <= 30 && Math.min(j.L.elbow, j.R.elbow) >= 104, fmt(j));
+    check(`${id}: support elbow does not hump above its wrist (≤ 0.02 view units)`, j.L.humpUp <= 0.02, j.L.humpUp.toFixed(3));
     check(`${id}: arm vertices inside the gun under 2%`, r.armInsideShare < 0.02, `${(r.armInsideShare * 100).toFixed(1)}%`);
     check(`${id}: hand vertices inside the gun under 12%`, r.insideShare < 0.12, `${(r.insideShare * 100).toFixed(1)}%`);
     check(`${id}: hands drawn on screen at hip`, r.handsShare >= 0.2, `${(r.handsShare * 100).toFixed(0)}% of hand vertices in frame`);
