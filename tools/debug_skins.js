@@ -473,6 +473,49 @@ function check(label, condition, detail) {
   check("all 12 skins have tier, vfx, sound and flourish data", specInfo.n === 12 && specInfo.missing.length === 0, specInfo.missing.join(", "));
   check("flash and tracer colours differ per skin", specInfo.flashes === 12 && specInfo.tracers === 12, `${specInfo.flashes}/${specInfo.tracers}`);
   check("every skin points at its v4 model", specInfo.v4);
+  // Review T25-r1 MF-1: equip each skin in the range and prove the runtime hooks fire (equip, flash, tracer colour).
+  // Audio accents are not asserted: headless Chromium has no running audio context to observe.
+  const runtime = await page.evaluate(async () => {
+    const base = new URL("../core/", location.href).href;
+    const THREE = await import("three");
+    const { WEAPON_ORDER, WEAPONS } = await import(`${base}weapons.js`);
+    const { resolveSkinSpec } = await import(`${base}skinFx.js`);
+    const { spawnTracer } = await import(`${base}tracer.js`);
+    const { scene, viewmodel: vm } = window.__aimonsiteDebug;
+    const out = [];
+    for (const id of WEAPON_ORDER) {
+      const skin = WEAPONS[id].skin;
+      const spec = resolveSkinSpec(skin);
+      const before = vm.skinFx.getDebugState();
+      await vm.setWeapon(id, skin);
+      const equipped = vm.skinFx.getDebugState();
+      vm.update(0.016);
+      const equipRunning = vm.skinFx.getDebugState().equipActive;
+      vm.kick();
+      const fired = vm.skinFx.getDebugState();
+      spawnTracer(scene, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -20), "#ffffff");
+      const tracer = scene.children[scene.children.length - 1];
+      for (let i = 0; i < 200; i++) vm.update(0.016); // run out the equip sweep and the flash
+      const after = vm.skinFx.getDebugState();
+      out.push({
+        id,
+        skinId: equipped.skinId === skin.id,
+        equip: equipped.equipTriggerCount - before.equipTriggerCount,
+        equipRunning,
+        equipDone: !after.equipActive,
+        flash: fired.flashTriggerCount - equipped.flashTriggerCount,
+        flashLive: fired.activeFlashes,
+        flashGone: after.activeFlashes === 0,
+        tracer: tracer?.userData.tracerColor === new THREE.Color(spec.vfx.tracer.color).getHexString(),
+      });
+    }
+    return out;
+  });
+  for (const r of runtime) {
+    check(`${r.id}: equipping the skin runs its equip effect and clears it`, r.skinId && r.equip === 1 && r.equipRunning && r.equipDone, JSON.stringify(r));
+    check(`${r.id}: firing spawns the skin's flash, which then expires`, r.flash === 1 && r.flashLive > 0 && r.flashGone);
+    check(`${r.id}: the tracer takes the skin's colour`, r.tracer);
+  }
   const creditText = fs.readFileSync(path.join(__dirname, "..", "vendor", "CREDITS.md"), "utf8");
   check("generated skin models have a credit and licence record", skinFiles.every((f) => creditText.includes(f)));
   fs.writeFileSync(path.join(__dirname, "aimonsite_skins.png"), Buffer.from(models.sheet.split(",")[1], "base64"));

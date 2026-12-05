@@ -526,11 +526,14 @@ export class SkinViewmodelFx {
       s.sprite.material.opacity = (1 - t) * (1 - t);
     }
 
+    // Advance the equip timer even for skins without emissive parts (review S-3).
+    const equipRunning = Boolean(this.equipSpec && this.equipElapsed < this.equipDuration);
+    if (equipRunning) this.equipElapsed += dt;
+
     if (this.emissives.length > 0) {
       let mult = 1 + 0.14 * Math.sin(this.elapsed * 3.2) + this.fireGlow * 0.65;
       let equipWave = null;
-      if (this.equipSpec && this.equipElapsed < this.equipDuration) {
-        this.equipElapsed += dt;
+      if (equipRunning) {
         const p = Math.min(1, this.equipElapsed / Math.max(1e-4, this.equipDuration));
         const mode = this.equipSpec.mode;
         if (mode === "pulse3" || mode === "flash2") {
