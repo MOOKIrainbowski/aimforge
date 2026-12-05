@@ -491,7 +491,7 @@ export const WEAPONS = {
     viewOffsetY: 0.24,
     viewWidth: 1,
     reload: { kind: "revolver" },
-    grips: { scale: 0.75, right: { kind: "trigger", y: -0.09, z: 0.4, dy: 0.017, dz: -0.008, rake: 13.392, yaw: -14.457, roll: 12.5, gap: 0.033, thumb: { curl: [1.533, -0.481, -0.206], out: -0.748 } }, left: { kind: "side", y: -0.178, z: 0.427, rake: 34.869, yaw: -0.406, roll: -28.265, gap: 0.04, thumb: { curl: [-1.198, 0.911, 0.087], out: -0.833 } } }, // T23: hand scale + placement fitted to the grip (contact, no penetration); thumb lies along the frame; right y/z stay the hold anchor (viewmodel.js), dy/dz move the hand only
+    grips: { scale: 0.75, right: { kind: "trigger", y: -0.09, z: 0.4, dy: 0.017, dz: 0.02, rake: 13.392, yaw: -14.457, roll: 12.5, gap: 0.033, thumb: { curl: [1.533, -0.481, -0.206], out: -0.748 } }, left: { kind: "side", y: -0.178, z: 0.427, rake: 34.869, yaw: -0.406, roll: -28.265, gap: 0.04, thumb: { curl: [-1.198, 0.911, 0.087], out: -0.833 } } }, // T23: hand scale + placement fitted to the grip (contact, no penetration); thumb lies along the frame; right y/z stay the hold anchor (viewmodel.js), dy/dz move the hand only
     fireMode: "semi",
     rpm: 190,
     pellets: 1,
