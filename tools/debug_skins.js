@@ -453,8 +453,26 @@ function check(label, condition, detail) {
     check(`${r.id}: skin leaves ADS crosshair/lens clear`, r.inLens === 0, `${r.inLens} visible hand vertices`);
   }
   const skinDir = path.join(__dirname, "..", "vendor", "models", "skins");
-  const skinFiles = fs.readdirSync(skinDir).filter((f) => f.endsWith(".glb"));
+  const skinFiles = fs.readdirSync(skinDir).filter((f) => f.endsWith("-v4.glb"));
   check("all 12 skin models are present and under 200 KB", skinFiles.length === 12 && skinFiles.every((f) => fs.statSync(path.join(skinDir, f)).size < 200 * 1024), `${skinFiles.length} files`);
+  // T25: every skin carries tier + vfx (flash/tracer/equip; kill burst is optional by design) + sound (fire/reload) + flourish (equip/reload/inspect), all distinct.
+  const specInfo = await page.evaluate(async () => {
+    const base = new URL("../core/", location.href).href;
+    const { WEAPON_ORDER, WEAPONS } = await import(`${base}weapons.js`);
+    const { resolveSkinSpec } = await import(`${base}skinFx.js`);
+    const specs = WEAPON_ORDER.map((id) => resolveSkinSpec(WEAPONS[id].skin));
+    return {
+      n: specs.length,
+      missing: specs.flatMap((s, i) => ["tier", "vfx.flash", "vfx.tracer", "vfx.equip", "sound.fire", "sound.reload", "flourish.equip", "flourish.reload", "flourish.inspect"]
+        .filter((k) => k.split(".").reduce((o, p) => o?.[p], s) == null).map((k) => `${WEAPON_ORDER[i]}:${k}`)),
+      flashes: new Set(specs.map((s) => s.vfx?.flash?.color)).size,
+      tracers: new Set(specs.map((s) => s.vfx?.tracer?.color)).size,
+      v4: WEAPON_ORDER.every((id) => WEAPONS[id].skin.model.endsWith("-v4")),
+    };
+  });
+  check("all 12 skins have tier, vfx, sound and flourish data", specInfo.n === 12 && specInfo.missing.length === 0, specInfo.missing.join(", "));
+  check("flash and tracer colours differ per skin", specInfo.flashes === 12 && specInfo.tracers === 12, `${specInfo.flashes}/${specInfo.tracers}`);
+  check("every skin points at its v4 model", specInfo.v4);
   const creditText = fs.readFileSync(path.join(__dirname, "..", "vendor", "CREDITS.md"), "utf8");
   check("generated skin models have a credit and licence record", skinFiles.every((f) => creditText.includes(f)));
   fs.writeFileSync(path.join(__dirname, "aimonsite_skins.png"), Buffer.from(models.sheet.split(",")[1], "base64"));

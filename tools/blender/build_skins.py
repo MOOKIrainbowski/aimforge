@@ -20,7 +20,7 @@ SKINS = {
     "pistol_ivory": ("pistol", "#efe8d8", "#2c2d33", "#d4b254", "solid", False, "#ffd866", 2.0),
     "revolver_gilded": ("revolver", "#dfb948", "#1a171a", "#fff0a1", "engraved", True, "#ffe175", 1.5),
     "pistol2_venom": ("pistol2", "#2d6e32", "#132419", "#9eff2b", "hex", False, "#9eff2b", 2.3),
-    "smg2_wasp": ("smg2", "#f0c419", "#1b1c1f", "#ff7828", "stripe", False, None, 0.0),
+    "smg2_wasp": ("smg2", "#f0c419", "#1b1c1f", "#ff7828", "stripe", False, "#ff9a1a", 1.4),
     "rifle2_slate": ("rifle2", "#54626f", "#232a32", "#dce5ec", "solid", False, "#5ec8ff", 2.4),
     "lmg_iron": ("lmg", "#525962", "#22262c", "#ff5e14", "worn", False, "#ff5e14", 2.5),
 }
@@ -418,7 +418,7 @@ def add_accessories(skin_id, objects, spec, base_measure):
     elif skin_id == "smg2_wasp":
         depth = 0.022 * length
         m_at[axis] = muzzle + direction * (depth * 0.22)
-        muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.14, barrel_r * 0.94, depth, accent_mat, slots=1, prong_len=direction * 0.006 * length)
+        muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 0.98, barrel_r * 0.80, depth, accent_mat, slots=1, prong_len=direction * 0.006 * length)
 
         # Flush bottom stinger spike directly under muzzle ring
         bar("skin_wasp_stinger", make_pt_absz(0.95, 0.0, m_z - barrel_r * 1.12), make_dims(0.10, 0.14, 0.09), accent_mat, 0.12)
@@ -426,15 +426,16 @@ def add_accessories(skin_id, objects, spec, base_measure):
         # Wing-like swept upper shrouds (kept strictly within base width & height)
         for s in (-1, 1):
             st = make_pt(0.66, 0.0, 0.74)
-            extruded_fin(f"skin_fin_{s}", axis, st, s, 0.34 * width, 0.22 * length, 0.18 * height, primary_mat, direction)
+            extruded_fin(f"skin_fin_{s}", axis, st, s, 0.22 * width, 0.22 * length, 0.18 * height, primary_mat, direction)
 
         band_mat = skin_material("skin_wasp_black_band", secondary, "solid", 0.06, 0.54)
         for i in range(3):
             t = 0.24 + i * 0.08
-            for side, lat in (("near", -0.34), ("far", 0.34)):
+            for side, lat in (("near", -0.30), ("far", 0.30)):
                 bar(f"skin_wasp_band_{i}_{side}", make_pt(t, lat, 0.74), make_dims(0.028, 0.06, 0.22), band_mat, 0.10)
 
-        bar("skin_wasp_sight_rib", make_pt(0.45, 0.0, 0.96), make_dims(0.32, 0.22, 0.07), primary_mat, 0.10)
+        bar("skin_emissive_line", make_pt(0.55, 0.0, 0.86), make_dims(0.30, 0.03, 0.03), glow_mat, 0.04)
+        bar("skin_wasp_sight_rib", make_pt(0.45, 0.0, 0.96), make_dims(0.40, 0.22, 0.12), primary_mat, 0.10)
 
     elif skin_id == "rifle2_slate":
         depth = 0.024 * length
