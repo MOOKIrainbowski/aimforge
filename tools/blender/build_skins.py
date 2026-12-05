@@ -66,32 +66,16 @@ def make_mesh_obj(name, verts, faces, material, bevel_amount=0.1):
     return obj
 
 
-def bar(name, center, dims, material, bevel_amount=0.16, rot_euler=(0, 0, 0)):
+def bar(name, center, dims, material, bevel_amount=0.14):
     bpy.ops.mesh.primitive_cube_add(size=1, location=center)
     obj = bpy.context.object
     obj.name = name
     obj.dimensions = [max(1e-5, abs(d)) for d in dims]
-    obj.rotation_euler = rot_euler
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     obj.data.materials.append(material)
     if bevel_amount > 0:
         bevel(obj, bevel_amount)
     return obj
-
-
-def extruded_profile(name, axis, cross, origin, profile_2d, lateral_span, material, bevel_amount=0.08):
-    """Extrude a 2D (along_axis, up_z) polygon symmetrically across `lateral_span`."""
-    verts = []
-    for lat in (-lateral_span * 0.5, lateral_span * 0.5):
-        for along, up in profile_2d:
-            p = [0.0, 0.0, origin[2] + up]
-            p[axis] = origin[axis] + along
-            p[cross] = origin[cross] + lat
-            verts.append(p)
-    n = len(profile_2d)
-    faces = [tuple(reversed(range(n))), tuple(range(n, 2 * n))]
-    faces += [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)]
-    return make_mesh_obj(name, verts, faces, material, bevel_amount)
 
 
 def extruded_fin(name, axis, start, side, width, length, height, material, direction=1):
@@ -110,7 +94,6 @@ def extruded_fin(name, axis, start, side, width, length, height, material, direc
 
 
 def muzzle_ring(name, axis, at, radius, inner_radius, depth, material, segments=16, slots=0, prong_len=0.0):
-    """Open annulus (plus optional crown prongs/slots) so the bore stays visible."""
     n = segments
     verts = []
     for along in (-depth * 0.5, depth * 0.5):
@@ -141,11 +124,8 @@ def muzzle_ring(name, axis, at, radius, inner_radius, depth, material, segments=
             p_base[axis] += (depth * 0.45 if prong_len > 0 else -depth * 0.45)
             p_base[1 - axis] += radius * 0.94 * math.cos(a)
             p_base[2] += radius * 0.94 * math.sin(a)
-            mat = Matrix.Translation(p_base)
-            bmesh.ops.create_cube(bm, size=1.0, matrix=mat)
-            # Scale last 8 verts as a small crown prong
-            prong_verts = bm.verts[-8:]
-            for v in prong_verts:
+            bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(p_base))
+            for v in bm.verts[-8:]:
                 d = v.co - p_base
                 d[axis] *= abs(prong_len)
                 d[1 - axis] *= radius * 0.22
@@ -155,22 +135,6 @@ def muzzle_ring(name, axis, at, radius, inner_radius, depth, material, segments=
         bm.to_mesh(obj.data)
         bm.free()
     return obj
-
-
-def join_objects(name, objs):
-    if not objs:
-        return None
-    if len(objs) == 1:
-        objs[0].name = name
-        return objs[0]
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in objs:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    bpy.ops.object.join()
-    joined = bpy.context.view_layer.objects.active
-    joined.name = name
-    return joined
 
 
 def recolor_source_materials(objects, primary, secondary, accent, pattern, gilded, skin_id):
@@ -261,7 +225,7 @@ def muzzle_profile(verts, lo, hi, axis, cross, length, direction):
 
 
 def add_accessories(skin_id, objects, spec, base_measure):
-    weapon, primary, secondary, accent, pattern, gilded, emissive_hex, emissive_strength = spec
+    _, primary, secondary, accent, pattern, _, emissive_hex, emissive_strength = spec
     lo, hi, axis, length, width, height, direction, verts = base_measure
     cross = 1 - axis
     center = (lo + hi) * 0.5
@@ -269,11 +233,25 @@ def add_accessories(skin_id, objects, spec, base_measure):
     def along_x(t):
         return lo[axis] + (t if direction > 0 else 1.0 - t) * length
 
+    def slice_z(t, tol=0.05):
+        ax = along_x(t)
+        band = [v for v in verts if abs(v[axis] - ax) <= tol * length]
+        if not band:
+            return lo.z, hi.z
+        return min(v.z for v in band), max(v.z for v in band)
+
     def make_pt(t, lat_norm, z_norm):
         p = center.copy()
         p[axis] = along_x(t)
         p[cross] = center[cross] + lat_norm * width
         p.z = lo.z + z_norm * height
+        return p
+
+    def make_pt_absz(t, lat_norm, abs_z):
+        p = center.copy()
+        p[axis] = along_x(t)
+        p[cross] = center[cross] + lat_norm * width
+        p.z = abs_z
         return p
 
     def make_dims(l_t, w_n, h_n):
@@ -292,288 +270,207 @@ def add_accessories(skin_id, objects, spec, base_measure):
     m_at[cross] = m_cross
 
     if skin_id == "rifle_ember":
-        # Crown-slotted muzzle brake + finned hot-handguard + skeleton stock struts + emissive vents
         depth = 0.020 * length
         m_at[axis] = muzzle + direction * (depth * 0.28)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.18, barrel_r * 0.94, depth, accent_mat, slots=4, prong_len=direction * 0.006 * length)
 
-        fins = []
         for i in range(4):
             t = 0.67 + i * 0.055
+            z0, z1 = slice_z(t)
             for s in (-1, 1):
-                p = make_pt(t, s * 0.54, 0.64)
-                fins.append(bar(f"tmp_fin_{i}_{s}", p, make_dims(0.028, 0.16, 0.22), primary_mat, 0.12))
-        join_objects("skin_ember_fins", fins)
+                bar(f"skin_ember_fin_{i}_{s}", make_pt_absz(t, s * 0.43, (z0 + z1) * 0.52), make_dims(0.028, 0.14, 0.20), primary_mat, 0.12)
+                bar(f"skin_ember_vent_{i}_{s}", make_pt_absz(t, s * 0.42, (z0 + z1) * 0.48), make_dims(0.020, 0.07, 0.08), glow_mat, 0.05)
 
-        vents = []
-        for i in range(4):
-            t = 0.68 + i * 0.05
-            for s in (-1, 1):
-                p = make_pt(t, s * 0.44, 0.58)
-                vents.append(bar(f"tmp_vent_{i}_{s}", p, make_dims(0.022, 0.06, 0.08), glow_mat, 0.05))
-        join_objects("skin_ember_vents", vents)
-
-        # Skeleton stock frame (rearward of mag well t<=0.32)
-        struts = [
-            bar("tmp_stock_top", make_pt(0.16, 0.0, 0.72), make_dims(0.24, 0.22, 0.07), dark_mat, 0.12),
-            bar("tmp_stock_bot", make_pt(0.15, 0.0, 0.46), make_dims(0.22, 0.16, 0.05), accent_mat, 0.12),
-            bar("tmp_stock_pad", make_pt(0.03, 0.0, 0.58), make_dims(0.035, 0.28, 0.30), dark_mat, 0.14),
-        ]
-        join_objects("skin_ember_stock", struts)
+        bar("skin_ember_stock_top", make_pt(0.16, 0.0, 0.72), make_dims(0.24, 0.22, 0.07), dark_mat, 0.12)
+        bar("skin_ember_stock_bot", make_pt(0.15, 0.0, 0.46), make_dims(0.22, 0.16, 0.06), accent_mat, 0.12)
+        bar("skin_ember_stock_pad", make_pt(0.03, 0.0, 0.58), make_dims(0.035, 0.28, 0.30), dark_mat, 0.14)
 
     elif skin_id == "carbine_glacier":
-        # Angular ice-shard shroud + faceted muzzle collar + top prism rail + cyan seam
         depth = 0.022 * length
         m_at[axis] = muzzle + direction * (depth * 0.35)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.16, barrel_r * 0.94, depth, primary_mat, segments=6)
 
-        shards = []
+        z0, z1 = slice_z(0.72)
         for s in (-1, 1):
-            st = make_pt(0.64, 0.0, 0.54)
-            shards.append(extruded_fin(f"tmp_shard_{s}", axis, st, s, 0.52 * width, 0.26 * length, 0.26 * height, primary_mat, direction))
-            p = make_pt(0.72, s * 0.52, 0.54)
-            shards.append(bar(f"tmp_plate_{s}", p, make_dims(0.20, 0.12, 0.16), dark_mat, 0.10))
-        join_objects("skin_glacier_shroud", shards)
+            st = make_pt_absz(0.64, 0.0, z1 - 0.02 * height)
+            extruded_fin(f"skin_glacier_shard_{s}", axis, st, s, 0.44 * width, 0.25 * length, 0.20 * height, primary_mat, direction)
+            bar(f"skin_glacier_plate_{s}", make_pt_absz(0.72, s * 0.42, (z0 + z1) * 0.5), make_dims(0.20, 0.12, 0.15), dark_mat, 0.10)
+            bar(f"skin_glacier_seam_{s}", make_pt_absz(0.72, s * 0.43, z1 - 0.04 * height), make_dims(0.22, 0.06, 0.035), glow_mat, 0.05)
 
-        seams = [bar("tmp_seam_L", make_pt(0.72, -0.46, 0.62), make_dims(0.24, 0.05, 0.03), glow_mat, 0.05),
-                 bar("tmp_seam_R", make_pt(0.72, 0.46, 0.62), make_dims(0.24, 0.05, 0.03), glow_mat, 0.05)]
-        join_objects("skin_glacier_seam", seams)
-
-        # Top angular ice-crest rail above receiver/handguard
-        crest = [
-            bar("tmp_crest_1", make_pt(0.56, 0.0, 0.98), make_dims(0.32, 0.24, 0.07), primary_mat, 0.10),
-            bar("tmp_crest_2", make_pt(0.45, 0.0, 1.03), make_dims(0.10, 0.18, 0.06), glow_mat, 0.10),
-        ]
-        join_objects("skin_glacier_crest", crest)
+        bar("skin_glacier_crest_1", make_pt(0.56, 0.0, 0.98), make_dims(0.32, 0.24, 0.07), primary_mat, 0.10)
+        bar("skin_glacier_crest_2", make_pt(0.45, 0.0, 1.03), make_dims(0.10, 0.18, 0.06), glow_mat, 0.10)
 
     elif skin_id == "smg_neon":
-        # Wide ring muzzle + ribbed top rail + forward-slanted foregrip shroud + lime emissive stripes
         depth = 0.025 * length
         m_at[axis] = muzzle + direction * (depth * 0.35)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.24, barrel_r * 0.94, depth, glow_mat, segments=12)
 
-        ribs = []
         for i in range(6):
             t = 0.38 + i * 0.075
-            ribs.append(bar(f"tmp_rib_{i}", make_pt(t, 0.0, 0.96), make_dims(0.035, 0.34, 0.07), primary_mat if i % 2 == 0 else glow_mat, 0.10))
-        join_objects("skin_neon_rail", ribs)
+            bar(f"skin_neon_rib_{i}", make_pt(t, 0.0, 0.97), make_dims(0.035, 0.34, 0.07), primary_mat if i % 2 == 0 else glow_mat, 0.10)
 
-        # Side pulse stripes (clear of mag at t~0.72, y below)
-        stripes = []
+        z0, z1 = slice_z(0.84)
         for s in (-1, 1):
-            stripes.append(bar(f"tmp_stripe_top_{s}", make_pt(0.48, s * 0.52, 0.66), make_dims(0.26, 0.08, 0.045), glow_mat, 0.05))
-            stripes.append(bar(f"tmp_shroud_{s}", make_pt(0.84, s * 0.48, 0.56), make_dims(0.14, 0.14, 0.14), dark_mat, 0.12))
-        join_objects("skin_neon_stripes", stripes)
+            bar(f"skin_neon_stripe_{s}", make_pt(0.48, s * 0.46, 0.68), make_dims(0.26, 0.08, 0.045), glow_mat, 0.05)
+            bar(f"skin_neon_shroud_{s}", make_pt_absz(0.84, s * 0.40, (z0 + z1) * 0.5), make_dims(0.14, 0.14, 0.14), dark_mat, 0.12)
 
-        # Forward-slanted fore-lug ahead of left grip
-        lug = bar("skin_neon_forelug", make_pt(0.88, 0.0, 0.36), make_dims(0.09, 0.22, 0.16), primary_mat, 0.14)
-        join_objects("skin_neon_forelug_grp", [lug])
+        bar("skin_neon_forelug", make_pt_absz(0.86, 0.0, z0 - 0.04 * height), make_dims(0.10, 0.22, 0.12), primary_mat, 0.14)
 
     elif skin_id == "sniper_dune":
-        # Long fluted barrel ribs + wrapped stock cheek-rest + folded sand-cloth scope hood (no emission)
         depth = 0.022 * length
         m_at[axis] = muzzle + direction * (depth * 0.35)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.15, barrel_r * 0.94, depth, dark_mat, segments=8)
 
-        flutes = []
+        z0, z1 = slice_z(0.76)
         for s in (-1, 1):
-            flutes.append(bar(f"tmp_flute_{s}", make_pt(0.76, s * 0.22, 0.56), make_dims(0.32, 0.07, 0.06), dark_mat, 0.10))
-        join_objects("skin_dune_flutes", flutes)
+            bar(f"skin_dune_flute_{s}", make_pt_absz(0.76, s * 0.22, (z0 + z1) * 0.5), make_dims(0.32, 0.07, 0.06), dark_mat, 0.10)
 
-        # Scope hood over upper optic (above bolt y>0.085 -> z_norm>0.82)
-        hood = [
-            bar("tmp_hood_top", make_pt(0.50, 0.0, 1.00), make_dims(0.22, 0.34, 0.07), accent_mat, 0.14),
-            bar("tmp_hood_L", make_pt(0.50, -0.18, 0.94), make_dims(0.20, 0.06, 0.10), primary_mat, 0.12),
-            bar("tmp_hood_R", make_pt(0.50, 0.18, 0.94), make_dims(0.20, 0.06, 0.10), primary_mat, 0.12),
-        ]
-        join_objects("skin_dune_hood", hood)
+        # Scope hood over forward optic bell (t=0.58..0.72), strictly clear of bolt (t~0.47..0.52)
+        bar("skin_dune_hood_top", make_pt(0.64, 0.0, 1.00), make_dims(0.18, 0.32, 0.07), accent_mat, 0.14)
+        for s in (-1, 1):
+            bar(f"skin_dune_hood_{s}", make_pt(0.64, s * 0.16, 0.94), make_dims(0.16, 0.06, 0.10), primary_mat, 0.12)
 
-        # Wrapped stock bands (rearward of mag t<=0.32)
-        wraps = []
         for i in range(4):
-            wraps.append(bar(f"tmp_wrap_{i}", make_pt(0.08 + i * 0.06, 0.0, 0.58), make_dims(0.032, 0.32, 0.24), accent_mat if i % 2 == 0 else primary_mat, 0.14))
-        join_objects("skin_dune_wrap", wraps)
+            bar(f"skin_dune_wrap_{i}", make_pt(0.08 + i * 0.06, 0.0, 0.58), make_dims(0.032, 0.32, 0.24), accent_mat if i % 2 == 0 else primary_mat, 0.14)
 
     elif skin_id == "shotgun_oak":
-        # Carved wooden stock panels + comb rest + brass receiver collar + barrel band + short muzzle collar
         depth = 0.020 * length
         m_at[axis] = muzzle + direction * (depth * 0.35)
-        muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.14, barrel_r * 0.95, depth, accent_mat, segments=16)
+        muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.15, barrel_r * 0.95, depth, accent_mat, segments=16)
 
         panel_mat = skin_material("skin_grip_engraved_oak_panel", secondary, "engraved", 0.04, 0.70)
         for side, edge in (("near", lo[cross]), ("far", hi[cross])):
             face = make_pt(0.11, 0.0, 0.44)
             face[cross] = edge + (0.002 if edge == hi[cross] else -0.002) * width
-            bar(f"skin_oak_stock_panel_{side}", face, make_dims(0.16, 0.04, 0.26), panel_mat, 0.08)
+            bar(f"skin_oak_stock_panel_{side}", face, make_dims(0.16, 0.04, 0.24), panel_mat, 0.08)
 
-        comb = bar("skin_oak_comb", make_pt(0.14, 0.0, 0.62), make_dims(0.18, 0.24, 0.08), primary_mat, 0.16)
-        # Brass barrel band forward of pump (pump ends around t=0.53 -> put band at t=0.76)
-        band = [
-            bar("tmp_band_1", make_pt(0.76, 0.0, 0.68), make_dims(0.045, 0.44, 0.16), accent_mat, 0.14),
-            bar("tmp_band_2", make_pt(0.86, 0.0, 0.70), make_dims(0.035, 0.40, 0.14), accent_mat, 0.14),
-        ]
-        join_objects("skin_oak_brass_bands", band)
-        # Top receiver engraving rib behind pump (t=0.28..0.44)
-        bar("skin_oak_receiver_rib", make_pt(0.34, 0.0, 0.94), make_dims(0.14, 0.28, 0.06), accent_mat, 0.12)
+        # Raised carved wooden cheek comb + stock toe heel + brass receiver rib + forward barrel bands (within ±8% height)
+        z_stk0, z_stk1 = slice_z(0.14)
+        bar("skin_oak_comb", make_pt_absz(0.14, 0.0, z_stk1 + 0.01 * height), make_dims(0.22, 0.24, 0.11), primary_mat, 0.14)
+        bar("skin_oak_heel", make_pt_absz(0.06, 0.0, z_stk0 + 0.02 * height), make_dims(0.08, 0.24, 0.10), accent_mat, 0.12)
+
+        z_b0, z_b1 = slice_z(0.80)
+        bar("skin_oak_band_1", make_pt_absz(0.76, 0.0, (z_b0 + z_b1) * 0.5), make_dims(0.055, 0.42, 0.20), accent_mat, 0.14)
+        bar("skin_oak_band_2", make_pt_absz(0.88, 0.0, (z_b0 + z_b1) * 0.5), make_dims(0.045, 0.38, 0.18), accent_mat, 0.14)
+        bar("skin_oak_receiver_rib", make_pt(0.34, 0.0, 0.97), make_dims(0.18, 0.28, 0.07), accent_mat, 0.12)
 
     elif skin_id == "breacher_rust":
-        # Door-ram muzzle collar + welded rear receiver plates + stock shells (strictly behind barrels hinge z>0.17 => t<=0.31)
         depth = 0.020 * length
         m_at[axis] = muzzle + direction * (depth * 0.25)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.18, barrel_r * 0.94, depth, accent_mat, slots=4, prong_len=direction * 0.006 * length)
 
-        plates = []
+        # Strictly behind barrels hinge (z > 0.17 => t <= 0.30)
         for s in (-1, 1):
-            plates.append(bar(f"tmp_plate_{s}", make_pt(0.22, s * 0.48, 0.46), make_dims(0.14, 0.12, 0.22), primary_mat, 0.10))
-            plates.append(bar(f"tmp_rib_{s}", make_pt(0.14, s * 0.46, 0.50), make_dims(0.10, 0.10, 0.14), dark_mat, 0.08))
-        join_objects("skin_rust_plates", plates)
+            bar(f"skin_rust_plate_{s}", make_pt(0.22, s * 0.46, 0.48), make_dims(0.14, 0.10, 0.24), primary_mat, 0.10)
+            bar(f"skin_rust_rib_{s}", make_pt(0.12, s * 0.44, 0.44), make_dims(0.12, 0.10, 0.20), dark_mat, 0.08)
 
-        shells = []
+        # Tall rear sight/breach cage & stock shells + grip guard
+        bar("skin_rust_cage", make_pt(0.24, 0.0, 0.96), make_dims(0.14, 0.34, 0.18), dark_mat, 0.10)
+        bar("skin_rust_guard", make_pt(0.22, 0.0, 0.26), make_dims(0.12, 0.28, 0.18), accent_mat, 0.12)
         for i in range(3):
-            shells.append(bar(f"tmp_shell_{i}", make_pt(0.08 + i * 0.05, 0.0, 0.64), make_dims(0.036, 0.34, 0.12), accent_mat, 0.24))
-        join_objects("skin_stock_shells", shells)
+            bar(f"skin_stock_shell_{i}", make_pt(0.06 + i * 0.055, 0.0, 0.72), make_dims(0.042, 0.36, 0.18), accent_mat, 0.22)
 
     elif skin_id == "pistol_ivory":
-        # Extended vented compensator + gold frame rail + ringed hammer spur + emissive sight dots (all clear of slide/mag!)
         depth = 0.020 * length
         m_at[axis] = muzzle + direction * (depth * 0.28)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.18, barrel_r * 0.92, depth, primary_mat, slots=2, prong_len=direction * 0.005 * length)
 
-        # Gold under-frame rail + trim below slide (y < 0.095 => z_norm < 0.62) & ahead of mag (z < 0.28 => t > 0.22)
-        rail = [
-            bar("tmp_rail_bot", make_pt(0.72, 0.0, 0.52), make_dims(0.28, 0.42, 0.07), accent_mat, 0.14),
-            bar("tmp_rail_L", make_pt(0.68, -0.44, 0.56), make_dims(0.26, 0.08, 0.05), accent_mat, 0.10),
-            bar("tmp_rail_R", make_pt(0.68, 0.44, 0.56), make_dims(0.26, 0.08, 0.05), accent_mat, 0.10),
-        ]
-        join_objects("skin_ivory_gold_rail", rail)
+        # Underbarrel gold rail + tactical weight block (below slide, ahead of mag)
+        z0, _ = slice_z(0.76)
+        bar("skin_ivory_rail_bot", make_pt_absz(0.74, 0.0, z0 - 0.04 * height), make_dims(0.38, 0.40, 0.22), accent_mat, 0.14)
+        bar("skin_ivory_triggerguard_spur", make_pt(0.42, 0.0, 0.34), make_dims(0.16, 0.26, 0.18), primary_mat, 0.14)
+        for s in (-1, 1):
+            bar(f"skin_ivory_rail_{s}", make_pt_absz(0.70, s * 0.42, z0 + 0.05 * height), make_dims(0.30, 0.08, 0.08), accent_mat, 0.10)
 
-        # Ringed hammer spur at rear (behind slide z>0.22 => t<0.24)
-        hammer = bar("skin_ivory_hammer", make_pt(0.16, 0.0, 0.78), make_dims(0.08, 0.18, 0.10), accent_mat, 0.20)
-        # Emissive sight dots on frame / front comp top & rear housing (clear of slide bbox)
-        dots = [
-            bar("tmp_dot_front", make_pt(0.96, 0.0, 0.98), make_dims(0.035, 0.12, 0.05), glow_mat, 0.10),
-            bar("tmp_dot_rear", make_pt(0.18, 0.0, 0.85), make_dims(0.03, 0.16, 0.045), glow_mat, 0.10),
-        ]
-        join_objects("skin_ivory_sights", dots)
+        # Rear beaver-tail, ringed hammer & glowing rear sight housing (behind slide z>0.22 => t<=0.22)
+        bar("skin_ivory_beavertail", make_pt(0.11, 0.0, 0.68), make_dims(0.16, 0.26, 0.16), primary_mat, 0.14)
+        bar("skin_ivory_hammer", make_pt(0.12, 0.0, 0.86), make_dims(0.12, 0.20, 0.16), accent_mat, 0.18)
+        bar("skin_ivory_sights", make_pt(0.15, 0.0, 0.96), make_dims(0.06, 0.18, 0.07), glow_mat, 0.10)
 
     elif skin_id == "revolver_gilded":
-        # Ornamental top barrel rib + underlug (ahead of cylinder t>=0.54) + scroll grip plates + hammer spur (behind cylinder t<=0.25)
         depth = 0.024 * length
         m_at[axis] = muzzle + direction * (depth * 0.4)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.18, barrel_r * 0.93, depth, primary_mat, segments=8)
 
-        rib = [
-            bar("tmp_rib_top", make_pt(0.72, 0.0, 0.94), make_dims(0.36, 0.30, 0.09), primary_mat, 0.14),
-            bar("tmp_underlug", make_pt(0.74, 0.0, 0.52), make_dims(0.30, 0.26, 0.10), primary_mat, 0.14),
-            bar("tmp_front_sight", make_pt(0.92, 0.0, 1.01), make_dims(0.06, 0.14, 0.07), glow_mat, 0.10),
-        ]
-        join_objects("skin_gilded_barrel_rib", rib)
-
-        grips = []
+        bar("skin_gilded_rib_top", make_pt(0.72, 0.0, 0.94), make_dims(0.36, 0.30, 0.09), primary_mat, 0.14)
+        bar("skin_gilded_underlug", make_pt(0.74, 0.0, 0.52), make_dims(0.30, 0.26, 0.10), primary_mat, 0.14)
+        bar("skin_gilded_sight", make_pt(0.92, 0.0, 1.01), make_dims(0.06, 0.14, 0.07), glow_mat, 0.10)
         for s in (-1, 1):
-            grips.append(bar(f"tmp_grip_{s}", make_pt(0.12, s * 0.36, 0.28), make_dims(0.16, 0.10, 0.24), primary_mat, 0.14))
-        join_objects("skin_gilded_scroll_grips", grips)
-
+            bar(f"skin_gilded_grip_{s}", make_pt(0.12, s * 0.36, 0.28), make_dims(0.16, 0.10, 0.24), primary_mat, 0.14)
         bar("skin_gilded_hammer", make_pt(0.19, 0.0, 0.88), make_dims(0.07, 0.16, 0.11), primary_mat, 0.18)
 
     elif skin_id == "pistol2_venom":
-        # Fang-shaped muzzle shroud + angular hex frame plates (below slide y<0.14, ahead of mag) + hooked grip spur
         depth = 0.020 * length
         m_at[axis] = muzzle + direction * (depth * 0.28)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.16, barrel_r * 0.93, depth, primary_mat, slots=2, prong_len=direction * 0.006 * length)
 
-        plates = []
+        # Lower fang shroud under dust cover (strictly below slide z_norm < 0.74, ahead of mag t > 0.36)
+        bar("skin_venom_underfang", make_pt(0.74, 0.0, 0.58), make_dims(0.34, 0.34, 0.22), primary_mat, 0.14)
+        bar("skin_venom_guard_wing", make_pt(0.47, 0.0, 0.42), make_dims(0.18, 0.28, 0.16), dark_mat, 0.14)
         for s in (-1, 1):
-            plates.append(bar(f"tmp_hex_{s}", make_pt(0.70, s * 0.48, 0.58), make_dims(0.24, 0.12, 0.12), primary_mat, 0.14))
-            plates.append(bar(f"tmp_line_{s}", make_pt(0.70, s * 0.54, 0.60), make_dims(0.20, 0.05, 0.04), glow_mat, 0.05))
-        join_objects("skin_venom_plates", plates)
+            bar(f"skin_venom_hex_{s}", make_pt(0.72, s * 0.40, 0.63), make_dims(0.26, 0.09, 0.10), primary_mat, 0.14)
+            bar(f"skin_venom_line_{s}", make_pt(0.72, s * 0.44, 0.64), make_dims(0.22, 0.04, 0.04), glow_mat, 0.05)
 
-        # Hooked grip spur at rear bottom of grip (t <= 0.14, clear of mag z <= 0.341)
-        spur = [
-            bar("tmp_spur_1", make_pt(0.09, 0.0, 0.22), make_dims(0.12, 0.34, 0.09), dark_mat, 0.14),
-            bar("tmp_spur_2", make_pt(0.05, 0.0, 0.16), make_dims(0.08, 0.28, 0.07), glow_mat, 0.12),
-        ]
-        join_objects("skin_venom_spur", spur)
+        # Hooked grip spur strictly behind mag (mag is t=0.16..0.34 => stay t <= 0.14)
+        bar("skin_venom_spur_1", make_pt(0.08, 0.0, 0.16), make_dims(0.09, 0.32, 0.16), dark_mat, 0.14)
+        bar("skin_venom_spur_2", make_pt(0.05, 0.0, 0.07), make_dims(0.07, 0.26, 0.12), glow_mat, 0.12)
 
     elif skin_id == "smg2_wasp":
-        # Stinger muzzle spike + wing-like swept side shrouds + 3 hazard receiver bands (clear of mag & grip zones!)
-        depth = 0.024 * length
-        m_at[axis] = muzzle + direction * (depth * 0.25)
+        depth = 0.022 * length
+        m_at[axis] = muzzle + direction * (depth * 0.22)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.14, barrel_r * 0.94, depth, accent_mat, slots=1, prong_len=direction * 0.006 * length)
 
-        # Bottom stinger spike under muzzle
-        spike_p = make_pt(0.95, 0.0, 0.46)
-        bar("skin_wasp_stinger", spike_p, make_dims(0.10, 0.14, 0.10), accent_mat, 0.12)
+        # Flush bottom stinger spike directly under muzzle ring
+        bar("skin_wasp_stinger", make_pt_absz(0.95, 0.0, m_z - barrel_r * 1.12), make_dims(0.10, 0.14, 0.09), accent_mat, 0.12)
 
-        # Wing-like swept side shrouds on upper forward receiver (above mag y>0.065 => z_norm>0.64, t=0.66..0.88)
+        # Wing-like swept upper shrouds (kept strictly within base width & height)
         for s in (-1, 1):
-            st = make_pt(0.66, 0.0, 0.72)
-            extruded_fin(f"skin_fin_{s}", axis, st, s, 0.60 * width, 0.22 * length, 0.16 * height, primary_mat, direction)
+            st = make_pt(0.66, 0.0, 0.74)
+            extruded_fin(f"skin_fin_{s}", axis, st, s, 0.34 * width, 0.22 * length, 0.18 * height, primary_mat, direction)
 
-        # Receiver hazard bands (rearward of mag t=0.22..0.42, above grip)
         band_mat = skin_material("skin_wasp_black_band", secondary, "solid", 0.06, 0.54)
         for i in range(3):
             t = 0.24 + i * 0.08
-            for side, lat in (("near", -0.50), ("far", 0.50)):
-                bar(f"skin_wasp_band_{i}_{side}", make_pt(t, lat, 0.74), make_dims(0.025, 0.08, 0.20), band_mat, 0.10)
+            for side, lat in (("near", -0.34), ("far", 0.34)):
+                bar(f"skin_wasp_band_{i}_{side}", make_pt(t, lat, 0.74), make_dims(0.028, 0.06, 0.22), band_mat, 0.10)
 
-        # Top crisp hazard sight rib
-        bar("skin_wasp_sight_rib", make_pt(0.45, 0.0, 0.98), make_dims(0.30, 0.24, 0.06), primary_mat, 0.10)
+        bar("skin_wasp_sight_rib", make_pt(0.45, 0.0, 0.96), make_dims(0.32, 0.22, 0.07), primary_mat, 0.10)
 
     elif skin_id == "rifle2_slate":
-        # Heavy armour-plate shroud + shield muzzle cover + bar sight + sliding aegis side plates & glowing core
         depth = 0.024 * length
         m_at[axis] = muzzle + direction * (depth * 0.4)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.22, barrel_r * 0.94, depth, accent_mat, segments=6)
 
-        # Fore-end heavy armour shroud (ahead of mag t>=0.54)
-        shroud = [
-            bar("tmp_shroud_L", make_pt(0.68, -0.50, 0.60), make_dims(0.28, 0.14, 0.22), primary_mat, 0.12),
-            bar("tmp_shroud_R", make_pt(0.68, 0.50, 0.60), make_dims(0.28, 0.14, 0.22), primary_mat, 0.12),
-            bar("tmp_shroud_edge_L", make_pt(0.68, -0.56, 0.68), make_dims(0.26, 0.05, 0.05), accent_mat, 0.08),
-            bar("tmp_shroud_edge_R", make_pt(0.68, 0.56, 0.68), make_dims(0.26, 0.05, 0.05), accent_mat, 0.08),
-        ]
-        join_objects("skin_slate_shroud", shroud)
+        z0, z1 = slice_z(0.68)
+        for s in (-1, 1):
+            bar(f"skin_slate_shroud_{s}", make_pt_absz(0.68, s * 0.40, (z0 + z1) * 0.52), make_dims(0.28, 0.12, 0.20), primary_mat, 0.12)
+            bar(f"skin_slate_edge_{s}", make_pt_absz(0.68, s * 0.45, z1 - 0.02 * height), make_dims(0.26, 0.05, 0.05), accent_mat, 0.08)
 
-        # Bar sight on top receiver (t=0.38..0.54)
-        bar("skin_slate_bar_sight", make_pt(0.46, 0.0, 0.98), make_dims(0.18, 0.28, 0.07), accent_mat, 0.10)
+        bar("skin_slate_bar_sight", make_pt(0.46, 0.0, 0.98), make_dims(0.18, 0.26, 0.08), accent_mat, 0.10)
 
-        # Glowing steel-blue core + sliding armour plates (clear of mag z=0.06..0.13, placed forward z<0.04 => t>=0.48)
-        cores = [
-            bar("tmp_core_L", make_pt(0.54, -0.42, 0.66), make_dims(0.14, 0.08, 0.10), glow_mat, 0.06),
-            bar("tmp_core_R", make_pt(0.54, 0.42, 0.66), make_dims(0.14, 0.08, 0.10), glow_mat, 0.06),
-        ]
-        join_objects("skin_aegis_core", cores)
-        bar("skin_aegis_plate_L", make_pt(0.54, -0.52, 0.66), make_dims(0.16, 0.07, 0.14), dark_mat, 0.10)
-        bar("skin_aegis_plate_R", make_pt(0.54, 0.52, 0.66), make_dims(0.16, 0.07, 0.14), dark_mat, 0.10)
+        # Glowing steel-blue core + sliding armour plates (forward of mag, kept within width)
+        z_c0, z_c1 = slice_z(0.54)
+        for side, s in (("L", -1), ("R", 1)):
+            bar(f"skin_aegis_core_{side}", make_pt_absz(0.54, s * 0.36, (z_c0 + z_c1) * 0.55), make_dims(0.14, 0.08, 0.10), glow_mat, 0.06)
+            bar(f"skin_aegis_plate_{side}", make_pt_absz(0.54, s * 0.44, (z_c0 + z_c1) * 0.55), make_dims(0.16, 0.07, 0.14), dark_mat, 0.10)
 
     elif skin_id == "lmg_iron":
-        # Exposed barrel jacket with 5 coolant fins + hot orange emissive barrel band + angled forward bipod fins
         depth = 0.025 * length
         m_at[axis] = muzzle + direction * (depth * 0.4)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.20, barrel_r * 0.94, depth, primary_mat, segments=8)
 
-        # Coolant fins around barrel (ahead of cover/box t>=0.66)
-        coolants = []
+        z0, z1 = slice_z(0.76)
         for i in range(5):
             t = 0.66 + i * 0.055
-            coolants.append(bar(f"tmp_cool_{i}", make_pt(t, 0.0, 0.68), make_dims(0.024, 0.56, 0.24), primary_mat, 0.10))
-        join_objects("skin_iron_coolant_fins", coolants)
+            bar(f"skin_iron_coolant_{i}", make_pt_absz(t, 0.0, (z0 + z1) * 0.55), make_dims(0.028, 0.52, 0.30), primary_mat, 0.10)
 
-        # Hot orange emissive barrel band
-        band = [
-            bar("tmp_heat_L", make_pt(0.75, -0.26, 0.68), make_dims(0.22, 0.08, 0.10), glow_mat, 0.06),
-            bar("tmp_heat_R", make_pt(0.75, 0.26, 0.68), make_dims(0.22, 0.08, 0.10), glow_mat, 0.06),
-        ]
-        join_objects("skin_iron_heat_band", band)
-
-        # Bipod-style side fins + feed-tray ribs
-        bipod = []
         for s in (-1, 1):
-            st = make_pt(0.74, 0.0, 0.72)
-            bipod.append(extruded_fin(f"tmp_bipod_{s}", axis, st, s, 0.54 * width, 0.18 * length, 0.12 * height, dark_mat, direction))
-            bipod.append(bar(f"tmp_tray_{s}", make_pt(0.32, s * 0.48, 0.68), make_dims(0.18, 0.10, 0.12), primary_mat, 0.12))
-        join_objects("skin_iron_bipod", bipod)
+            bar(f"skin_iron_heat_{s}", make_pt_absz(0.75, s * 0.25, (z0 + z1) * 0.52), make_dims(0.22, 0.08, 0.11), glow_mat, 0.06)
+            st = make_pt_absz(0.74, 0.0, z1 - 0.03 * height)
+            extruded_fin(f"skin_iron_bipod_{s}", axis, st, s, 0.44 * width, 0.18 * length, 0.18 * height, dark_mat, direction)
+            bar(f"skin_iron_tray_{s}", make_pt(0.32, s * 0.44, 0.68), make_dims(0.18, 0.09, 0.12), primary_mat, 0.12)
+
+        bar("skin_iron_barrel_rib", make_pt_absz(0.76, 0.0, z1 + 0.04 * height), make_dims(0.24, 0.22, 0.12), dark_mat, 0.10)
 
 
 def connect_skin_islands(base_objects, length):
@@ -696,10 +593,9 @@ def build(skin_id, spec):
     os.makedirs(OUT_DIR, exist_ok=True)
     target = os.path.join(OUT_DIR, skin_id + "-v4.glb")
     bpy.ops.export_scene.gltf(filepath=target, export_format="GLB", export_apply=True)
-    print("T25_SKIN " + json.dumps({"id": skin_id, "bytes": os.path.getsize(target), "len_ratio": round(skin_bounds[3] / base_bounds[3], 4), "parts": [o.name for o in bpy.context.scene.objects if o.type == "MESH"]}))
+    print("T25_SKIN " + json.dumps({"id": skin_id, "bytes": os.path.getsize(target), "len_ratio": round(skin_bounds[3] / base_bounds[3], 4)}))
 
 
-# SKIN_ONLY=<id>[,<id>] rebuilds just those (the others stay byte-identical).
 ONLY = set(filter(None, os.environ.get("SKIN_ONLY", "").split(",")))
 for skin, details in SKINS.items():
     if not ONLY or skin in ONLY:
