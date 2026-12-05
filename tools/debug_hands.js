@@ -10,6 +10,7 @@ const path = require("path");
 // out of frame, few hand vertices sit inside the gun, and a reload takes the
 // support hand off. Then the five skin profiles and F inspect. Writes
 // tools/aimonsite_hands.png (hip + ADS of four weapons) for a human to look at.
+// T23 adds section 4 (handgun fingers) and tools/aimonsite_handguns.png.
 
 const ORIGIN = process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`;
 let failures = 0;
@@ -244,6 +245,155 @@ async function shoot(p, opts = {}) {
   check("five profiles, five different reload motions", new Set(Object.values(motion.sig)).size === 5, JSON.stringify(motion.sig));
   check("F (inspect) turns the gun", motion.inspectTurn > 0.3, motion.inspectTurn.toFixed(2));
   check("without a skin the weapon's own profile is used", motion.profile === "standard", motion.profile);
+
+  // T23 (human report 2026-12-02): on the handguns a finger or thumb must never
+  // sit inside the gun. Per finger (thumb, index..pinky of each hand): the share
+  // of its skin vertices inside the gun's solid, at hip, ADS, five reload phases
+  // and three inspect phases. "Inside" = solidGrid() of the LIVE mesh (all parts
+  // at the current pose, 5 mm cells, grid frame = the holder's), a different
+  // build from the runtime collider (core/hands.js GunCollider).
+  console.log("\n4. Handguns: no finger or thumb inside the gun");
+  const handgunShots = [];
+  for (const id of ["pistol", "pistol2", "revolver"]) {
+    const r = await page.evaluate(async (wid) => {
+      const { viewmodel: vm } = window.__aimonsiteDebug;
+      const THREE = await import("three");
+      const { solidGrid } = await import(new URL("../core/hands.js", location.href).href);
+      await vm.setWeapon(wid);
+      await vm.hands.ready;
+      const hands = vm.hands;
+      const mesh = hands.mesh;
+      const bones = mesh.skeleton.bones;
+      const si = mesh.geometry.attributes.skinIndex;
+      const sw = mesh.geometry.attributes.skinWeight;
+      // Each skin vertex belongs to the finger bone (> 50 % of its weight) it follows.
+      const owner = [];
+      for (let i = 0; i < si.count; i++) {
+        const acc = {};
+        for (let k = 0; k < 4; k++) {
+          const m = /^(f_(index|middle|ring|pinky)|thumb)\d*[LR]$/.exec(bones[si.getComponent(i, k)].name);
+          if (m) acc[`${m[2] || "thumb"}.${bones[si.getComponent(i, k)].name.slice(-1)}`] = (acc[`${m[2] || "thumb"}.${bones[si.getComponent(i, k)].name.slice(-1)}`] || 0) + sw.getComponent(i, k);
+        }
+        let best = null;
+        let bw = 0.5;
+        for (const f in acc) if (acc[f] > bw) [best, bw] = [f, acc[f]];
+        owner.push(best);
+      }
+      const v = new THREE.Vector3();
+      const measure = () => {
+        vm.holder.updateWorldMatrix(true, true);
+        const meshes = [];
+        vm.currentMesh.traverse((o) => { if (o.isMesh && o.visible) meshes.push(o); });
+        const toLocal = vm.holder.matrixWorld.clone().invert();
+        const grid = solidGrid(meshes, toLocal, 0.005);
+        mesh.skeleton.update();
+        mesh.updateMatrixWorld(true);
+        const tot = {};
+        const ins = {};
+        for (let i = 0; i < si.count; i++) {
+          const f = owner[i];
+          if (!f) continue;
+          tot[f] = (tot[f] || 0) + 1;
+          mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).applyMatrix4(toLocal);
+          if (grid.solid(v)) ins[f] = (ins[f] || 0) + 1;
+        }
+        return Object.fromEntries(Object.keys(tot).map((f) => [f, (100 * (ins[f] || 0)) / tot[f]]));
+      };
+      const settle = (aimed) => {
+        vm.setAimed(aimed);
+        for (let i = 0; i < 40; i++) vm.update(1 / 30);
+      };
+      // Contact (T23 review r1): share of each finger's / the palm's skin that lies in the band
+      // between the gun's surface and 2 cm (real) off it (the gun is drawn at 3 units per metre). A hand that hangs off the grip scores 0 however clear of it it is.
+      const BAND = (0.02 * 3) / vm.weapon.viewLength; // 2 cm in gun units: (0.02 m * 3 units/m) / viewLength
+      const contact = () => {
+        vm.holder.updateWorldMatrix(true, true);
+        const meshes = [];
+        vm.currentMesh.traverse((o) => { if (o.isMesh && o.visible) meshes.push(o); });
+        const toLocal = vm.holder.matrixWorld.clone().invert();
+        const solid = solidGrid(meshes, toLocal, 0.005);
+        const near = solidGrid(meshes, toLocal, 0.005, Math.round(BAND / 0.005));
+        mesh.skeleton.update();
+        mesh.updateMatrixWorld(true);
+        const tot = {};
+        const hit = {};
+        for (let i = 0; i < si.count; i++) {
+          let f = owner[i];
+          if (!f) {
+            // palm: mostly the hand bone itself
+            let hw = 0;
+            let side = null;
+            for (let k = 0; k < 4; k++) {
+              const m = /^hand([LR])$/.exec(bones[si.getComponent(i, k)].name);
+              if (m) { hw += sw.getComponent(i, k); side = m[1]; }
+            }
+            if (hw < 0.5) continue;
+            f = `palm.${side}`;
+          }
+          tot[f] = (tot[f] || 0) + 1;
+          mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).applyMatrix4(toLocal);
+          if (!solid.solid(v) && near.solid(v)) hit[f] = (hit[f] || 0) + 1;
+        }
+        return Object.fromEntries(Object.keys(tot).map((f) => [f, (100 * (hit[f] || 0)) / tot[f]]));
+      };
+      const out = {};
+      settle(false);
+      out.contactHip = contact();
+      out.hip = measure();
+      // Thumb on the grip side, fingers over the front strap, at hip (gun frame).
+      const toLocal = vm.holder.matrixWorld.clone().invert();
+      const at = (b) => b.getWorldPosition(new THREE.Vector3()).applyMatrix4(toLocal);
+      const R = hands.bones.R;
+      const L = hands.bones.L;
+      out.sides = {
+        thumbR: at(R.fingers.thumb[2]).x,
+        thumbL: at(L.fingers.thumb[2]).x,
+        tipsR: ["middle", "ring", "pinky"].map((f) => at(R.fingers[f][2]).x),
+      };
+      settle(true);
+      out.ads = measure();
+      settle(false);
+      for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+        vm.setReloadProgress(t);
+        vm.update(0);
+        out[`reload ${t}`] = measure();
+      }
+      vm.setReloadProgress(null);
+      vm.update(0);
+      for (const t of [0.25, 0.5, 0.75]) {
+        vm.hands.inspectT = t;
+        vm.update(0);
+        out[`inspect ${t}`] = measure();
+      }
+      vm.hands.cancelInspect();
+      vm.update(0);
+      // Hip view for the contact sheet.
+      settle(false);
+      return out;
+    }, id);
+    const { sides, contactHip, ...phases } = r;
+    let worst = { share: 0 };
+    for (const [phase, shares] of Object.entries(phases)) {
+      for (const [finger, share] of Object.entries(shares)) if (share > worst.share) worst = { share, phase, finger };
+    }
+    check(`${id}: every finger and thumb ≤ 2 % inside the gun in all 10 phases`, worst.share <= 2,
+      worst.share === 0 ? "0 %" : `worst ${worst.finger} ${worst.share.toFixed(1)} % at ${worst.phase}`);
+    check(`${id}: thumbs rest on their own side of the gun`, sides.thumbR > 0 && sides.thumbL < 0, `R ${sides.thumbR.toFixed(3)}, L ${sides.thumbL.toFixed(3)}`);
+    // Each hand rests ON the grip: at least 3 of its 4 fingers have a quarter of their skin within
+    // 2 cm of the gun (they wrap it), and the palm or the thumb touches too. Not just "clear of it".
+    for (const h of ["R", "L"]) {
+      const c = contactHip;
+      const wrapped = ["index", "middle", "ring", "pinky"].filter((f) => c[`${f}.${h}`] >= 25).length;
+      check(`${id}: ${h} hand holds the grip — ${wrapped}/4 fingers within 2 cm, palm or thumb touching`,
+        wrapped >= 3 && Math.max(c[`palm.${h}`], c[`thumb.${h}`]) >= 5,
+        ["index", "middle", "ring", "pinky", "thumb", "palm"].map((f) => `${f} ${c[`${f}.${h}`].toFixed(0)}%`).join(", "));
+    }
+    await page.evaluate(() => window.__aimonsiteDebug.step());
+    handgunShots.push(await shoot(page));
+  }
+  const handgunSheet = await browser.newPage({ viewport: { width: 2880, height: 540 } });
+  await handgunSheet.setContent(`<body style="margin:0;display:flex;background:#000">${handgunShots.map((b) => `<img style="width:960px" src="data:image/png;base64,${b.toString("base64")}">`).join("")}</body>`);
+  await shoot(handgunSheet, { path: path.join(__dirname, "aimonsite_handguns.png"), fullPage: true });
 
   // Contact sheet: hip and ADS of four weapons.
   const sheet = await browser.newPage({ viewport: { width: 1920, height: 540 } });
