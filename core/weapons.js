@@ -446,7 +446,7 @@ export const WEAPONS = {
     viewOffsetY: 0.11,
     viewWidth: 1,
     reload: { kind: "mag" },
-    grips: { right: { kind: "trigger", y: -0.06, z: 0.37, rake: 10, yaw: 0, roll: 30, gap: 0.085 }, left: { kind: "side", y: -0.12, z: 0.38, rake: 10, roll: -30, gap: 0.04 } }, // T23: handgun hands (yaw 0, rolled) keep fingers/thumb off the frame
+    grips: { scale: 0.75, right: { kind: "trigger", y: -0.06, z: 0.37, dy: -0.045, dz: 0.037, rake: -8.235, yaw: -22.755, gap: 0.063, roll: 11.872, thumb: { curl: [0.427, -0.001, 0.059], out: -0.775 } }, left: { kind: "side", y: -0.135, z: 0.413, rake: 13.434, yaw: 6.165, roll: -13.899, gap: 0.041, thumb: { curl: [1.308, -0.132, 0.909], out: -0.973 } } }, // T23: hand scale + placement fitted to the grip (contact, no penetration); thumb lies along the frame; right y/z stay the hold anchor (viewmodel.js), dy/dz move the hand only
     fireMode: "semi",
     rpm: 420,
     pellets: 1,
@@ -491,7 +491,7 @@ export const WEAPONS = {
     viewOffsetY: 0.24,
     viewWidth: 1,
     reload: { kind: "revolver" },
-    grips: { right: { kind: "trigger", y: -0.09, z: 0.4, rake: 10, yaw: 0, roll: 30, gap: 0.055 }, left: { kind: "side", y: -0.16, z: 0.42, rake: 10, roll: -30, gap: 0.04 } }, // T23
+    grips: { scale: 0.75, right: { kind: "trigger", y: -0.09, z: 0.4, dy: 0.017, dz: -0.008, rake: 13.392, yaw: -14.457, roll: 12.5, gap: 0.033, thumb: { curl: [1.533, -0.481, -0.206], out: -0.748 } }, left: { kind: "side", y: -0.178, z: 0.427, rake: 34.869, yaw: -0.406, roll: -28.265, gap: 0.025, thumb: { curl: [-1.198, 0.911, 0.087], out: -0.833 } } }, // T23: hand scale + placement fitted to the grip (contact, no penetration); thumb lies along the frame; right y/z stay the hold anchor (viewmodel.js), dy/dz move the hand only
     fireMode: "semi",
     rpm: 190,
     pellets: 1,
@@ -535,7 +535,7 @@ export const WEAPONS = {
     viewOffsetY: 0.11,
     viewWidth: 1,
     reload: { kind: "mag" },
-    grips: { right: { kind: "trigger", y: -0.08, z: 0.31, rake: 10, yaw: 0, roll: 20, gap: 0.07 }, left: { kind: "side", y: -0.24, z: 0.33, rake: 10, roll: -30, gap: 0.07 } }, // T23 (the magazine is wider than the grip: bigger gap)
+    grips: { scale: 0.75, right: { kind: "trigger", y: -0.08, z: 0.31, dy: -0.029, dz: -0.038, rake: -20.008, yaw: -17.262, roll: 13.387, gap: 0.053, thumb: { curl: [-0.385, 0.079, 0.025], out: -1.818 } }, left: { kind: "side", y: -0.254, z: 0.284, rake: -2.452, gap: 0.044, yaw: 14.805, roll: -12.995, thumb: { curl: [-0.009, 1.64, -0.138], out: -1.697 } } }, // T23: hand scale + placement fitted to the grip (contact, no penetration); thumb lies along the frame; right y/z stay the hold anchor (viewmodel.js), dy/dz move the hand only
     fireMode: "burst",
     burst: { count: 3, intervalMs: 60 },
     spinUpMs: 0,

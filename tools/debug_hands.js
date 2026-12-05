@@ -303,8 +303,42 @@ async function shoot(p, opts = {}) {
         vm.setAimed(aimed);
         for (let i = 0; i < 40; i++) vm.update(1 / 30);
       };
+      // Contact (T23 review r1): share of each finger's / the palm's skin that lies in the band
+      // between the gun's surface and 2 cm (real) off it (the gun is drawn at 3 units per metre). A hand that hangs off the grip scores 0 however clear of it it is.
+      const BAND = (0.02 * 3) / vm.weapon.viewLength; // 2 cm in gun units: (0.02 m * 3 units/m) / viewLength
+      const contact = () => {
+        vm.holder.updateWorldMatrix(true, true);
+        const meshes = [];
+        vm.currentMesh.traverse((o) => { if (o.isMesh && o.visible) meshes.push(o); });
+        const toLocal = vm.holder.matrixWorld.clone().invert();
+        const solid = solidGrid(meshes, toLocal, 0.005);
+        const near = solidGrid(meshes, toLocal, 0.005, Math.round(BAND / 0.005));
+        mesh.skeleton.update();
+        mesh.updateMatrixWorld(true);
+        const tot = {};
+        const hit = {};
+        for (let i = 0; i < si.count; i++) {
+          let f = owner[i];
+          if (!f) {
+            // palm: mostly the hand bone itself
+            let hw = 0;
+            let side = null;
+            for (let k = 0; k < 4; k++) {
+              const m = /^hand([LR])$/.exec(bones[si.getComponent(i, k)].name);
+              if (m) { hw += sw.getComponent(i, k); side = m[1]; }
+            }
+            if (hw < 0.5) continue;
+            f = `palm.${side}`;
+          }
+          tot[f] = (tot[f] || 0) + 1;
+          mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).applyMatrix4(toLocal);
+          if (!solid.solid(v) && near.solid(v)) hit[f] = (hit[f] || 0) + 1;
+        }
+        return Object.fromEntries(Object.keys(tot).map((f) => [f, (100 * (hit[f] || 0)) / tot[f]]));
+      };
       const out = {};
       settle(false);
+      out.contactHip = contact();
       out.hip = measure();
       // Thumb on the grip side, fingers over the front strap, at hip (gun frame).
       const toLocal = vm.holder.matrixWorld.clone().invert();
@@ -337,7 +371,7 @@ async function shoot(p, opts = {}) {
       settle(false);
       return out;
     }, id);
-    const { sides, ...phases } = r;
+    const { sides, contactHip, ...phases } = r;
     let worst = { share: 0 };
     for (const [phase, shares] of Object.entries(phases)) {
       for (const [finger, share] of Object.entries(shares)) if (share > worst.share) worst = { share, phase, finger };
@@ -345,7 +379,15 @@ async function shoot(p, opts = {}) {
     check(`${id}: every finger and thumb ≤ 2 % inside the gun in all 10 phases`, worst.share <= 2,
       worst.share === 0 ? "0 %" : `worst ${worst.finger} ${worst.share.toFixed(1)} % at ${worst.phase}`);
     check(`${id}: thumbs rest on their own side of the gun`, sides.thumbR > 0 && sides.thumbL < 0, `R ${sides.thumbR.toFixed(3)}, L ${sides.thumbL.toFixed(3)}`);
-    check(`${id}: a right fingertip reaches inside the grip footprint (wraps the front strap)`, sides.tipsR.some((x) => x < 0.03), sides.tipsR.map((x) => x.toFixed(3)).join(", "));
+    // Each hand rests ON the grip: at least 3 of its 4 fingers have a quarter of their skin within
+    // 2 cm of the gun (they wrap it), and the palm or the thumb touches too. Not just "clear of it".
+    for (const h of ["R", "L"]) {
+      const c = contactHip;
+      const wrapped = ["index", "middle", "ring", "pinky"].filter((f) => c[`${f}.${h}`] >= 25).length;
+      check(`${id}: ${h} hand holds the grip — ${wrapped}/4 fingers within 2 cm, palm or thumb touching`,
+        wrapped >= 3 && Math.max(c[`palm.${h}`], c[`thumb.${h}`]) >= 5,
+        ["index", "middle", "ring", "pinky", "thumb", "palm"].map((f) => `${f} ${c[`${f}.${h}`].toFixed(0)}%`).join(", "));
+    }
     await page.evaluate(() => window.__aimonsiteDebug.step());
     handgunShots.push(await shoot(page));
   }
