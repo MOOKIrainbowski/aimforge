@@ -68,7 +68,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
-2026-12-05 | T25 | →IN_PROGRESS | human method A: agy Claude Opus 4.6 (agent ) in the worker-b workspace (free); started before T23 merges with a lead rule: no core/weapons.js edits until T23 is merged (keeps in-flight files disjoint)
+2026-12-05 | T25 | →IN_PROGRESS | human method A: agy gemini-4-hydrogen (Claude models no longer offered by agy) (agent 3974b78c-095d-4166-91c0-1f259f1a7ac9) in the worker-b workspace (free); started before T23 merges with a lead rule: no core/weapons.js edits until T23 is merged (keeps in-flight files disjoint)
 2026-12-05 | T23 | lead check fail (round 2) | revolver inspect index fixed; full suite 35/36: debug_viewmodel_fov real-length order broken (revolver < pistol, pistol2) → WORKER FIX. Human: Antigravity reset → T25 skins on agy (method A)
 2026-12-05 | T23 | resume | r1-fix agent hit the 5h session limit mid-fix (exhaustive grip search); restarted with an economy note after the reset
 2026-12-05 | T22 | →MERGED | r2 APPROVE; suite 36/36
