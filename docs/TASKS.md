@@ -30,7 +30,7 @@ agents:                 # role → active provider/mode → Paseo agent id → w
 credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15% (`paseo usage ls --refresh`)
   claude:      { remaining_pct: 100, window: weekly, resets: "2026-12-12 05:00 KST", read_at: "2026-12-05", low: false }   # weekly 10%; human approved reserve use 2026-12-02   # session 59%   # session 69%   # weekly 36%   # session 83%
   codex:       { remaining_pct: 1,  window: 30-day, resets: "", read_at: "2026-11-29 13:25", low: true }
-  antigravity: { remaining_pct: 0, window: individual weekly, resets: "2026-12-06 13:38 KST", read_at: "2026-11-30 19:38 KST", low: true }   # Claude models AND Gemini exhausted    # not reported by Paseo; ask the human
+  antigravity: { remaining_pct: 0, window: individual weekly, resets: "~2026-12-12", read_at: "2026-12-05", low: true }   # only gemini-4-hydrogen offered now   # Claude models AND Gemini exhausted    # not reported by Paseo; ask the human
   opencode:    { remaining_pct: 0, window: free usage, resets: "unknown", read_at: "2026-11-30", low: true }   # "Free usage limit reached"   # not reported; ask the human
 heartbeat: { id: 2aa05a0e, name: aimforge-lead-resume, cron: "5 * * * * Asia/Seoul", expires: "2026-12-07 00:03 KST", target: lead afdda42c }
 notes: >-
@@ -68,6 +68,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-05 | T25 | tool switch | agy gemini hit its individual quota (~7 days) after 3 commits; T25 resumed on paid Claude Sonnet 5.5 (human had chosen B = Claude after the weekly reset; Claude weekly reset done)
 2026-12-05 | T25 | →IN_PROGRESS | human method A: agy gemini-4-hydrogen (Claude models no longer offered by agy) (agent 3974b78c-095d-4166-91c0-1f259f1a7ac9) in the worker-b workspace (free); started before T23 merges with a lead rule: no core/weapons.js edits until T23 is merged (keeps in-flight files disjoint)
 2026-12-05 | T23 | lead check fail (round 2) | revolver inspect index fixed; full suite 35/36: debug_viewmodel_fov real-length order broken (revolver < pistol, pistol2) → WORKER FIX. Human: Antigravity reset → T25 skins on agy (method A)
 2026-12-05 | T23 | resume | r1-fix agent hit the 5h session limit mid-fix (exhaustive grip search); restarted with an economy note after the reset
