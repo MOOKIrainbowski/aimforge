@@ -3,6 +3,8 @@ import { getWeapon } from "./weapons.js";
 import { loadWeaponModel } from "./weaponAssets.js";
 import { Hands } from "./hands.js";
 import { ReloadRig, inspectSec } from "./reloadAnim.js";
+import { SkinViewmodelFx, setActiveSkin, resolveSkinSpec } from "./skinFx.js";
+import { playEquipSound } from "./audio/gunshot.js";
 
 const EQUIP_SEC = 0.35;
 const INSPECT_FADE_SEC = 0.15;
@@ -123,6 +125,7 @@ export class Viewmodel {
 
     // T9: arms hang from the camera and reach the gun by IK (core/hands.js).
     this.hands = new Hands(this.camera);
+    this.skinFx = new SkinViewmodelFx();
     this.equipT = 0;
     // A light that travels with the weapon so it's always lit consistently
     // regardless of which way the camera is facing. The range's own lights
@@ -172,6 +175,7 @@ export class Viewmodel {
   async setWeapon(id, skin = this.skin) {
     this.weapon = getWeapon(id);
     this.skin = skin ?? null;
+    setActiveSkin(this.skin, this.weapon.id);
     this.cancelInspect(true);
     this.hands.inspectSec = inspectSec(this.weapon);
     const token = ++this.loadToken;
@@ -192,13 +196,15 @@ export class Viewmodel {
     this.holder.scale.setScalar(this.weapon.viewLength * FOV_SCALE);
     this.hands.fit(this.holder, this.currentMesh, FOV_SCALE);
     // T10: the per-weapon reload choreography, bound to this model's parts.
-    this.rig = new ReloadRig(this.weapon, this.currentMesh, this.holder, this.hands.grip);
+    this.rig = new ReloadRig(this.weapon, this.currentMesh, this.holder, this.hands.grip, this.skin);
 
     // Anchors in the holder's (normalised, length 1) model space, so they
     // follow the drawn model at any scale. The muzzle is the far end; the
     // ejection port sits at the receiver, just right of and above centre.
     this._muzzleLocal.set(0, this.modelHeight * 0.08, -0.5);
     this._ejectLocal.set(this.modelWidth * 0.5, this.modelHeight * 0.12, -0.02);
+    this.skinFx.onEquip(this.holder, this.currentMesh, this._muzzleLocal, this.skin);
+    if (this.skin && navigator.userActivation?.hasBeenActive) playEquipSound(this.skin);
 
     this.recoilBack.reset();
     this.recoilRise.reset();
@@ -210,7 +216,14 @@ export class Viewmodel {
   // material override is applied by main.js).
   setSkin(skin) {
     if ((skin?.model ?? null) === (this.skin?.model ?? null)) {
+      const changed = (skin?.id ?? null) !== (this.skin?.id ?? null);
       this.skin = skin ?? null;
+      setActiveSkin(this.skin, this.weapon.id);
+      if (changed && this.currentMesh) {
+        this.rig = new ReloadRig(this.weapon, this.currentMesh, this.holder, this.hands.grip, this.skin);
+        this.skinFx.onEquip(this.holder, this.currentMesh, this._muzzleLocal, this.skin);
+        if (this.skin && navigator.userActivation?.hasBeenActive) playEquipSound(this.skin);
+      }
       return Promise.resolve();
     }
     return this.setWeapon(this.weapon.id, skin);
@@ -246,6 +259,7 @@ export class Viewmodel {
   // block, so a shotgun heaves and an SMG chatters off the same code.
   kick() {
     this.cancelInspect();
+    this.skinFx.onFire(this.holder, this._muzzleLocal, this.skin);
     const k = this.weapon.kick;
     this.recoilBack.impulse(k.back);
     this.recoilRise.impulse(k.rise);
@@ -370,9 +384,17 @@ export class Viewmodel {
     const reloadRoll = (gun.roll + ig.roll) * prof.roll;
     const reloadYaw = gun.yaw + reloadWave * prof.yaw + ig.yaw * (1 + prof.yaw);
     const actionTilt = this.actionT === null ? 0 : Math.sin(this.actionT * Math.PI) * prof.tilt;
-    // Equip: the new weapon comes up from below the frame.
-    this.equipT = Math.max(0, this.equipT - dt / EQUIP_SEC);
+    // Equip: the new weapon comes up from below the frame, plus skin equip flourish.
+    const eqFlourish = resolveSkinSpec(this.skin)?.flourish?.equip;
+    const eqSec = eqFlourish?.sec ?? EQUIP_SEC;
+    this.equipT = Math.max(0, this.equipT - dt / eqSec);
+    const equipWave = Math.sin(this.equipT * Math.PI);
     const equipDip = this.equipT * this.equipT * 0.35;
+    const equipRoll = (eqFlourish?.roll ?? 0) * equipWave;
+    const equipPitch = (eqFlourish?.pitch ?? 0) * equipWave;
+    const equipYaw = (eqFlourish?.yaw ?? 0) * equipWave;
+
+    this.skinFx.update(dt);
 
     // The per-weapon hip lift is folded into the hip end of the blend, so it
     // fades out as the weapon comes up: the aimed height is derived from the
@@ -383,9 +405,9 @@ export class Viewmodel {
 
     this.group.position.set(x * fovScale, y * fovScale, depth - this.recoilBack.value + gun.dz);
     this.group.rotation.set(
-      this.recoilPitch.value + actionTilt + gun.tilt + ig.tilt,
-      reloadYaw,
-      this.recoilRoll.value + actionRoll + reloadRoll
+      this.recoilPitch.value + actionTilt + gun.tilt + ig.tilt + equipPitch,
+      reloadYaw + equipYaw,
+      this.recoilRoll.value + actionRoll + reloadRoll + equipRoll
     );
 
     this.holder.scale.setScalar(this.weapon.viewLength * fovScale);

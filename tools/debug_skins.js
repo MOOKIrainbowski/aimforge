@@ -17,7 +17,7 @@ function check(label, condition, detail) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--no-sandbox"] });
+  const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--no-sandbox", "--autoplay-policy=no-user-gesture-required"] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -453,8 +453,136 @@ function check(label, condition, detail) {
     check(`${r.id}: skin leaves ADS crosshair/lens clear`, r.inLens === 0, `${r.inLens} visible hand vertices`);
   }
   const skinDir = path.join(__dirname, "..", "vendor", "models", "skins");
-  const skinFiles = fs.readdirSync(skinDir).filter((f) => f.endsWith(".glb"));
+  const skinFiles = fs.readdirSync(skinDir).filter((f) => f.endsWith("-v4.glb"));
   check("all 12 skin models are present and under 200 KB", skinFiles.length === 12 && skinFiles.every((f) => fs.statSync(path.join(skinDir, f)).size < 200 * 1024), `${skinFiles.length} files`);
+  // T25: every skin carries tier + vfx (flash/tracer/equip; kill burst is optional by design) + sound (fire/reload) + flourish (equip/reload/inspect), all distinct.
+  const specInfo = await page.evaluate(async () => {
+    const base = new URL("../core/", location.href).href;
+    const { WEAPON_ORDER, WEAPONS } = await import(`${base}weapons.js`);
+    const { resolveSkinSpec } = await import(`${base}skinFx.js`);
+    const specs = WEAPON_ORDER.map((id) => resolveSkinSpec(WEAPONS[id].skin));
+    return {
+      n: specs.length,
+      missing: specs.flatMap((s, i) => ["tier", "vfx.flash", "vfx.tracer", "vfx.equip", "sound.fire", "sound.reload", "flourish.equip", "flourish.reload", "flourish.inspect"]
+        .filter((k) => k.split(".").reduce((o, p) => o?.[p], s) == null).map((k) => `${WEAPON_ORDER[i]}:${k}`)),
+      flashes: new Set(specs.map((s) => s.vfx?.flash?.color)).size,
+      tracers: new Set(specs.map((s) => s.vfx?.tracer?.color)).size,
+      v4: WEAPON_ORDER.every((id) => WEAPONS[id].skin.model.endsWith("-v4")),
+    };
+  });
+  check("all 12 skins have tier, vfx, sound and flourish data", specInfo.n === 12 && specInfo.missing.length === 0, specInfo.missing.join(", "));
+  check("flash and tracer colours differ per skin", specInfo.flashes === 12 && specInfo.tracers === 12, `${specInfo.flashes}/${specInfo.tracers}`);
+  check("every skin points at its v4 model", specInfo.v4);
+  // Review T25-r1 MF-1: equip each skin in the range and prove the runtime hooks fire (equip, flash, tracer colour).
+  const runtime = await page.evaluate(async () => {
+    const base = new URL("../core/", location.href).href;
+    const THREE = await import("three");
+    const { WEAPON_ORDER, WEAPONS } = await import(`${base}weapons.js`);
+    const { resolveSkinSpec } = await import(`${base}skinFx.js`);
+    const { spawnTracer } = await import(`${base}tracer.js`);
+    const { scene, viewmodel: vm } = window.__aimonsiteDebug;
+    const out = [];
+    for (const id of WEAPON_ORDER) {
+      const skin = WEAPONS[id].skin;
+      const spec = resolveSkinSpec(skin);
+      const before = vm.skinFx.getDebugState();
+      await vm.setWeapon(id, skin);
+      const equipped = vm.skinFx.getDebugState();
+      vm.update(0.016);
+      const equipRunning = vm.skinFx.getDebugState().equipActive;
+      vm.kick();
+      const fired = vm.skinFx.getDebugState();
+      spawnTracer(scene, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -20), "#ffffff");
+      const tracer = scene.children[scene.children.length - 1];
+      for (let i = 0; i < 200; i++) vm.update(0.016); // run out the equip sweep and the flash
+      const after = vm.skinFx.getDebugState();
+      out.push({
+        id,
+        skinId: equipped.skinId === skin.id,
+        equip: equipped.equipTriggerCount - before.equipTriggerCount,
+        equipRunning,
+        equipDone: !after.equipActive,
+        flash: fired.flashTriggerCount - equipped.flashTriggerCount,
+        flashLive: fired.activeFlashes,
+        flashGone: after.activeFlashes === 0,
+        tracer: tracer?.userData.tracerColor === new THREE.Color(spec.vfx.tracer.color).getHexString(),
+      });
+    }
+    return out;
+  });
+  for (const r of runtime) {
+    check(`${r.id}: equipping the skin runs its equip effect and clears it`, r.skinId && r.equip === 1 && r.equipRunning && r.equipDone, JSON.stringify(r));
+    check(`${r.id}: firing spawns the skin's flash, which then expires`, r.flash === 1 && r.flashLive > 0 && r.flashGone);
+    check(`${r.id}: the tracer takes the skin's colour`, r.tracer);
+  }
+  // Review T25-r2 MF-1b: skin fire/reload sound variant (AudioContext as in tools/debug_audio.js) and reload/inspect flourish poses.
+  const extra = await page.evaluate(async () => {
+    const base = new URL("../core/", location.href).href;
+    const { WEAPON_ORDER, WEAPONS } = await import(`${base}weapons.js`);
+    const { resolveSkinSpec } = await import(`${base}skinFx.js`);
+    const { playShotSound, playReloadSound } = await import(`${base}ui/feedback.js`);
+    const { getLastSkinFireId } = await import(`${base}audio/gunshot.js`);
+    const { getSkinReloadAccentCount } = await import(`${base}audio/samples.js`);
+    const { viewmodel: vm } = window.__aimonsiteDebug;
+    const pose = (fn, t) => JSON.stringify(fn(t).gun);
+    const ts = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+    const out = [];
+    for (const id of WEAPON_ORDER) {
+      const skin = WEAPONS[id].skin;
+      const spec = resolveSkinSpec(skin);
+      await vm.setWeapon(id, skin);
+      playShotSound({ ...WEAPONS[id], skin });
+      const fireId = getLastSkinFireId();
+      const acc0 = getSkinReloadAccentCount();
+      playReloadSound(1000);
+      const accents = getSkinReloadAccentCount() - acc0;
+      let threw = null;
+      let reloadDiffers = false;
+      let inspectDiffers = false;
+      try {
+        const rig = vm.rig;
+        const poses = { reload: ts.map((t) => pose((x) => rig.reload(x), t)), inspect: ts.map((t) => pose((x) => rig.inspect(x), t)) };
+        const keep = rig.skin;
+        rig.skin = null; // the same choreography without the skin flourish
+        const plain = { reload: ts.map((t) => pose((x) => rig.reload(x), t)), inspect: ts.map((t) => pose((x) => rig.inspect(x), t)) };
+        rig.skin = keep;
+        reloadDiffers = poses.reload.some((p, i) => p !== plain.reload[i]);
+        inspectDiffers = poses.inspect.some((p, i) => p !== plain.inspect[i]);
+        for (const t of [0.25, 0.5, 0.75]) { vm.setReloadProgress(t); vm.update(0.016); }
+        vm.setReloadProgress(null);
+        vm.startInspect();
+        for (let i = 0; i < 30; i++) vm.update(0.05);
+      } catch (e) {
+        threw = String(e);
+      }
+      out.push({ id, fireId, skinId: skin.id, hasAccent: Boolean(spec.sound?.reload?.accent), accents, threw, reloadDiffers, inspectDiffers });
+    }
+    return out;
+  });
+  for (const r of extra) {
+    check(`${r.id}: the skin's fire sound variant plays`, r.fireId === r.skinId, `${r.fireId}`);
+    check(`${r.id}: the skin's reload accent plays`, r.hasAccent && r.accents > 0, `accents=${r.accents}`);
+    check(`${r.id}: reload and inspect flourish poses run and differ from the plain pose`, !r.threw && r.reloadDiffers && r.inspectDiffers, JSON.stringify(r));
+  }
+  // Range screenshot with a live flash and tracer, for a human check (tools/*.png is git-ignored).
+  await page.evaluate(async () => {
+    const base = new URL("../core/", location.href).href;
+    const THREE = await import("three");
+    const { spawnTracer } = await import(`${base}tracer.js`);
+    const { WEAPONS } = await import(`${base}weapons.js`);
+    const { scene, viewmodel: vm } = window.__aimonsiteDebug;
+    await vm.setWeapon("rifle", WEAPONS.rifle.skin);
+    for (let i = 0; i < 200; i++) vm.update(0.016);
+    vm.kick();
+    vm.update(0.016);
+    const cam = window.__aimonsiteDebug.camera;
+    const from = cam ? cam.localToWorld(new THREE.Vector3(0.25, -0.2, -0.8)) : new THREE.Vector3(0.25, -0.2, -0.8);
+    const to = cam ? cam.localToWorld(new THREE.Vector3(-1.5, 0.5, -25)) : new THREE.Vector3(0, 0, -30);
+    spawnTracer(scene, from, to, "#ffffff");
+    window.__aimonsiteDebug.step(); // headless has no rAF: render this frame
+  });
+  await page.screenshot({ path: path.join(__dirname, "aimonsite_skin_range_fx.png") });
+  check("range screenshot with flash and tracer saved", fs.existsSync(path.join(__dirname, "aimonsite_skin_range_fx.png")));
   const creditText = fs.readFileSync(path.join(__dirname, "..", "vendor", "CREDITS.md"), "utf8");
   check("generated skin models have a credit and licence record", skinFiles.every((f) => creditText.includes(f)));
   fs.writeFileSync(path.join(__dirname, "aimonsite_skins.png"), Buffer.from(models.sheet.split(",")[1], "base64"));

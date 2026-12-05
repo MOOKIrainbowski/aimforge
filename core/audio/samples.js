@@ -1,10 +1,5 @@
-import { getAudioContext, getReverbBus, getUiBus, vary } from "./engine.js";
-
-// Recorded sample layer. The synthesizers in gunshot.js/feedback.js remain the
-// fallback: a missing file, a failed decode or a browser without WebAudio must
-// never leave a shot silent. Files live one level above core/ (the app and the
-// desktop shell both mirror that layout), so every URL is resolved from this
-// module rather than from the page's location.
+import { getAudioContext, getReverbBus, getUiBus, isSoundEnabled, scheduleNoise, scheduleTone, vary } from "./engine.js";
+import { getActiveSoundSpec } from "../skinFx.js";
 
 const AUDIO_DIR = "../../vendor/audio/";
 const FILES = Object.freeze({
@@ -42,10 +37,6 @@ const FILES = Object.freeze({
   music: "music/menu.ogg",
 });
 
-// The SMG recordings are each a full-auto string (hits ~85 ms apart, ~1.3 s
-// long), not one shot. Played whole per round they drift out of step with
-// the gun's own 950 rpm and read as late (human report 2026-11-28, T13). Only
-// the first round is used: this many ms from its onset, faded out at the end.
 const SINGLE_SHOT_MS = Object.freeze({ smg: 80 });
 const FADE_MS = 15;
 
@@ -55,21 +46,17 @@ export const UI_SAMPLES = FILES.ui;
 export const MUSIC_SAMPLE = FILES.music;
 
 const buffers = new Map();
-// Seconds of leading silence per decoded clip; playback starts there so the
-// report lands on the trigger rather than 10-35 ms after it.
 const onsets = new Map();
 const pending = new Map();
 const errors = new Map();
 const playCounts = new Map();
 const roundRobin = new Map();
+let skinReloadAccentCount = 0;
 
 function urlFor(path) {
   return new URL(AUDIO_DIR + path, import.meta.url).href;
 }
 
-// A failed fetch/decode is remembered rather than logged as a console error:
-// the synth fallback is expected to cover it, and tooling can read the failure
-// from getAudioAssetStatus() instead of relying on console scraping.
 export function loadSample(path) {
   const url = urlFor(path);
   if (buffers.has(url)) return Promise.resolve(buffers.get(url));
@@ -98,9 +85,6 @@ export function loadSample(path) {
   return task;
 }
 
-// First sample above 10% of the clip's peak, less 1 ms so the attack's own
-// rise is kept.
-// Every channel counts: a stereo clip may carry the attack on one side only.
 function findOnset(buffer) {
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
   let peak = 0;
@@ -128,13 +112,35 @@ export function isSampleFailed(path) {
   return errors.has(urlFor(path));
 }
 
-// Synchronous by design: the firing loop cannot await a fetch. The first shot
-// after a weapon is equipped therefore falls back to the synth while its clip
-// loads; every later shot uses the recording. debug_audio.js preloads first so
-// it can assert the recorded path directly.
+function triggerSkinReloadAccent(ctx, path, when, send) {
+  if (!isSoundEnabled() || !path.startsWith("foley/") || path === FILES.foley.dry) return 1;
+  const reloadSpec = getActiveSoundSpec()?.reload;
+  if (!reloadSpec) return 1;
+  const at = when ?? ctx.currentTime;
+  const accent = reloadSpec.accent;
+  if (accent) {
+    skinReloadAccentCount++;
+    if (accent.kind === "chime" || accent.kind === "synth" || accent.kind === "tick" || accent.kind === "coin") {
+      scheduleTone(ctx, at, accent.hz * vary(0.03), accent.ms, accent.gain, {
+        type: accent.kind === "coin" ? "sine" : "triangle",
+        send,
+      });
+    } else {
+      scheduleNoise(ctx, at, accent.ms, accent.gain, {
+        type: "bandpass",
+        freq: accent.hz * vary(0.05),
+        q: 2.6,
+        send,
+      });
+    }
+  }
+  return reloadSpec.rate ?? 1;
+}
+
 export function playSample(path, options = {}) {
   const ctx = getAudioContext();
   if (!ctx) return false;
+  const rateScale = triggerSkinReloadAccent(ctx, path, options.when, options.send ?? 0);
   const buffer = peekSample(path);
   if (!buffer) {
     if (!pending.has(urlFor(path))) loadSample(path);
@@ -145,7 +151,7 @@ export function playSample(path, options = {}) {
   } = options;
   const source = ctx.createBufferSource();
   source.buffer = buffer;
-  source.playbackRate.value = Math.max(0.25, rate);
+  source.playbackRate.value = Math.max(0.25, rate * rateScale);
   const level = ctx.createGain();
   level.gain.value = gain;
   source.connect(level);
@@ -161,8 +167,6 @@ export function playSample(path, options = {}) {
   const start = when ?? ctx.currentTime;
   const from = offset + (trimSilence ? getSampleOnset(path) : 0);
   if (duration != null) {
-    // A cut clip gets a short fade so it does not end on a click. The fade is
-    // in output time, so it follows the playback rate.
     const end = start + duration / source.playbackRate.value;
     const fade = Math.min(FADE_MS / 1000, (end - start) / 2);
     level.gain.setValueAtTime(gain, end - fade);
@@ -179,8 +183,6 @@ export function playWeaponSample(weapon, options = {}) {
   const index = roundRobin.get(id) ?? 0;
   roundRobin.set(id, index + 1);
   const path = paths[index % paths.length];
-  // The shoulder-fired weapons get a wider jitter than the pistols; the LMG's
-  // base rate is already lowered in the encoded clip.
   const spread = weapon?.class === "lmg" || weapon?.class === "shotgun" ? 0.055 : 0.035;
   const single = SINGLE_SHOT_MS[id];
   return playSample(path, {
@@ -197,6 +199,10 @@ export function getPlayCount(path) {
 
 export function getRoundRobinIndex(weaponId) {
   return roundRobin.get(weaponId) ?? 0;
+}
+
+export function getSkinReloadAccentCount() {
+  return skinReloadAccentCount;
 }
 
 export function getAudioAssetStatus() {
