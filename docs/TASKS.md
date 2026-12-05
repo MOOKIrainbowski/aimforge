@@ -68,6 +68,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-05 | T23 | resume | r1-fix agent hit the 5h session limit mid-fix (exhaustive grip search); restarted with an economy note after the reset
 2026-12-05 | T22 | →MERGED | r2 APPROVE; suite 36/36
 2026-12-05 | T23,T22 | review | T23 r1 CR 3 MF (visual grip) → WORKER FIX; T22 r1 fix DONE → r2 paid Sonnet
 2026-12-05 | T24 | →MERGED | r2 APPROVE; suite 35/36 (debug_audio flake, pre-existing). T23 DONE → r1 paid Sonnet with a visual grip criterion (lead saw open, splayed handgun hands in its contact sheet)
