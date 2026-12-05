@@ -99,6 +99,195 @@ const CURLS = {
 };
 const FINGERS = ["index", "middle", "ring", "pinky"];
 
+// (T23) Handguns: a finger or thumb never ends up inside the gun. Fit-time
+// wrapping only covers the held grip; reload and inspect move the hands to
+// presets, so on a handgun every posed frame runs a clearing pass: finger
+// skin samples are tested against a collider of the gun and the joint under the
+// worst offenders is uncurled until the finger is clear.
+const MOVING_PARTS = ["mag", "slide", "bolt", "pump", "barrels", "cylinder", "box", "cover"];
+const CELL = 0.005; // collider cell, gun frame units (the gun is 1 long)
+const CLEAR_STEP = 0.1;
+// A finger never straightens by more than this per joint (rad) to get clear: a hand that
+// cannot curl around the grip moves on it (HAND_TRIES) instead of opening up (T23 review r1).
+const MAX_UNCURL = 0.5;
+const CLEAR_MIN = -0.2;
+const THUMB_UNCURL = 0.9; // the thumb may open further: lying along the frame is its natural pose
+const CLEAR_TOL = 0; // share of a finger's skin samples allowed inside: skin touches the gun, it is not a ghost
+const CLEAR_GROW = 0;
+// A snap pose that cannot clear a hand tries these (slide along the fingers,
+// lift off the contact) in order, keeping the one that leaves least inside.
+const HAND_TRIES = [];
+for (const slide of [0, -0.03, 0.03, -0.06, 0.06, -0.1, 0.1]) for (let i = 0; i <= 14; i++) HAND_TRIES.push([slide, i * 0.01]);
+HAND_TRIES.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1])); // nearest to the grip first
+const FRAME_TRIES = 8; // extra solves a moving frame may spend
+const SAMPLE_EVERY = 1; // finger skin vertices tested: every Nth
+
+// Solid occupancy of meshes on a grid in the holder's frame: triangles are
+// sampled into "surface" cells, the air is flood-filled in from the grid's
+// border, and every cell the flood did not reach is solid. The gun models are
+// open shells with overlaps, where ray parity gives noise; this does not.
+// `meshes` use their current world matrices; `toLocal` maps world → grid frame.
+export function solidGrid(meshes, toLocal, cell, grow = 0, fixedBox = null) {
+  const box = new THREE.Box3();
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const tris = [];
+  for (const m of meshes) {
+    const pos = m.geometry.attributes.position;
+    const idx = m.geometry.index;
+    const mat = new THREE.Matrix4().multiplyMatrices(toLocal, m.matrixWorld);
+    const count = idx ? idx.count : pos.count;
+    const at = (n, out) => out.fromBufferAttribute(pos, idx ? idx.getX(n) : n).applyMatrix4(mat);
+    for (let t = 0; t < count; t += 3) {
+      tris.push(at(t, new THREE.Vector3()), at(t + 1, new THREE.Vector3()), at(t + 2, new THREE.Vector3()));
+    }
+  }
+  if (fixedBox) box.copy(fixedBox);
+  else {
+    for (const v of tris) box.expandByPoint(v);
+    box.expandByScalar(cell * 3);
+  }
+  const n = { x: Math.ceil((box.max.x - box.min.x) / cell), y: Math.ceil((box.max.y - box.min.y) / cell), z: Math.ceil((box.max.z - box.min.z) / cell) };
+  const at = (x, y, z) => (z * n.y + y) * n.x + x;
+  const state = new Uint8Array(n.x * n.y * n.z); // 0 unknown, 1 surface, 2 outside
+  const mark = (p) => {
+    const x = Math.floor((p.x - box.min.x) / cell);
+    const y = Math.floor((p.y - box.min.y) / cell);
+    const z = Math.floor((p.z - box.min.z) / cell);
+    state[at(x, y, z)] = 1;
+  };
+  for (let t = 0; t < tris.length; t += 3) {
+    a.copy(tris[t]);
+    b.copy(tris[t + 1]);
+    c.copy(tris[t + 2]);
+    const edge = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
+    const k = Math.max(1, Math.ceil(edge / (cell * 0.5)));
+    for (let i = 0; i <= k; i++) {
+      for (let j = 0; j <= k - i; j++) {
+        mark(_v.copy(a).addScaledVector(_v2.copy(b).sub(a), i / k).addScaledVector(_v3.copy(c).sub(a), j / k));
+      }
+    }
+  }
+  const stack = [at(0, 0, 0)];
+  state[stack[0]] = 2;
+  while (stack.length) {
+    const i = stack.pop();
+    const x = i % n.x;
+    const y = Math.floor(i / n.x) % n.y;
+    const z = Math.floor(i / (n.x * n.y));
+    for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+      const X = x + dx;
+      const Y = y + dy;
+      const Z = z + dz;
+      if (X < 0 || Y < 0 || Z < 0 || X >= n.x || Y >= n.y || Z >= n.z) continue;
+      const j = at(X, Y, Z);
+      if (state[j] === 0) {
+        state[j] = 2;
+        stack.push(j);
+      }
+    }
+  }
+  // `grow` cells of margin around the solid (skin has thickness).
+  for (let g = 0; g < grow; g++) {
+    const edge = [];
+    for (let i = 0; i < state.length; i++) {
+      if (state[i] !== 2) continue;
+      const x = i % n.x;
+      const y = Math.floor(i / n.x) % n.y;
+      const z = Math.floor(i / (n.x * n.y));
+      if ((x > 0 && state[i - 1] !== 2) || (x < n.x - 1 && state[i + 1] !== 2) || (y > 0 && state[i - n.x] !== 2) || (y < n.y - 1 && state[i + n.x] !== 2) || (z > 0 && state[i - n.x * n.y] !== 2) || (z < n.z - 1 && state[i + n.x * n.y] !== 2)) edge.push(i);
+    }
+    for (const i of edge) state[i] = 1;
+  }
+  return {
+    box,
+    // `p` in the grid frame.
+    solid(p) {
+      if (!box.containsPoint(p)) return false;
+      const x = Math.floor((p.x - box.min.x) / cell);
+      const y = Math.floor((p.y - box.min.y) / cell);
+      const z = Math.floor((p.z - box.min.z) / cell);
+      return state[at(x, y, z)] !== 2;
+    },
+  };
+}
+
+// The handgun's collider: the fixed body as a solid grid, plus each moving part
+// (mag, slide, cylinder...) as the cells that belong to it. Parts are open
+// shells that only close against the frame, so a part's cells are "body + part
+// solid, minus body solid", measured at rest and carried rigidly with the part.
+class GunCollider {
+  constructor(holder, gunMesh) {
+    holder.updateWorldMatrix(true, true);
+    const fixed = [];
+    const parts = [];
+    const roots = MOVING_PARTS.map((n) => gunMesh.getObjectByName(n)).filter(Boolean);
+    gunMesh.traverse((o) => {
+      if (!o.isMesh) return;
+      const root = roots.find((r) => {
+        for (let n = o; n; n = n.parent) if (n === r) return true;
+        return false;
+      });
+      if (!root) fixed.push(o);
+      else {
+        let part = parts.find((q) => q.root === root);
+        if (!part) parts.push((part = { root, meshes: [] }));
+        part.meshes.push(o);
+      }
+    });
+    const toLocal = holder.matrixWorld.clone().invert();
+    // One box for every grid, so cells line up.
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    gunMesh.traverse((o) => {
+      if (!o.isMesh) return;
+      const pos = o.geometry.attributes.position;
+      const mat = new THREE.Matrix4().multiplyMatrices(toLocal, o.matrixWorld);
+      for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(mat));
+    });
+    box.expandByScalar(CELL * 3);
+    this.grid = solidGrid(fixed, toLocal, CELL, CLEAR_GROW, box);
+    const bodyRaw = parts.length ? solidGrid(fixed, toLocal, CELL, 0, box) : null;
+    this.parts = parts.map((part) => ({
+      root: part.root,
+      grid: solidGrid([...fixed, ...part.meshes], toLocal, CELL, CLEAR_GROW, box),
+      body: bodyRaw,
+      // part → holder at rest
+      rest: toLocal.clone().multiply(part.root.matrixWorld),
+    }));
+    this._inv = new THREE.Matrix4();
+    this._p = new THREE.Vector3();
+    this._q = new THREE.Vector3();
+    this._m = new THREE.Matrix4();
+    for (const part of this.parts) part.m = new THREE.Matrix4();
+  }
+
+  // Call once per pose: the matrices the point tests need.
+  begin(holder) {
+    // The gun's parts moved and the group turned since the last render: their
+    // world matrices are stale until refreshed.
+    holder.updateWorldMatrix(true, true);
+    this._inv.copy(holder.matrixWorld).invert();
+    // holder-now → holder-at-rest, per part: rest × (now)⁻¹
+    for (const part of this.parts) {
+      this._m.multiplyMatrices(this._inv, part.root.matrixWorld).invert();
+      part.m.multiplyMatrices(part.rest, this._m);
+    }
+  }
+
+  // World point inside the gun?
+  inside(world) {
+    const p = this._p.copy(world).applyMatrix4(this._inv);
+    if (this.grid.solid(p)) return true;
+    for (const part of this.parts) {
+      const q = this._q.copy(p).applyMatrix4(part.m);
+      if (part.grid.solid(q) && !part.body.solid(q)) return true;
+    }
+    return false;
+  }
+}
+
 let loadPromise = null;
 export function loadHands() {
   loadPromise ??= new GLTFLoader()
@@ -113,6 +302,7 @@ export function loadHands() {
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
@@ -269,6 +459,10 @@ export class Hands {
     const grips = this.weapon?.grips;
     this.grip = null;
     this.smooth = null; // a new gun: snap to its grips, do not ease from the last one
+    // (T23) The clearing pass of the previous gun must not run while this gun's fingers are wrapped.
+    this.collider = null;
+    this._off = {};
+    this._try = { R: 0, L: 0 };
     if (!this.root || !gunMesh || !grips) return;
     // Children too: a freshly cloned gun has no world matrix yet.
     holder.updateWorldMatrix(true, true);
@@ -288,7 +482,8 @@ export class Hands {
       const g = grips[key];
       if (!g) continue;
       const normal = new THREE.Vector3(...PLACE[g.kind].normal);
-      const anchor = new THREE.Vector3(g.x ?? 0, g.y, g.z);
+      // (T23) dy/dz move the hand off the (hold) anchor y/z, which viewmodel.js uses to place the gun.
+      const anchor = new THREE.Vector3(g.x ?? 0, g.y + (g.dy ?? 0), g.z + (g.dz ?? 0));
       // Long axis: forward along the barrel, raked down `rake` degrees, yawed
       // toward +x `yaw` degrees and rolled `roll` degrees about the barrel.
       const rake = THREE.MathUtils.degToRad(g.rake ?? 0);
@@ -352,7 +547,100 @@ export class Hands {
         this._wrapFingers(gunMesh);
       }
     }
+    if (this.weapon.class === "pistol") {
+      this.collider = new GunCollider(holder, gunMesh);
+      this._samples ??= this._fingerSamples();
+    }
     for (const [m, side] of sides) m.side = side;
+  }
+
+  // Finger skin samples per hand and finger: vertex index and the joint (0..2) that moves it most. (T23)
+  _fingerSamples() {
+    const mesh = this.mesh;
+    const bones = mesh.skeleton.bones;
+    const si = mesh.geometry.attributes.skinIndex;
+    const sw = mesh.geometry.attributes.skinWeight;
+    const out = {};
+    for (const s of ["R", "L"]) {
+      for (const f of [...FINGERS, "thumb"]) {
+        const chain = this.bones[s].fingers[f].map((b) => bones.indexOf(b));
+        const list = [];
+        for (let i = 0; i < si.count; i += SAMPLE_EVERY) {
+          const w = chain.map((bi) => {
+            let t = 0;
+            for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === bi) t += sw.getComponent(i, k);
+            return t;
+          });
+          if (w[0] + w[1] + w[2] < 0.5) continue;
+          list.push({ i, seg: w.indexOf(Math.max(...w)) });
+        }
+        out[`${s}${f}`] = list;
+      }
+    }
+    return out;
+  }
+
+  // Per-segment counts of a finger's skin samples inside the gun, with the
+  // current bone matrices (called after updateMatrixWorld on the chain).
+  _insideBySegment(s, f) {
+    const mesh = this.mesh;
+    mesh.skeleton.update();
+    const counts = [0, 0, 0];
+    for (const smp of this._samples[`${s}${f}`]) {
+      mesh.getVertexPosition(smp.i, _v2).applyMatrix4(mesh.matrixWorld);
+      if (this.collider.inside(_v2)) counts[smp.seg]++;
+    }
+    return counts;
+  }
+
+  // Uncurls the joints of any finger with skin inside the gun, worst segment
+  // first, until it is clear or out of travel. Bones already carry `curl`. (T23)
+  _clearFingers(s, curl, warm) {
+    const b = this.bones[s];
+    const sign = s === "R" ? -1 : 1;
+    let left = 0; // skin samples still inside the gun with every joint at its limit
+    for (const f of [...FINGERS, "thumb"]) {
+      const chain = b.fingers[f];
+      const min = f === "thumb" ? -0.6 : CLEAR_MIN;
+      const maxUncurl = f === "thumb" ? THUMB_UNCURL : MAX_UNCURL;
+      // A moving frame starts from the last frame's offset (relaxed a little, so a
+      // finger recurls once the gun is out of the way); a snap starts clean.
+      const key = `${s}${f}`;
+      const off = warm && this._off[key] ? this._off[key].map((v) => v * 0.85) : [0, 0, 0];
+      const tol = Math.ceil(CLEAR_TOL * this._samples[key].length);
+      // Uncurls from `start` until clear; returns what is left inside.
+      const start = curl[f];
+      const solve = () => {
+        const angles = start.map((v, i) => Math.max(min, v - Math.min(off[i], maxUncurl)));
+        const lo = start.map((v) => Math.max(min, v - maxUncurl));
+        const apply = () => {
+          chain.forEach((bone, i) => {
+            bone.quaternion.copy(this.bind.get(bone).q).multiply(_q.setFromAxisAngle(X, angles[i]));
+            if (f === "thumb" && i === 0) bone.quaternion.multiply(_q.setFromAxisAngle(Z, sign * curl.thumbOut));
+          });
+          chain[0].updateMatrixWorld(true);
+        };
+        apply();
+        let rest = 0;
+        for (let n = 0; n < 40; n++) {
+          const counts = this._insideBySegment(s, f);
+          rest = counts[0] + counts[1] + counts[2];
+          if (rest <= tol) break;
+          // Worst segment, then toward the knuckle when it is out of travel.
+          let seg = counts.indexOf(Math.max(...counts));
+          while (seg >= 0 && angles[seg] - CLEAR_STEP < lo[seg]) seg--;
+          if (seg < 0) break;
+          angles[seg] -= CLEAR_STEP;
+          apply();
+        }
+        return { angles, rest: rest <= tol ? 0 : rest };
+      };
+      const best = solve();
+      const { angles, rest } = best;
+      this._off[key] = curl[f].map((v, i) => Math.max(0, v - angles[i]));
+      left += rest;
+    }
+    return left;
   }
 
   // Share of this hand's skin (vertices mostly on hand/finger bones) that is
@@ -402,9 +690,15 @@ export class Hands {
       if (!g) continue;
       const b = this.bones[s];
       const preset = g.curl;
-      const curl = { thumbOut: preset.thumbOut };
+      // (T23) A handgun grip may fix the thumb (`thumb: { curl: [3 joints], out }`): it lies along the frame.
+      const fixed = this.weapon.grips[s === "R" ? "right" : "left"].thumb;
+      const curl = { thumbOut: fixed?.out ?? preset.thumbOut };
       for (const f of [...FINGERS, "thumb"]) {
         const chain = b.fingers[f];
+        if (f === "thumb" && fixed) {
+          curl.thumb = [...fixed.curl];
+          continue;
+        }
         const angles = [0, 0, 0];
         chain.forEach((bone, i) => bone.quaternion.copy(this.bind.get(bone).q));
         if (f === "thumb") chain[0].quaternion.multiply(_q.setFromAxisAngle(Z, (s === "R" ? -1 : 1) * preset.thumbOut));
@@ -487,13 +781,14 @@ export class Hands {
   // `fovScale` is the viewmodel's FOV compensation. `override` optionally
   // replaces a hand's target: { L: { contact, normal, fingers, curl } } in
   // holder space (the reload choreography drives the support hand with it).
-  pose(fovScale, override = null, dt = 0) {
+  pose(fovScale, override = null, dt = 0, retry = 0) {
     if (!this.root) return;
     this.root.visible = Boolean(this.grip) && !this.hidden;
     if (!this.root.visible) return;
     this.camera.updateWorldMatrix(true, false);
     this.holder.updateWorldMatrix(true, false);
-    const scale = ARM_SCALE * fovScale; // world units per rig unit
+    // (T23) `grips.scale`: a handgun's grip is thin, a full-size hand cannot wrap it.
+    const scale = ARM_SCALE * fovScale * (this.weapon?.grips?.scale ?? 1); // world units per rig unit
     this.rig.scale.setScalar(this.baseScale * scale);
     for (const [o, b] of this.bind) {
       o.position.copy(b.p);
@@ -502,13 +797,31 @@ export class Hands {
     this.root.updateMatrixWorld(true);
     const holderQ = this.holder.getWorldQuaternion(new THREE.Quaternion());
     const camInv = this.camera.matrixWorld;
+    // (T23) Handguns: when uncurling cannot free a finger, the hand moves off its
+    // contact (HAND_TRIES: slide along the fingers, lift along -normal) until it
+    // does, keeping the placement that leaves the fewest samples inside. The pose
+    // is solved again per try; a moving frame starts one try below last frame's
+    // so the hand comes back to its contact as soon as the gun lets it. Smoothing
+    // runs once per frame, on the first try.
+    if (this.collider && retry === 0) {
+      this._try ??= { R: 0, L: 0 };
+      this._smoothedG = {};
+      for (const k of ["R", "L"]) {
+        this._try[k] = dt > 0 ? Math.max(0, this._try[k] - 1) : 0;
+        this._start = { ...(this._start ?? {}), [k]: this._try[k] };
+      }
+      this._best = { R: { at: this._try.R, left: Infinity }, L: { at: this._try.L, left: Infinity } };
+    }
+    let again = false;
     for (const s of ["R", "L"]) {
       let g = override?.[s] ?? this.grip[s];
       if (!g) continue;
-      g = this._smoothed(s, g, dt);
+      if (this.collider) g = this._smoothedG[s] ??= this._smoothed(s, g, dt);
+      else g = this._smoothed(s, g, dt);
       const b = this.bones[s];
+      const [slide, lift] = this.collider ? HAND_TRIES[this._try[s]] : [0, 0];
       const handQ = frameQuaternion(g.normal, g.fingers, new THREE.Quaternion()).premultiply(holderQ);
-      const contactW = g.contact.clone().applyMatrix4(this.holder.matrixWorld);
+      const contactW = (this.collider ? g.contact.clone().addScaledVector(g.normal, -lift).addScaledVector(g.fingers, slide) : g.contact.clone()).applyMatrix4(this.holder.matrixWorld);
       const wrist = contactW.sub(b.palm.clone().multiplyScalar(scale).applyQuaternion(handQ));
 
       // Shoulder: camera space → world, slid toward the wrist when out of reach.
@@ -570,8 +883,25 @@ export class Hands {
       for (const f of FINGERS) b.fingers[f].forEach((bone, i) => bone.quaternion.multiply(_q.setFromAxisAngle(X, curl[f][i])));
       b.fingers.thumb.forEach((bone, i) => bone.quaternion.multiply(_q.setFromAxisAngle(X, curl.thumb[i])));
       b.fingers.thumb[0].quaternion.multiply(_q.setFromAxisAngle(Z, (s === "R" ? -1 : 1) * curl.thumbOut));
+      if (this.collider) {
+        this.root.updateMatrixWorld(true);
+        this.collider.begin(this.holder);
+        const left = this._clearFingers(s, curl, dt > 0 && retry === 0);
+        if (left < this._best[s].left) this._best[s] = { at: this._try[s], left };
+        if (left > 0 && this._try[s] < HAND_TRIES.length - 1) {
+          this._try[s]++;
+          again = true;
+        }
+      }
     }
     this.root.updateMatrixWorld(true);
+    if (!this.collider || retry === 99) return;
+    if (again && retry < (dt > 0 ? FRAME_TRIES : HAND_TRIES.length)) return this.pose(fovScale, override, dt, retry + 1);
+    // Out of tries: settle on the placement that left the fewest samples inside.
+    if (this._try.R !== this._best.R.at || this._try.L !== this._best.L.at) {
+      this._try = { R: this._best.R.at, L: this._best.L.at };
+      this.pose(fovScale, override, dt, 99);
+    }
   }
 
   // Eases a hand's target (holder space, so it stays attached to the gun)
