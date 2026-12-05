@@ -120,7 +120,7 @@ const HAND_TRIES = [];
 for (const slide of [0, -0.03, 0.03, -0.06, 0.06, -0.1, 0.1]) for (let i = 0; i <= 14; i++) HAND_TRIES.push([slide, i * 0.01]);
 HAND_TRIES.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1])); // nearest to the grip first
 const FRAME_TRIES = 8; // extra solves a moving frame may spend
-const SAMPLE_EVERY = 2; // finger skin vertices tested: every Nth
+const SAMPLE_EVERY = 1; // finger skin vertices tested: every Nth
 
 // Solid occupancy of meshes on a grid in the holder's frame: triangles are
 // sampled into "surface" cells, the air is flood-filled in from the grid's
