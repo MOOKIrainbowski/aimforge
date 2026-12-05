@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { resolveSkinSpec } from "./skinFx.js";
 
 // Per-weapon reload choreography (T10, human report 2026-11-28: "a reload is
 // only the gun dipping and coming back"). Each `reload.kind` in weapons.js is
@@ -266,8 +267,9 @@ function localBox(object, space) {
 // anchors, and poses them per frame. Built by the viewmodel after the hands
 // have fitted their grips.
 export class ReloadRig {
-  constructor(weapon, gunMesh, holder, grip) {
+  constructor(weapon, gunMesh, holder, grip, skin = null) {
     this.weapon = weapon;
+    this.skin = skin ?? null;
     this.kind = RELOAD_KINDS[weapon.reload?.kind] ?? MAG;
     this.inspectKind = INSPECT_KINDS[weapon.reload?.kind] ?? INSPECT_KINDS.mag;
     this.holder = holder;
@@ -281,6 +283,13 @@ export class ReloadRig {
       // holder-local → part-parent-local, for directions (translations, axes).
       const toParent = new THREE.Matrix3().setFromMatrix4(part.parent.matrixWorld.clone().invert().multiply(holder.matrixWorld));
       this.parts[name] = { node: part, rest: { p: part.position.clone(), q: part.quaternion.clone() }, toParent, box: localBox(part, holder) };
+    }
+    this.skinParts = {};
+    for (const name of ["skin_aegis_plate_L", "skin_aegis_plate_R"]) {
+      const part = gunMesh.getObjectByName(name);
+      if (!part) continue;
+      const toParent = new THREE.Matrix3().setFromMatrix4(part.parent.matrixWorld.clone().invert().multiply(holder.matrixWorld));
+      this.skinParts[name] = { node: part, rest: { p: part.position.clone(), q: part.quaternion.clone() }, toParent, box: localBox(part, holder) };
     }
     // Anchors: holder-local rest points, pinned to a part when they belong to one.
     const P = this.parts;
@@ -379,7 +388,7 @@ export class ReloadRig {
 
   // Parts back at rest (when not reloading).
   rest() {
-    for (const p of Object.values(this.parts)) {
+    for (const p of [...Object.values(this.parts), ...Object.values(this.skinParts)]) {
       p.node.position.copy(p.rest.p);
       p.node.quaternion.copy(p.rest.q);
       p.node.visible = true;
@@ -411,12 +420,44 @@ export class ReloadRig {
   // Poses the parts for reload progress t and returns the gun's extra pose
   // and the support hand's target: { gun, left: { contact, normal, fingers, curl } }.
   reload(t) {
-    return this.pose(this.kind, t);
+    const out = this.pose(this.kind, t);
+    const fl = resolveSkinSpec(this.skin)?.flourish?.reload;
+    if (!fl) return out;
+    out.gun.roll += Math.sin(t * Math.PI * 2) * (fl.roll ?? 0);
+    out.gun.yaw += Math.sin(t * Math.PI) * (fl.yaw ?? 0);
+    if (fl.id === "baton" && this.parts.mag && t > 0.28 && t < 0.56) {
+      const k = smooth((t - 0.28) / 0.24);
+      const tracks = this.kind.parts.mag;
+      this._posePart(this.parts.mag, {
+        move: sample(tracks.move, t),
+        turnZ: Math.min(1, k) * (fl.magSpin ?? Math.PI * 2),
+        show: tracks.show ? step(tracks.show, t) : 1,
+      });
+    } else if (fl.id === "gilded_spin" && t > 0.78 && t < 0.96) {
+      const k = smooth((t - 0.78) / 0.18);
+      out.gun.roll += k * (fl.spin ?? Math.PI * 2);
+      if (this.parts.cylinder) this._posePart(this.parts.cylinder, { turnZ: k * Math.PI * 2 });
+    }
+    return out;
   }
 
   // The inspect choreography at progress t (same return shape as reload()).
   inspect(t) {
-    return this.pose(this.inspectKind, t);
+    const out = this.pose(this.inspectKind, t);
+    const fl = resolveSkinSpec(this.skin)?.flourish?.inspect;
+    if (!fl) return out;
+    out.gun.yaw += Math.sin(t * Math.PI) * (fl.yaw ?? 0);
+    out.gun.roll += Math.sin(t * Math.PI * 2) * (fl.roll ?? 0);
+    if (fl.slidePlate && this.skinParts.skin_aegis_plate_L && this.skinParts.skin_aegis_plate_R) {
+      const slide = sample([[0, 0], [0.56, 0], [0.64, fl.slidePlate], [0.80, fl.slidePlate], [0.88, 0], [1, 0]], t) ?? 0;
+      this._posePart(this.skinParts.skin_aegis_plate_L, { move: [-slide, 0, 0] });
+      this._posePart(this.skinParts.skin_aegis_plate_R, { move: [slide, 0, 0] });
+    }
+    if (fl.id === "gilded_twirl" && this.parts.cylinder && t > 0.58 && t < 0.88) {
+      const k = smooth((t - 0.58) / 0.30);
+      this._posePart(this.parts.cylinder, { turnZ: k * Math.PI * 4 });
+    }
+    return out;
   }
 
   pose(k, t) {

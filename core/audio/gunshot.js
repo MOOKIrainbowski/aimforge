@@ -1,40 +1,14 @@
 import { getAudioContext, getMasterBus, getReverbBus, isSoundEnabled, saturationCurve, scheduleNoise, scheduleTone, vary } from "./engine.js";
 import { playWeaponSample } from "./samples.js";
+import { getActiveSoundSpec, resolveSkinSpec } from "../skinFx.js";
 
-// One gunshot, layered from each weapon's own `sound` block in weapons.js.
-//
-// The layers follow what a real shot actually is, in order of arrival:
-//
-//   click  the muzzle blast's leading edge — a few milliseconds of very
-//          bright noise. This is the "snap" that places the shot close to
-//          you; without it a shot sounds like it happened next door.
-//   crack  the report proper: a short band of noise sweeping downward as
-//          the blast wave loses its high end.
-//   body   the expanding gas, as *filtered noise* rather than a tone. This
-//          is the single biggest realism fix over the previous version —
-//          a pure oscillator for the body is what made every weapon in the
-//          range read as a synthesizer beep with a hiss on top.
-//   punch  a fast downward sine under everything, 40-190 Hz. Noise alone
-//          has no pitch centre and lands weightless; this is the part you
-//          feel, and the difference between a revolver that bangs and one
-//          that pops.
-//   tail   a long, quiet, darkening burst — the shot leaving the room. Sent
-//          hard into the shared convolution reverb.
-//   mech   the action doing its work a beat later (slide, hammer, cylinder).
-//          Small, but its absence is conspicuous: guns are machines.
-//
-// Every layer is detuned and re-gained per shot, and each weapon runs the
-// whole thing through its own saturator, so a breacher clips into the room
-// while an SMG stays tight and dry.
-
-// One saturator chain per weapon, built on first shot and reused. Driving a
-// tanh harder adds harmonics, which is what separates "a loud sound" from
-// "a sound that was loud where it happened"; `trim` gives back the level the
-// drive adds so a heavier weapon doesn't simply become a louder one.
 const busCache = new Map();
+let lastSkinFireId = null;
 
-function getWeaponBus(ctx, weapon, sound) {
-  const cached = busCache.get(weapon.id);
+function getWeaponBus(ctx, weapon, sound, fireSpec) {
+  const filterSpec = fireSpec?.filter ?? null;
+  const key = `${weapon.id}:${filterSpec ? `${filterSpec.type}_${filterSpec.freq}_${filterSpec.gain ?? 0}` : "base"}`;
+  const cached = busCache.get(key);
   if (cached && cached.ctx === ctx) return cached.input;
 
   const input = ctx.createGain();
@@ -47,14 +21,20 @@ function getWeaponBus(ctx, weapon, sound) {
   const trim = ctx.createGain();
   trim.gain.value = sound.gain / (1 + sound.drive * 1.5);
 
-  input.connect(shaper).connect(trim).connect(getMasterBus());
-  busCache.set(weapon.id, { ctx, input });
+  if (filterSpec) {
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterSpec.type;
+    filter.frequency.value = filterSpec.freq;
+    if (filterSpec.q != null) filter.Q.value = filterSpec.q;
+    if (filterSpec.gain != null) filter.gain.value = filterSpec.gain;
+    input.connect(shaper).connect(filter).connect(trim).connect(getMasterBus());
+  } else {
+    input.connect(shaper).connect(trim).connect(getMasterBus());
+  }
+  busCache.set(key, { ctx, input });
   return input;
 }
 
-// A weapon whose `sound` block is missing or partial still has to make a
-// noise rather than throw — a shot that silently fails is far worse than a
-// generic one.
 const FALLBACK = {
   gain: 0.9,
   drive: 0.35,
@@ -67,29 +47,80 @@ const FALLBACK = {
   mech: null,
 };
 
+function scaleLayer(layer, mod) {
+  if (!layer || !mod) return layer;
+  return {
+    ...layer,
+    hz: layer.hz * (mod.hz ?? 1),
+    ...(layer.hzEnd != null ? { hzEnd: layer.hzEnd * (mod.hz ?? 1) } : {}),
+    ms: layer.ms * (mod.ms ?? 1),
+    gain: layer.gain * (mod.gain ?? 1),
+  };
+}
+
+function playExtraLayer(ctx, now, extra, bus, send, p, level) {
+  if (!extra) return;
+  const at = now + (extra.delayMs ?? 0) / 1000;
+  const gain = extra.gain * level;
+  if (extra.kind === "glass" || extra.kind === "blip" || extra.kind === "bell" || extra.kind === "gong" || extra.kind === "anvil") {
+    scheduleTone(ctx, at, extra.hz * p, extra.ms, gain, {
+      freqEnd: extra.hzEnd ? extra.hzEnd * p : null,
+      type: extra.kind === "blip" ? "triangle" : "sine",
+      dest: bus,
+      attack: 0.002,
+      send,
+    });
+    if (extra.kind === "glass" || extra.kind === "anvil") {
+      scheduleNoise(ctx, at, extra.ms * 0.6, gain * 0.65, {
+        type: "bandpass",
+        freq: extra.hz * p,
+        q: 2.2,
+        dest: bus,
+        send,
+      });
+    }
+  } else {
+    scheduleNoise(ctx, at, extra.ms, gain, {
+      type: extra.kind === "hiss" ? "highpass" : "bandpass",
+      freq: extra.hz * p,
+      freqEnd: extra.hzEnd ? extra.hzEnd * p : null,
+      q: extra.kind === "crackle" ? 1.4 : 2.0,
+      dest: bus,
+      send,
+    });
+  }
+}
+
 export function playGunshot(weapon) {
   if (!isSoundEnabled()) return;
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  const s = { ...FALLBACK, ...(weapon?.sound ?? {}) };
-  const bus = getWeaponBus(ctx, weapon ?? { id: "_fallback" }, s);
+  const fireSpec = getActiveSoundSpec(weapon)?.fire ?? null;
+  lastSkinFireId = fireSpec ? weapon?.skin?.id ?? "skin" : null;
+
+  const base = { ...FALLBACK, ...(weapon?.sound ?? {}) };
+  const s = fireSpec ? {
+    ...base,
+    click: scaleLayer(base.click, fireSpec.click),
+    crack: scaleLayer(base.crack, fireSpec.crack),
+    body: scaleLayer(base.body, fireSpec.body),
+    punch: scaleLayer(base.punch, fireSpec.punch),
+    tail: scaleLayer(base.tail, fireSpec.tail),
+    mech: scaleLayer(base.mech, fireSpec.mech),
+  } : base;
+
+  const bus = getWeaponBus(ctx, weapon ?? { id: "_fallback" }, s, fireSpec);
   const verb = getReverbBus();
   const now = ctx.currentTime;
-  // One jitter value shared across the layers of a single shot, so the whole
-  // report shifts together rather than each layer wandering independently
-  // (which smears the transient and sounds like two guns, not one).
   const p = vary(0.045);
   const level = vary(0.07);
 
-  // Recorded transient first. The sample carries the attack, body and action;
-  // only the room's tail is still synthesized, so a decoded shot keeps the
-  // same space as the original synth voice without two competing reports.
-  // A missing or not-yet-loaded clip falls through to the full synth below.
   if (playWeaponSample(weapon, {
     dest: bus,
     gain: s.gain * level * 0.9,
     send: verb ? s.reverb * 0.4 : 0,
+    rate: fireSpec?.rate ?? 1,
   })) {
     if (s.tail) {
       scheduleNoise(ctx, now + 0.014, s.tail.ms * vary(0.12), s.tail.gain * level * 0.4, {
@@ -101,6 +132,7 @@ export function playGunshot(weapon) {
         send: verb ? s.reverb : 0,
       });
     }
+    if (fireSpec?.extra) playExtraLayer(ctx, now, fireSpec.extra, bus, verb ? s.reverb * 0.35 : 0, p, level);
     return;
   }
 
@@ -165,10 +197,36 @@ export function playGunshot(weapon) {
       dest: bus,
     });
   }
+
+  if (fireSpec?.extra) playExtraLayer(ctx, now, fireSpec.extra, bus, verb ? s.reverb * 0.4 : 0, p, level);
 }
 
-// Dropped when the context is torn down or a weapon's voicing changes; kept
-// exported so dev tooling can force a rebuild without a page reload.
+// Signature equip audio shimmer for T3/T4 skins (gated on user activation by caller).
+export function playEquipSound(skin) {
+  if (!isSoundEnabled() || !skin) return;
+  const spec = resolveSkinSpec(skin);
+  if (!spec || (spec.tier ?? 2) < 3) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const accent = spec.sound?.reload?.accent;
+  const send = getReverbBus() ? 0.25 : 0;
+  if (accent) {
+    scheduleTone(ctx, now + 0.04, accent.hz, Math.max(40, accent.ms * 1.4), 0.06, {
+      freqEnd: accent.hz * 1.25,
+      type: "triangle",
+      send,
+    });
+  }
+  if (spec.vfx?.equip?.pulseCount > 1) {
+    scheduleTone(ctx, now + 0.16, (accent?.hz ?? 1400) * 1.25, 65, 0.05, { type: "sine", send });
+  }
+}
+
+export function getLastSkinFireId() {
+  return lastSkinFireId;
+}
+
 export function resetGunshotBuses() {
   busCache.clear();
 }
