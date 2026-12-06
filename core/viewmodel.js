@@ -201,7 +201,9 @@ export class Viewmodel {
     // Anchors in the holder's (normalised, length 1) model space, so they
     // follow the drawn model at any scale. The muzzle is the far end; the
     // ejection port sits at the receiver, just right of and above centre.
-    this._muzzleLocal.set(0, this.modelHeight * 0.08, -0.5);
+    // T27: the muzzle is read off the drawn mesh (centre of its front 2 % slice),
+    // not assumed: skin models and long barrels end well off (0, 0.08h, -0.5).
+    this._muzzleLocal.copy(this._meshMuzzle());
     this._ejectLocal.set(this.modelWidth * 0.5, this.modelHeight * 0.12, -0.02);
     this.skinFx.onEquip(this.holder, this.currentMesh, this._muzzleLocal, this.skin);
     if (this.skin && navigator.userActivation?.hasBeenActive) playEquipSound(this.skin);
@@ -210,6 +212,21 @@ export class Viewmodel {
     this.recoilRise.reset();
     this.recoilPitch.reset();
     this.recoilRoll.reset();
+  }
+
+  _meshMuzzle() {
+    this.holder.updateWorldMatrix(true, true);
+    const inv = this.holder.matrixWorld.clone().invert();
+    const v = new THREE.Vector3();
+    const pts = [];
+    this.currentMesh.traverse((o) => {
+      if (!o.isMesh || !o.geometry.attributes.position) return;
+      const pos = o.geometry.attributes.position, m = inv.clone().multiply(o.matrixWorld);
+      for (let i = 0; i < pos.count; i++) pts.push(v.fromBufferAttribute(pos, i).applyMatrix4(m).clone());
+    });
+    if (!pts.length) return new THREE.Vector3(0, this.modelHeight * 0.08, -0.5);
+    const minZ = pts.reduce((a, q) => Math.min(a, q.z), Infinity);
+    return new THREE.Box3().setFromPoints(pts.filter((q) => q.z < minZ + 0.02)).getCenter(new THREE.Vector3());
   }
 
   // F5: a skin with its own model swaps the mesh; one without keeps it (its

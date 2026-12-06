@@ -43,12 +43,13 @@ async function open(browser, fov, viewport = { width: 1280, height: 720 }) {
 }
 
 // Everything measured in the page for one weapon in one pose.
-function measure(page, wid, aimed) {
+function measure(page, wid, aimed, withSkin = false) {
   return page.evaluate(
-    async ({ wid, aimed }) => {
+    async ({ wid, aimed, withSkin }) => {
       const THREE = await import("three");
       const { viewmodel: vm } = window.__aimonsiteDebug;
-      await vm.setWeapon(wid);
+      const { WEAPONS } = await import(new URL("../core/weapons.js", location.href).href);
+      await vm.setWeapon(wid, withSkin ? WEAPONS[wid].skin : null);
       await vm.hands.ready;
       vm.setAimed(aimed);
       for (let i = 0; i < 40; i++) vm.update(1 / 30);
@@ -79,7 +80,6 @@ function measure(page, wid, aimed) {
         return Math.sqrt((tr / 2 + d) / Math.max(1e-12, tr / 2 - d));
       };
       vm.holder.updateWorldMatrix(true, true);
-      const muzzleVm = vm.holder.localToWorld(new THREE.Vector3(0, vm.modelHeight * 0.08, -0.5));
       // Round parts, read off the mesh in holder space: the real muzzle
       // (centre of the front 2 % slice) and the sight line (the model's top,
       // at mid-length: where scopes and sights sit).
@@ -97,7 +97,7 @@ function measure(page, wid, aimed) {
       // Tracer start as main.js computes it, drawn by the world camera.
       const world = window.__aimonsiteDebug.camera;
       const tracer = vm.getMuzzleWorld(new THREE.Vector3()).project(world);
-      const m = px(muzzleVm);
+      const m = px(muzzle);
       const tracerGap = Math.hypot((tracer.x + 1) * W / 2 - m.x, (1 - tracer.y) * H / 2 - m.y);
       // Visible length: muzzle → the shooting hand's grip contact (the part
       // of the gun the player sees ahead of the hand; it follows real length
@@ -116,7 +116,7 @@ function measure(page, wid, aimed) {
         muzzleAspect: disc(muzzle), sightAspect: disc(sight), tracerGap, visible, viewLength: vm.weapon.viewLength,
       };
     },
-    { wid, aimed }
+    { wid, aimed, withSkin }
   );
 }
 
@@ -193,6 +193,18 @@ const near = (a, b, eps = 0.05) => Math.abs(a - b) <= eps;
         if (r.tracerGap > 4) check(`${id} ${aimed ? "ADS" : "hip"} FOV ${fov}: tracer starts at the drawn muzzle`, false, `${r.tracerGap.toFixed(1)} px`);
       }
     }
+    await page.close();
+  }
+  // T27: the v4 skin models have their own silhouettes; the tracer must start at their muzzle too.
+  {
+    const { page, errors: e } = await open(browser, 96);
+    errors = errors.concat(e);
+    let sg = { gap: 0 };
+    for (const id of ids) for (const aimed of [false, true]) {
+      const r = await measure(page, id, aimed, true);
+      if (r.tracerGap > sg.gap) sg = { gap: r.tracerGap, at: `${id} skin ${aimed ? "ADS" : "hip"}` };
+    }
+    check("skins: tracer start ≤ 4 px from the drawn muzzle everywhere", sg.gap <= 4, `worst ${sg.gap.toFixed(2)} px (${sg.at})`);
     await page.close();
   }
   check("viewmodel vertical FOV is fixed (user FOV 70/96/110, hip and ADS)", vmFovs.size === 1, [...vmFovs].join(", "));
