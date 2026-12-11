@@ -1,0 +1,37 @@
+<!doctype html><meta charset=utf-8><link rel=stylesheet href=base.css><style>
+.s{position:relative;width:640px;height:360px;background:linear-gradient(#9aa8b8 0 55%,#59663d 55%);border:1px solid var(--bd);overflow:hidden}
+.s.xh::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border:1px solid #fff;border-radius:50%}
+.g{display:grid;grid-template-columns:repeat(2,640px);gap:26px 24px}.cap{margin:4px 0 0;color:var(--mut);font-size:12px}
+.hp{position:absolute;left:24px;bottom:24px;width:260px;height:68px;background:color-mix(in srgb,var(--card) 80%,transparent);border:1px solid var(--bd);border-radius:10px;display:flex;align-items:center;gap:8px;padding:6px 10px}
+.hp svg{width:34px;height:34px;flex:none}.hp .n{font:600 32px "Chakra Petch",system-ui;font-variant-numeric:tabular-nums;width:60px}
+.bar{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;flex:1}.bar i{height:12px;background:#ffffff1f}.bar i.on{background:var(--c)}
+.arm{position:absolute;left:24px;bottom:96px;font-size:11px;display:flex;gap:6px;align-items:center;color:var(--text)}.arm b{background:var(--acc);color:#000;padding:0 4px;border-radius:3px}
+.arm u{display:block;width:90px;height:5px;background:#ffffff1f;text-decoration:none}.arm u i{display:block;height:5px;background:var(--acc);width:68%}
+.badge{position:absolute;left:24px;bottom:96px;font-size:11px;background:#ef444433;border:1px solid var(--crit);color:#fff;padding:1px 6px;border-radius:4px}
+.crit{box-shadow:inset 0 0 90px #ef4444aa}.crit .hp{border-color:var(--crit);animation:p 1.1s infinite alternate}@keyframes p{to{opacity:.7}}
+.f{position:absolute;display:flex;gap:6px;align-items:center;background:#000a;padding:3px 8px 3px 3px;border-radius:14px;font-size:12px}
+kbd{display:inline-grid;place-items:center;width:28px;height:28px;border:1px solid #fff;border-radius:6px;background:#1a1d24;font:600 14px "Chakra Petch",system-ui}
+.w{position:absolute;right:24px;bottom:24px;text-align:right;font-size:12px}.w .n{font:600 30px "Chakra Petch";font-variant-numeric:tabular-nums}
+.q{display:flex;gap:6px;justify-content:flex-end;margin-top:4px}.q span{background:#1a1d24cc;border:1px solid var(--bd);padding:2px 8px;border-radius:6px}
+.top{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#1a1d24cc;border:1px solid var(--bd);padding:4px 14px;border-radius:8px;font-size:12px;white-space:nowrap}
+.k{position:absolute;right:16px;top:44px;font-size:11px;display:grid;gap:3px;text-align:right}.k span{background:#000a;padding:2px 8px;border-radius:4px}
+.pz{position:absolute;inset:0;background:#0b0d11dd;display:grid;place-content:center;text-align:center;gap:8px}.pz button{background:var(--raised);color:var(--text);border:1px solid var(--bd);border-radius:8px;padding:8px 40px;font:600 14px "Chakra Petch"}
+</style><body class=pad style="width:1360px"><h1>UI / UX MOCK-UPS — Bocage Sweep HUD</h1>
+<small>Extends DESIGN.md "Calibrated range": dark glass plates, Chakra Petch numbers, orange reserved for targets/hits (GDD §10)</small>
+<div class=g style="margin-top:14px">
+<div><div class="s xh" id=normal><div class=top>Bots Alive 6/9 · 02:14 · Normal · N ─ E</div><div class=k><span>You ▸ Bot 4 · Rifle</span><span>Bot 2 ▸ Bot 7</span></div>
+ <div class=arm><b>T2</b>Plate carrier<u><i></i></u></div>
+ <div class=hp><svg viewBox="0 0 34 34"><path d="M4 22a13 13 0 0 1 26 0v3H4z" fill="#8f97a8"/><rect x="9" y="25" width="16" height="6" rx="2" fill="#c79a7a"/></svg><div class="n">100</div><div class=bar style="--c:var(--pos)"><i class=on></i><i class=on></i><i class=on></i><i class=on></i><i class=on></i><i class=on></i><i class=on></i><i class=on></i><i class=on></i><i class=on></i></div></div>
+ <div class=w><div class=n>30 <small>/ 120</small></div>RIFLE · AUTO<div class=q><span>[3] Heal ×2</span><span>[4] Food ×1</span></div></div></div><p class=cap>1 · Normal HP (100): green 10-block bar, armour sub-bar with tier badge, top strip, kill feed, weapon + quick-slots</p></div>
+<div><div class="s xh crit"><div class=top>Bots Alive 3/9 · 03:41 · Hard</div><div class=badge>WOUNDED · −15% SPD</div>
+ <div class=hp><svg viewBox="0 0 34 34"><path d="M4 22a13 13 0 0 1 26 0v3H4z" fill="#8f97a8"/><rect x="9" y="25" width="16" height="6" rx="2" fill="#c79a7a"/></svg><div class="n" style="color:#fff">28</div><div class=bar style="--c:var(--crit)"><i class=on></i><i class=on></i><i class=on></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class=w><div class=n>7 <small>/ 24</small></div>PISTOL · SEMI<div class=q><span>[3] Heal ×1</span><span>[4] Food ×0</span></div></div></div><p class=cap>2 · Critical (HP ≤ 35): pulsing crimson bar and border (1.1 Hz), WOUNDED badge, red edge vignette</p></div>
+<div><div class="s xh"><div class=top>Bots Alive 5/9 · 01:02 · Easy</div>
+ <div class=f style="left:330px;top:150px"><kbd>F</kbd>Open Door</div><div class=f style="left:420px;top:230px"><kbd>F</kbd>Loot Crate</div><div class=f style="left:120px;top:210px"><kbd>F</kbd>Take Rifle (30)</div>
+ <div class=hp><svg viewBox="0 0 34 34"><path d="M4 22a13 13 0 0 1 26 0v3H4z" fill="#8f97a8"/><rect x="9" y="25" width="16" height="6" rx="2" fill="#c79a7a"/></svg><div class="n">72</div><div class=bar style="--c:var(--pos)"><i class=on></i><i class=on></i><i class=on></i><i class=on></i><i class=on></i><i class=on></i><i class=on></i><i></i><i></i><i></i></div></div></div><p class=cap>3 · World-space F prompts: 28 px keycap + 1–2 word label, kept ≥ 36 px from the crosshair</p></div>
+<div><div class="s xh"><div class=top>Bots Alive 4/9 · 02:50 · Normal</div><div class=k style="top:44px"><span>You ▸ Bot 3 · Rifle ⌖</span><span>You ▸ Bot 5 · Pistol</span><span>Bot 1 ▸ Bot 6</span></div>
+ <div class=w style="right:24px"><div class=n>18 <small>/ 90</small></div>SMG · AUTO <div style="width:150px;height:4px;background:#ffffff22;margin:4px 0 0 auto"><i style="display:block;height:4px;width:55%;background:var(--acc)"></i></div></div></div><p class=cap>4 · Kill feed (top-right) and reload progress bar under ammo</p></div>
+<div><div class=s><div class=pz><h2 style="margin:0;font-size:22px;color:var(--text)">PAUSED</h2><small>Bocage Sweep · Normal · 02:14</small><button>Resume</button><button>Settings</button><button>Quit to menu</button></div></div><p class=cap>5 · Pause: dark scrim, three actions, same button style as the app</p></div>
+<div><div class=s style="background:var(--bg)"><div style="padding:28px;text-align:center"><h1 style="color:var(--pos)">VICTORY</h1><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px;font-size:12px;text-align:left">
+<div class=hp style="position:static;display:block;width:auto;height:auto"><small>Clear time</small><div class=n>04:12</div></div><div class=hp style="position:static;display:block;width:auto;height:auto"><small>Accuracy</small><div class=n>38%</div></div><div class=hp style="position:static;display:block;width:auto;height:auto"><small>Headshots</small><div class=n>21%</div></div></div></div></div><p class=cap>6 · Post-match summary (GDD §10.1 item 6)</p></div>
+</div></body>

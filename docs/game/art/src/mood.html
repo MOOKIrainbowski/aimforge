@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><link rel=stylesheet href=base.css><style>
+.p{display:flex;gap:0;margin:10px 0 18px}.p div{flex:1;height:96px;padding:8px;font-size:12px;color:#fff;text-shadow:0 1px 2px #000a}
+.m{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.m div{background:var(--card);border:1px solid var(--bd);padding:10px;font-size:12px}
+.m i{display:block;height:46px;margin-bottom:6px}
+</style><body class=pad style="width:1500px"><h1>MOOD BOARD — Overcast Normandy, June morning</h1>
+<small>Realistic, desaturated, cool light, no neon. Original references only (GDD §13.1)</small>
+<h2 style="margin-top:14px">Palette</h2><div class=p>
+<div style="background:#9aa8b8">sky #9aa8b8</div><div style="background:#98a4ad">fog #98a4ad<br>45–135 m</div><div style="background:#fff1d6;color:#222;text-shadow:none">sun #fff1d6<br>42° elev.</div>
+<div style="background:#59663d">moss field #59663d</div><div style="background:#34502b">hedge #34502b</div><div style="background:#a69f8c;color:#222;text-shadow:none">limestone #a69f8c</div>
+<div style="background:#4a3520">oak #4a3520</div><div style="background:#5b4a43">roof slate #5b4a43</div><div style="background:#4f5a3a">olive crate #4f5a3a</div><div style="background:#8a8578">cobble #8a8578</div></div>
+<h2>Materials (PBR targets)</h2><div class=m>
+<div><i style="background:#a69f8c"></i><b>Weathered limestone</b> roughness .85. Source: ambientCG "Rock/Bricks" class, CC0</div>
+<div><i style="background:#59663d"></i><b>Damp moss / soil</b> roughness .92. Source: Poly Haven "Grass/Mud" class, CC0</div>
+<div><i style="background:#4a3520"></i><b>Dark oak timber</b> roughness .78. Source: ambientCG "Wood" class, CC0</div>
+<div><i style="background:#4f5a3a"></i><b>Olive painted steel crate</b> roughness .55, metal .6. Source: ambientCG "Metal/PaintedMetal" class, CC0</div>
+<div><i style="background:#8a8578"></i><b>Cobblestone</b> roughness .9. Source: Poly Haven "Cobblestone" class, CC0</div>
+<div><i style="background:#5a6040"></i><b>Matte wool cloth (bots)</b> roughness .85. Procedural, no texture</div></div>
+<h2 style="margin-top:18px">Light and atmosphere</h2><small>Soft directional sun, cool hemisphere bounce #7c90a8 / #383d2e, distance fog for depth. Baked lightmaps on static village geometry. Specific CC0 texture ids are chosen in M4 and logged in vendor/CREDITS.md; nothing is downloaded in P3.</small>
+</body>
