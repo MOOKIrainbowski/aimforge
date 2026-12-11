@@ -162,6 +162,15 @@ async function shoot(p, opts = {}) {
         joints[s] = {
           wrist: THREE.MathUtils.radToDeg(wr.clone().sub(el).normalize().angleTo(rest)),
           elbow: THREE.MathUtils.radToDeg(sh.clone().sub(el).angleTo(wr.clone().sub(el))),
+          // T26: the fold you SEE at the elbow: angle on screen between the upper arm's travel
+          // (shoulder→elbow) and the forearm's (elbow→wrist). An arm that rises to its elbow and
+          // then runs back down to the hand is the "ㄱ" arm the human reported (≈ 150° on the old
+          // revolver grip); a natural arm keeps going the same way (small angle).
+          screenFold: (() => {
+            const px = (v) => { const n = v.clone().project(camera); return new THREE.Vector2(n.x * innerWidth / innerHeight, n.y); };
+            const u = px(el).sub(px(sh)).normalize(), f = px(wr).sub(px(el)).normalize();
+            return THREE.MathUtils.radToDeg(Math.acos(Math.min(1, Math.max(-1, u.dot(f)))));
+          })(),
         };
       }
       const sL = project(B("upper_armL").getWorldPosition(new THREE.Vector3()));
@@ -204,6 +213,7 @@ async function shoot(p, opts = {}) {
     const j = r.joints;
     check(`${id}: wrists bend ≤ 30° and elbows open ≥ 104°`,
       Math.max(j.L.wrist, j.R.wrist) <= 30 && Math.min(j.L.elbow, j.R.elbow) >= 104, fmt(j));
+    check(`${id}: support arm does not fold back at the elbow on screen (≤ 100°)`, j.L.screenFold <= 100, j.L.screenFold.toFixed(1));
     check(`${id}: arm vertices inside the gun under 2%`, r.armInsideShare < 0.02, `${(r.armInsideShare * 100).toFixed(1)}%`);
     check(`${id}: hand vertices inside the gun under 12%`, r.insideShare < 0.12, `${(r.insideShare * 100).toFixed(1)}%`);
     check(`${id}: hands drawn on screen at hip`, r.handsShare >= 0.2, `${(r.handsShare * 100).toFixed(0)}% of hand vertices in frame`);
