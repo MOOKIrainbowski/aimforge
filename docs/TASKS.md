@@ -27,6 +27,8 @@ agents:                 # role → active provider/mode → Paseo agent id → w
   worker-core: { provider: claude/claude-sonnet-5-5 (paid; agy LOW), mode: auto, agent: "eeb8725f-c841-4f7a-9653-d66e34f580ea", workspace: "wks_e656df67b6847dbb" }   # T26
   worker-a:    { provider: opencode (seaglass-alpha-free), mode: build, agent: "", workspace: "wks_e16766c06be0f29b" }   # T19
   worker-b:    { provider: claude/claude-sonnet-5-5 (paid; opencode LOW), mode: auto, agent: "0f670505-38cb-4dd5-b0d7-1683e764c2c9", workspace: "wks_e48fe08c6d4c6b54" }   # T27
+  worker-c:    { provider: antigravity/gemini-4-hydrogen, mode: auto, agent: "733bae5c-8112-4a97-aba0-1dcc641b878e", workspace: "wks_bb0d7a39b475fd89" }   # P3
+  worker-d:    { provider: claude/claude-sonnet-5-5 (paid), mode: auto, agent: "54258344-267a-4a3c-bdda-c1d8ccc7fda5", workspace: "wks_5f94dd053d758c7c" }   # P4
   reviewer:    { provider: paid claude/claude-sonnet-5-5 (core) | opencode (standard) — human H4 2026-11-30, mode: auto,  agent: "", workspace: "wks_6139d130c6a1a1a5" }   # Codex LOW → Sonnet 5.5 (human 2026-11-29); T18 r1 still on Opus (started before)
   research:    { provider: antigravity (gemini-4-hydrogen / claude-opus-4-6-thinking), mode: auto, agent: "", workspace: "wks_757ba021c5993166" }   # R3; human opened agy 2026-11-29 → back to the default tool
 credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15% (`paseo usage ls --refresh`)
