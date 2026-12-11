@@ -1,3 +1,76 @@
+# PLAN — "Fixes 6 + Bot FPS mode pre-production" (2026-12-11, fifth batch) — PRD
+
+Status: DRAFT, waiting for H1 (+ engine decision H2).
+
+## 1. Human reports (2026-12-11) and first findings (lead)
+| # | Report | Finding (lead, to be confirmed by the worker) |
+|---|--------|-----------------------------------------------|
+| B1 | Full-auto: more shot sounds play than shots fired | One call site: `core/ui/feedback.js:55` → `playGunshot` (`core/audio/gunshot.js:94`). Suspects: frame-quantised catch-up in `tryFire` (T21 follow-up "one shot per frame"), skin `extra` layer / tail re-triggering, sample + synth both playing. Needs an onset count test. |
+| B2 | Revolver left elbow bends like "ㄱ" | T26 (wristMax 50 for the revolver support hand) is in review and not deployed; the human's report may be the live build. T26 acceptance is tightened: natural elbow angle in a close-up render the human can see. |
+| B3 | Breacher should reload like a real break-action | `reload.kind: "breakOpen"` (`core/weapons.js:408`). Real sequence: thumb lever, barrels drop on the hinge, extractor lifts spent shells (flick out), two fresh shells pressed into the chambers one by one, barrels snapped shut. |
+| B4 | Gun sizes must follow real size (pistol about a hand, sniper 1–1.5 m) | `viewLength` is 3.0 units/m except handguns at 1.8x (`core/weapons.js:128`) and handgun hands shrunk to 0.75 (T23 `grips.scale`). Arms use `ARM_SCALE` 3.75 (`core/hands.js:41`). Fix: one real-scale rule for every gun and the hand (hand ≈ 0.19 m), no handgun bonus. |
+| B5 | SMG / Wasp: magazine mesh breaks during reload | `smg` and `smg2` (skin `smg2_wasp`) use `reload.kind: "mag"`; the mag part split of the v3/v4 .glb or the skin mag mapping likely tears. |
+| B6 | Venom (pistol2 skin) reload stutters | Skin flourish `venom_flick` (`core/skinFx.js:229`) on the `mag` reload; suspects: flourish track fighting the base track, a per-frame clone/allocation, or a model reload. Needs a frame-time trace. |
+
+## 2. Bot FPS mode — pre-production first (human 2026-12-11)
+The human wants a real FPS mode against bots, planned through four pre-production steps before development:
+1. **Concept** — keywords (genre, target, core fun) → several loglines + core-loop drafts → pick one.
+2. **GDD draft** — combat, movement, bots, items, HP/armour, map, UI/UX, audio, engine, rules; structured doc.
+3. **Concept art** — character model sheet, map/background mood board, UI/UX mock-ups (soldier-themed HP bar
+   bottom-left), so art work can start without guessing.
+4. **Playable prototype** — greybox map + movement + shooting + one bot to check the fun first.
+Then a staged development plan (milestones) and development (a later H1).
+
+Human constraints (verbatim summary): realistic models; ONE map inspired by a real historical battlefield, with
+bushes, supply crates, buildings; bots Easy/Normal/Hard; WASD with footsteps, Shift+WASD quiet walk (slower, no
+footsteps), Ctrl crouch (much slower, much higher accuracy), F interacts (doors, windows…) with a small "F" prompt
+over the object in range; HP 100, ≤35 → slightly slower + light red screen tint; soldier-themed HP bar bottom-left;
+items: ammo, several guns, heal packs, food, armour with different durability/protection.
+
+### 2.1 Engine (human: Unreal, Source, or better ones → report first)
+| option | fits | blockers for this repo |
+|--------|------|------------------------|
+| **three.js (current) + Rapier (physics, Apache-2.0) + recast-navigation-js (navmesh, MIT)** — recommended | reuses every gun model, hands IK, reload/inspect, audio, skins, settings, Vercel deploy and the 36 Playwright tests; agents can read/diff/test all of it | "realistic" is capped by WebGL: needs baked lighting, PBR textures and LODs to look good; no built-in navmesh/physics (added libraries) |
+| Godot 4 (MIT) | real editor, Jolt physics, navmesh, text scene files agents can edit, web export | new codebase: hands/IK/reloads/audio rewritten in GDScript; web export needs extra headers; second test stack |
+| Unreal Engine 5 | best realism out of the box (Lumen, Nanite, MetaHuman), Behaviour Trees for bots | no browser build (separate ~100 GB desktop game); assets are binary .uasset that agents cannot diff or review; C++/Blueprint builds on this PC; nothing of the current game is reused; royalty terms |
+| Source / Source 2 (s&box) | classic FPS feel | Source SDK 2013 licence and old tools; Source 2 only via s&box/Hammer under Valve/Facepunch terms; same agent/binary problems |
+Recommendation: stay on three.js and add Rapier + recast-navigation-js (vendored, CC0/MIT/Apache, CREDITS.md),
+with a realism budget (baked lightmaps, PBR, LOD, post-processing). If the human wants AAA realism over the web
+build, Unreal 5 is the honest alternative, as a separate desktop project.
+
+### 2.2 Map motif (proposal, human picks)
+- **A. Normandy bocage village, 1944 (Carentan/Saint-Lô)** — recommended: hedgerows (bushes), stone farmhouses with
+  doors/windows, airborne supply containers, church tower; mid-range fights fit all three bot tiers.
+- B. Stalingrad factory district, 1942 — ruins, rubble, close quarters; few bushes.
+- C. Ortona street fighting, 1943 — narrow streets, mouse-holing through houses.
+The map is a motif (no real people, units or insignia, no gore); fictional place name.
+
+## 3. Tasks
+| ID | what | tier | tool |
+|----|------|------|------|
+| T26 | (in review) revolver elbow; acceptance tightened with B2 | core | Sonnet (running) |
+| T27 | (in progress) tracer from muzzle | core | Sonnet (running) |
+| T28 | B1 one shot = one gunshot sound | core | worker-a |
+| T29 | B3+B5+B6 reload fixes: breacher break-action, SMG/Wasp mag intact, Venom smooth | core | worker-core after T26 |
+| T30 | B4 real-scale guns and hands | core | worker-b after T27, T26, T29 |
+| P1 | Concept: loglines + core loops (docs/game/concept.md) | research | research (agy) |
+| P2 | GDD draft (docs/game/GDD.md) incl. bot AI tiers, items/armour tables | core research | research (agy, Claude model) |
+| P3 | Concept art: Blender renders of soldier + map blockout, HTML/SVG UI mock-ups (docs/game/art/) | core | worker on agy |
+| P4 | Playable prototype `app/bots/` greybox (movement keys, F interact, HP, 1 bot) | core | worker-core |
+Order: T28 ∥ T26/T27 finish → T29 → T30; P1 → P2 → (human reads, H1-b) → P3 ∥ P4 → milestone plan (H1-c).
+
+## 4. Risks
+- R-credit: Claude weekly 46 %; Antigravity Gemini 100 % → pre-production docs on agy, code on Claude only where needed.
+- R-scope: a full FPS is months of work; pre-production keeps it honest, the prototype tests the fun before art.
+- R-realism: WebGL realism needs an art budget (textures, lighting bake); flagged in the GDD.
+
+## 5. Questions
+- Q1 (H2) Engine: three.js + Rapier + recast (recommended) / Godot 4 / Unreal 5 / Source?
+- Q2 Map motif: A Normandy bocage (recommended) / B Stalingrad / C Ortona?
+- Q3 (H1) Start the bug fixes T28–T30 and pre-production P1–P2 now?
+
+---
+
 # PLAN — "Fixes + Skins v4" (2026-12-01, fourth batch) — PRD
 
 Status: DONE and deployed 2026-12-06 (T22-T25). APPROVED at H1 2026-12-02 (human: do everything now on the Claude reserve; shotgun loads like a real pump-action).
