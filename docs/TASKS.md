@@ -66,8 +66,8 @@ notes: >-
 
 | ID | question | state (OPEN/ANSWERED/BLOCKED) | report | asked_for |
 |----|----------|-------------------------------|--------|-----------|
-| P1 | Bot FPS concept: loglines + core loops (docs/game/concept.md) | OPEN | docs/game/concept.md | PLAN batch 6 §2 |
-| P2 | Bot FPS GDD draft (docs/game/GDD.md) | TODO (after P1) | docs/game/GDD.md | PLAN batch 6 §2 |
+| P1 | Bot FPS concept: loglines + core loops (docs/game/concept.md) | ANSWERED | docs/game/concept.md | PLAN batch 6 §2 |
+| P2 | Bot FPS GDD draft (docs/game/GDD.md) | OPEN | docs/game/GDD.md | PLAN batch 6 §2 |
 | R1 | FPS weapon inspect design + procedural build here | ANSWERED | docs/research/inspect-animation.md | T20 |
 | R4 | Premium FPS weapon-skin design (Valorant as reference): what makes skins feel distinct (silhouette, VFX, sound, animation, tiers) and a 12-skin original concept sheet for this repo | ANSWERED | docs/research/skins-v4.md | T25 |
 | R3 | Home/launcher patterns of aim trainers for the glass home (T19) | ANSWERED | docs/research/home-launcher-patterns.md | T19 |
@@ -75,6 +75,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-11 | P1 | ANSWERED | concept.md: pick = logline Bocage Sweep + loop A Scavenger Skirmish (human: go with recommendations). P2 GDD started on agy Gemini.
 2026-12-11 | batch 6 | H1 APPROVED | human: all recommendations (three.js+Rapier+recast, map A Normandy bocage, start T28–T30, P1–P2). agy offers only gemini-4-hydrogen (100%) → T28 worker-a + P1 research on agy Gemini, mode auto.
 2026-12-11 | batch 6 | plan DRAFT → H1 | human: sound count, revolver ㄱ elbow, breacher reload, real scale, SMG/Wasp mag, Venom stutter + bot FPS mode pre-production. T26 reviewer + T27 worker had stalled 5 days on dead background runs → nudged (foreground).
 2026-12-06 | T26 | →IN_REVIEW | DONE f0587f7+4f7b406 (revolver support wristMax 50, elbow-hump check in debug_hands); diff ⊆ files. Reviewer r1 = paid Sonnet (codex/agy/opencode LOW).
