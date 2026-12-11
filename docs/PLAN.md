@@ -1,6 +1,6 @@
 # PLAN — "Fixes 6 + Bot FPS mode pre-production" (2026-12-11, fifth batch) — PRD
 
-Status: DRAFT, waiting for H1 (+ engine decision H2).
+Status: APPROVED at H1 2026-12-11 (human: go with every recommendation → engine three.js + Rapier + recast-navigation-js; map A Normandy bocage village motif; start T28–T30 and P1–P2 now).
 
 ## 1. Human reports (2026-12-11) and first findings (lead)
 | # | Report | Finding (lead, to be confirmed by the worker) |
