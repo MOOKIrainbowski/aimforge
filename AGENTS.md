@@ -28,7 +28,7 @@ Operating principles (every rule below derives from these):
 project_name: aimforge          # product name shown to users: AimonSite
 repo_root: C:/Users/hanse/OneDrive/Desktop/aimforge   # branch: main
 lead_workspace: wks_757ba021c5993166   # Paseo workspace of repo_root ($PASEO_WORKSPACE_ID of lead)
-worktrees: paseo-managed, one per role (§1.5): aimforge-worker-core|worker-a|worker-b|reviewer|research;
+worktrees: paseo-managed, one per role (§1.5): aimforge-worker-core|worker-a|worker-b|worker-c|worker-d|reviewer|research;
                                 # ids in docs/TASKS.md → ## Runtime → workspaces
 stack: >-
   Static site, no build step. Plain ES modules + three.js (vendored in vendor/three), WebAudio,
@@ -43,7 +43,7 @@ commands:
 ports:                          # lead's own dev server; task ports are assigned per task row from 8140 up
   lead: 8123
 local_state: none               # no .env: Supabase URL + anon key are public client config; .worktreeinclude is empty
-max_parallel_worker_tasks: 3    # IN_PROGRESS worker tasks at once (worker-core + worker-a + worker-b)
+max_parallel_worker_tasks: 5    # worker-core + worker-a + worker-b + worker-c + worker-d (human 2026-12-11: keep going; bot-mode tasks touch disjoint new files)
 max_review_rounds: 2            # CHANGES_REQUESTED beyond this → ESCALATED
 credit_reserve_pct: 15          # a tool whose remaining quota is ≤ this in ANY window is "low on credit" (§1.3)
 paid_tool: claude               # the only paid plan; it carries core and heavy work (§1.4)
@@ -80,6 +80,7 @@ prefix and the `role` label (`--label role=<role>`). The role is decided by `lea
 | `worker-core` | `antigravity/claude-opus-4-6-thinking` (§1.5) → no fallback (H4) | `auto` | role worktree `aimforge-worker-core` | only its task `files` + its handoff | NO |
 | `worker-a`  | `opencode` → `antigravity/claude-opus-4-6-thinking` | `build` → `auto` | role worktree `aimforge-worker-a` | only its task `files` + its handoff | NO |
 | `worker-b`  | `opencode` → `antigravity/claude-opus-4-6-thinking` | `build` → `auto` | role worktree `aimforge-worker-b` | only its task `files` + its handoff | NO |
+| `worker-c`, `worker-d` | same as `worker-a` (added 2026-12-11 for bot-mode tasks P3/P4; any tool with credit, Claude Sonnet for core) | `build` → `auto` | role worktree `aimforge-worker-c` / `aimforge-worker-d` | only its task `files` + its handoff | NO |
 | `reviewer`  | any tool with credit, §1.5 order: `codex` → `antigravity` → `opencode` → paid `claude/claude-sonnet-5-5` (new agent each round; human 2026-12-01) | `auto-review` → `auto` | role worktree `aimforge-reviewer` (task branch checked out detached by lead; read-only) | only `docs/reviews/**` at repo_root; test files only for a TEST step (§3.4) | NO |
 | `research`  | `antigravity` → `codex` → `antigravity/claude-opus-4-6-thinking` (new agent) | `auto` → `auto-review` → `auto` | role worktree `aimforge-research` (detached main, read-only) | only `docs/research/**` | NO |
 
