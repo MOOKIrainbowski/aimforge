@@ -214,19 +214,28 @@ export class Viewmodel {
     this.recoilRoll.reset();
   }
 
+  // Bore position in holder space: x/y are the MEDIAN of the vertices in the front 2 % slice
+  // (the barrel ring has far more vertices than a sight post or brake fin, so the median
+  // stays on the bore where a bounding-box centre drifts up to the post; T27 r1), z is the front face.
   _meshMuzzle() {
     this.holder.updateWorldMatrix(true, true);
     const inv = this.holder.matrixWorld.clone().invert();
     const v = new THREE.Vector3();
-    const pts = [];
+    const xs = [], ys = [], zs = [];
     this.currentMesh.traverse((o) => {
       if (!o.isMesh || !o.geometry.attributes.position) return;
       const pos = o.geometry.attributes.position, m = inv.clone().multiply(o.matrixWorld);
-      for (let i = 0; i < pos.count; i++) pts.push(v.fromBufferAttribute(pos, i).applyMatrix4(m).clone());
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m);
+        xs.push(v.x); ys.push(v.y); zs.push(v.z);
+      }
     });
-    if (!pts.length) return new THREE.Vector3(0, this.modelHeight * 0.08, -0.5);
-    const minZ = pts.reduce((a, q) => Math.min(a, q.z), Infinity);
-    return new THREE.Box3().setFromPoints(pts.filter((q) => q.z < minZ + 0.02)).getCenter(new THREE.Vector3());
+    if (!zs.length) return new THREE.Vector3(0, this.modelHeight * 0.08, -0.5);
+    const minZ = zs.reduce((a, z) => Math.min(a, z), Infinity);
+    const sx = [], sy = [];
+    zs.forEach((z, i) => { if (z < minZ + 0.02) { sx.push(xs[i]); sy.push(ys[i]); } });
+    const med = (a) => a.sort((p, q) => p - q)[a.length >> 1];
+    return new THREE.Vector3(med(sx), med(sy), minZ);
   }
 
   // F5: a skin with its own model swaps the mesh; one without keeps it (its
