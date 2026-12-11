@@ -16,6 +16,14 @@ kbd{display:inline-grid;place-items:center;width:28px;height:28px;border:1px sol
 .top{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#1a1d24cc;border:1px solid var(--bd);padding:4px 14px;border-radius:8px;font-size:12px;white-space:nowrap}
 .k{position:absolute;right:16px;top:44px;font-size:11px;display:grid;gap:3px;text-align:right}.k span{background:#000a;padding:2px 8px;border-radius:4px}
 .pz{position:absolute;inset:0;background:#0b0d11dd;display:grid;place-content:center;text-align:center;gap:8px}.pz button{background:var(--raised);color:var(--text);border:1px solid var(--bd);border-radius:8px;padding:8px 40px;font:600 14px "Chakra Petch"}
+
+.hp{background:linear-gradient(#4a5035,#383d29)!important;border:2px solid #7d8560!important;border-radius:6px 22px 22px 6px!important;box-shadow:inset 0 0 0 2px #00000055,0 0 0 1px #000;font-family:"Stencil","Allerta Stencil","Chakra Petch",monospace}
+.hp::before{content:"HP · PVT-0412 · AIMON";position:absolute;left:12px;top:-9px;font:700 9px "Chakra Petch",monospace;letter-spacing:.14em;color:#d7dcc0;background:#383d29;border:1px solid #7d8560;padding:0 5px;border-radius:3px}
+.hp::after{content:"";position:absolute;right:7px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;border:2px solid #7d8560;background:#0b0d11;box-shadow:-52px -26px 0 -4px #0000}
+.hp .n{color:#e9edd2;text-transform:uppercase;letter-spacing:.04em}
+.hp svg path{fill:#6f7752}.bar i{border:1px solid #00000066}
+.crit .hp{background:linear-gradient(#5a3a30,#3d2620)!important}
+.tile{background:#1a1d24;border:1px solid var(--bd);border-radius:10px;padding:8px 12px}.tile .n{font:600 32px "Chakra Petch"}
 </style><body class=pad style="width:1360px"><h1>UI / UX MOCK-UPS — Bocage Sweep HUD</h1>
 <small>Extends DESIGN.md "Calibrated range": dark glass plates, Chakra Petch numbers, orange reserved for targets/hits (GDD §10)</small>
 <div class=g style="margin-top:14px">
@@ -33,5 +41,5 @@ kbd{display:inline-grid;place-items:center;width:28px;height:28px;border:1px sol
  <div class=w style="right:24px"><div class=n>18 <small>/ 90</small></div>SMG · AUTO <div style="width:150px;height:4px;background:#ffffff22;margin:4px 0 0 auto"><i style="display:block;height:4px;width:55%;background:var(--acc)"></i></div></div></div><p class=cap>4 · Kill feed (top-right) and reload progress bar under ammo</p></div>
 <div><div class=s><div class=pz><h2 style="margin:0;font-size:22px;color:var(--text)">PAUSED</h2><small>Bocage Sweep · Normal · 02:14</small><button>Resume</button><button>Settings</button><button>Quit to menu</button></div></div><p class=cap>5 · Pause: dark scrim, three actions, same button style as the app</p></div>
 <div><div class=s style="background:var(--bg)"><div style="padding:28px;text-align:center"><h1 style="color:var(--pos)">VICTORY</h1><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px;font-size:12px;text-align:left">
-<div class=hp style="position:static;display:block;width:auto;height:auto"><small>Clear time</small><div class=n>04:12</div></div><div class=hp style="position:static;display:block;width:auto;height:auto"><small>Accuracy</small><div class=n>38%</div></div><div class=hp style="position:static;display:block;width:auto;height:auto"><small>Headshots</small><div class=n>21%</div></div></div></div></div><p class=cap>6 · Post-match summary (GDD §10.1 item 6)</p></div>
+<div class=tile><small>Clear time</small><div class=n>04:12</div></div><div class=tile><small>Accuracy</small><div class=n>38%</div></div><div class=tile><small>Headshots</small><div class=n>21%</div></div></div></div></div><p class=cap>6 · Post-match summary (GDD §10.1 item 6)</p></div>
 </div></body>
