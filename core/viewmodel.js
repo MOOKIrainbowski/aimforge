@@ -201,7 +201,9 @@ export class Viewmodel {
     // Anchors in the holder's (normalised, length 1) model space, so they
     // follow the drawn model at any scale. The muzzle is the far end; the
     // ejection port sits at the receiver, just right of and above centre.
-    this._muzzleLocal.set(0, this.modelHeight * 0.08, -0.5);
+    // T27: the muzzle is read off the drawn mesh (centre of its front 2 % slice),
+    // not assumed: skin models and long barrels end well off (0, 0.08h, -0.5).
+    this._muzzleLocal.copy(this._meshMuzzle());
     this._ejectLocal.set(this.modelWidth * 0.5, this.modelHeight * 0.12, -0.02);
     this.skinFx.onEquip(this.holder, this.currentMesh, this._muzzleLocal, this.skin);
     if (this.skin && navigator.userActivation?.hasBeenActive) playEquipSound(this.skin);
@@ -210,6 +212,33 @@ export class Viewmodel {
     this.recoilRise.reset();
     this.recoilPitch.reset();
     this.recoilRoll.reset();
+  }
+
+  // Bore position in holder space: x/y are the MEDIAN of the vertices in the front 2 % slice
+  // (the barrel ring has far more vertices than a sight post or brake fin, so the median
+  // stays on the bore where a bounding-box centre drifts up to the post; T27 r1), z is the front face.
+  _meshMuzzle() {
+    this.holder.updateWorldMatrix(true, true);
+    const inv = this.holder.matrixWorld.clone().invert();
+    const v = new THREE.Vector3();
+    const xs = [], ys = [], zs = [];
+    this.currentMesh.traverse((o) => {
+      if (!o.isMesh || !o.geometry.attributes.position) return;
+      const pos = o.geometry.attributes.position, m = inv.clone().multiply(o.matrixWorld);
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m);
+        xs.push(v.x); ys.push(v.y); zs.push(v.z);
+      }
+    });
+    if (!zs.length) return new THREE.Vector3(0, this.modelHeight * 0.08, -0.5);
+    const minZ = zs.reduce((a, z) => Math.min(a, z), Infinity);
+    const sx = [], sy = [];
+    zs.forEach((z, i) => { if (z < minZ + 0.02) { sx.push(xs[i]); sy.push(ys[i]); } });
+    // x: mid-range of the front 1 cm (sights/fins sit on the centre line so they do not move it;
+    // the median was pulled 16 mm off the smg2 skin suppressor by a small nub, T27 r2). y: median.
+    const fx = xs.filter((_, i) => zs[i] < minZ + 0.01);
+    const x = (Math.min(...fx) + Math.max(...fx)) / 2;
+    return new THREE.Vector3(x, sy.sort((p, q) => p - q)[sy.length >> 1], minZ);
   }
 
   // F5: a skin with its own model swaps the mesh; one without keeps it (its
