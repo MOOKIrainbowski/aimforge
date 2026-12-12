@@ -8,6 +8,9 @@ from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 
 BASE_DIR, OUT_DIR = sys.argv[sys.argv.index("--") + 1:][:2]
+# T29: base models and skins can be rebuilt under new names (/vendor/ is immutable; never replace in place).
+BASE_SUFFIX = os.environ.get("BASE_SUFFIX", "v3")
+SKIN_SUFFIX = os.environ.get("SKIN_SUFFIX", "v4")
 
 # (weapon, primary, secondary, accent, pattern, gilded, emissive_hex, emissive_strength)
 SKINS = {
@@ -150,7 +153,7 @@ def recolor_source_materials(objects, primary, secondary, accent, pattern, gilde
             finish = pattern
             if skin_id == "smg2_wasp" and "mag_mesh" in old_name and "darkgrey" in old_name:
                 part, shade, metal, rough = "polymer", primary, 0.14, 0.44
-            elif skin_id == "smg2_wasp" and "mag_mesh" in old_name:
+            elif skin_id == "smg2_wasp" and ("mag_mesh" in old_name or "mag_dark" in old_name):
                 part, shade, metal, rough = "grip", secondary, 0.06, 0.76
             elif skin_id == "smg2_wasp" and "black" in old_name:
                 part, shade, metal, rough = "grip", secondary, 0.06, 0.76
@@ -574,13 +577,13 @@ def restore_wasp_magazine(mag_obj, base_dir):
 def build(skin_id, spec):
     weapon, primary, secondary, accent, pattern, gilded, _, _ = spec
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    source = os.path.join(BASE_DIR, weapon + "-v3.glb")
+    source = os.path.join(BASE_DIR, f"{weapon}-{BASE_SUFFIX}.glb")
     bpy.ops.import_scene.gltf(filepath=source)
     objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not objects:
         raise RuntimeError("No meshes in " + source)
-    if skin_id == "smg2_wasp":
-        restore_wasp_magazine(next(o for o in objects if o.name == "mag_mesh"), BASE_DIR)
+    # T29 (B5): the curved source magazine restored here was not a closed mesh and tore apart during the
+    # reload; the Wasp now keeps the base model's closed prism magazine (restore_wasp_magazine is unused).
     base_bounds = measure(objects)
     recolor_source_materials(objects, primary, secondary, accent, pattern, gilded, skin_id)
     add_accessories(skin_id, objects, spec, base_bounds)
@@ -592,7 +595,7 @@ def build(skin_id, spec):
     if skin_bounds[3] / base_bounds[3] > 1.03:
         raise RuntimeError(f"Skin exceeds the 3% muzzle length budget: {skin_id} ({skin_bounds[3] / base_bounds[3]:.4f})")
     os.makedirs(OUT_DIR, exist_ok=True)
-    target = os.path.join(OUT_DIR, skin_id + "-v4.glb")
+    target = os.path.join(OUT_DIR, f"{skin_id}-{SKIN_SUFFIX}.glb")
     bpy.ops.export_scene.gltf(filepath=target, export_format="GLB", export_apply=True)
     print("T25_SKIN " + json.dumps({"id": skin_id, "bytes": os.path.getsize(target), "len_ratio": round(skin_bounds[3] / base_bounds[3], 4)}))
 

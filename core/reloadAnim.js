@@ -51,6 +51,10 @@ const FACING = {
   pinch: { normal: [-0.4, -0.9, 0], fingers: [-0.2, 0, -1], curl: "side" }, // right hand on a bolt handle from above-right
 };
 
+// T29 (B3): the breacher's barrels hinge on a pin under the front of the receiver (the model's own
+// pivot is the barrels' rear end, which made the whole breech swing like a door). Holder rest frame.
+const HINGE = { barrels: [0, 0.04, -0.04] };
+
 // Where the support hand reaches while it is away from the gun (off frame).
 const AWAY = [-0.1, -0.85, 0.2];
 
@@ -126,21 +130,29 @@ const TUBE = (() => {
   };
 })();
 
-// Break action (breacher): barrels dropped on their hinge, two shells into
-// the breech, barrels snapped shut.
+// Break action (breacher, T29 B3). Real sequence: the lever is thumbed, the barrels drop on the
+// hinge pin, the extractor lifts the two spent shells and they are flicked out, two fresh shells
+// are pushed into the chambers one by one, the barrels are snapped shut.
+//   breakShells.spent  [chamber, lift t0, flick t0, gone t1, sideways sign]
+//   breakShells.fresh  [chamber, in hand t0, insertion t0, seated t1]; stays seated until the barrels shut
 const BREAK = {
-  cues: [[0.2, "magOut"], [0.44, "shell"], [0.6, "shell"], [0.82, "cycle"]],
+  cues: [[0.1, "magOut"], [0.52, "shell"], [0.68, "shell"], [0.86, "cycle"]],
   gun: {
-    tilt: [[0, 0], [0.1, -0.12], [0.22, 0.1], [0.72, 0.1], [0.84, -0.08], [0.92, 0], [1, 0]],
+    tilt: [[0, 0], [0.1, -0.12], [0.2, 0.0], [0.3, 0.16], [0.4, 0.1], [0.72, 0.1], [0.84, -0.08], [0.92, 0], [1, 0]],
     roll: [[0, 0], [0.1, -0.35], [0.8, -0.35], [0.9, 0], [1, 0]],
     dx: [[0, 0], [0.1, -0.12], [0.84, -0.12], [0.94, 0], [1, 0]],
     dy: [[0, 0], [0.1, 0.14], [0.84, 0.14], [0.94, 0], [1, 0]],
   },
-  parts: { barrels: { turnX: [[0, 0], [0.08, 0], [0.2, -0.75], [0.74, -0.75], [0.84, 0]] } },
+  parts: { barrels: { turnX: [[0, 0], [0.06, 0], [0.18, -0.6], [0.78, -0.6], [0.86, 0]] } },
+  breakShells: {
+    spent: [["chamberL", 0.2, 0.3, 0.46, -1], ["chamberR", 0.2, 0.3, 0.46, 1]],
+    fresh: [["chamberL", 0.4, 0.5, 0.56], ["chamberR", 0.58, 0.66, 0.72]],
+  },
   left: [
-    [0, "grip"], [0.08, "barrels", "down"], [0.2, "barrels", "down"], [0.3, "away", "open"],
-    [0.42, "breech", "down"], [0.48, "away", "open"], [0.58, "breech", "down"],
-    [0.68, "barrels", "up"], [0.84, "barrels", "up"], [0.92, "grip"], [1, "grip"],
+    [0, "grip"], [0.06, "barrels", "down"], [0.18, "barrels", "down"], [0.3, "barrels", "down"], [0.37, "pouch", "open"],
+    [0.4, "pouch", "open"], [0.5, "chamberLFar", "down", [0, -0.035, 0]], [0.56, "chamberL", "down", [0, -0.035, 0]],
+    [0.6, "pouch", "open"], [0.66, "chamberRFar", "down", [0, -0.035, 0]], [0.72, "chamberR", "down", [0, -0.035, 0]],
+    [0.78, "barrels", "up"], [0.84, "barrels", "up"], [0.92, "grip"], [1, "grip"],
   ],
 };
 
@@ -313,6 +325,14 @@ export class ReloadRig {
     if (P.barrels) {
       pin("barrels", new THREE.Vector3(centre(P.barrels.box).x, P.barrels.box.max.y, gripL.z), "barrels");
       pin("breech", new THREE.Vector3(centre(P.barrels.box).x, P.barrels.box.max.y, P.barrels.box.max.z - 0.02), "barrels");
+      // Chamber mouths (rear faces of the two tubes) and a point behind/above each, pinned to the barrels.
+      const rear = P.barrels.box.max.z;
+      const tubeY = (P.barrels.box.max.y + 0.061) / 2;
+      for (const [n, x] of [["L", -0.028], ["R", 0.028]]) {
+        pin("chamber" + n, new THREE.Vector3(x, tubeY, rear - SHELL_LEN / 2 + 0.01), "barrels");
+        pin("chamber" + n + "Far", new THREE.Vector3(x, tubeY + 0.05, rear + 0.08), "barrels");
+      }
+      this.barrelRestRel = this._relQuat(P.barrels.node);
     }
     if (P.cylinder) pin("cylinder", new THREE.Vector3(P.cylinder.box.min.x, centre(P.cylinder.box).y, centre(P.cylinder.box).z), "cylinder");
     if (P.cover) {
@@ -342,18 +362,77 @@ export class ReloadRig {
     // T24: a visible shell for the kinds that load through a port (tube).
     for (const old of holder.children.filter((c) => c.name === "reloadShell")) holder.remove(old);
     this.shell = null;
+    this.breakShells = [];
+    for (const old of holder.children.filter((c) => c.name === "reloadShell")) holder.remove(old);
+    if (this.kind.breakShells && P.barrels) {
+      const spec = this.kind.breakShells;
+      for (const [i, row] of [...spec.fresh.map((r) => ["fresh", r]), ...spec.spent.map((r) => ["spent", r])].entries()) {
+        const g = this._makeShell(row[0] === "spent" ? 0x7a2a1c : 0xc0392b);
+        this.breakShells.push({ mesh: g, spent: row[0] === "spent", row: row[1], i });
+        holder.add(g);
+      }
+    }
     if (this.kind.shells) {
-      const body = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.6 });
-      const brass = new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.4, metalness: 0.8 });
-      this.shell = new THREE.Group();
-      this.shell.name = "reloadShell";
-      const hull = new THREE.Mesh(new THREE.CylinderGeometry(SHELL_R, SHELL_R, SHELL_LEN * 0.7, 12), body);
-      hull.position.y = SHELL_LEN * 0.15;
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(SHELL_R * 1.05, SHELL_R * 1.05, SHELL_LEN * 0.3, 12), brass);
-      base.position.y = -SHELL_LEN * 0.35;
-      this.shell.add(hull, base);
-      this.shell.visible = false;
+      this.shell = this._makeShell(0xc0392b);
       holder.add(this.shell);
+    }
+  }
+
+  // A 12-gauge shell, hull towards +y, brass base at -y, hidden.
+  _makeShell(colour) {
+    const body = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.6 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.4, metalness: 0.8 });
+    const g = new THREE.Group();
+    g.name = "reloadShell";
+    const hull = new THREE.Mesh(new THREE.CylinderGeometry(SHELL_R, SHELL_R, SHELL_LEN * 0.7, 12), body);
+    hull.position.y = SHELL_LEN * 0.15;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(SHELL_R * 1.05, SHELL_R * 1.05, SHELL_LEN * 0.3, 12), brass);
+    base.position.y = -SHELL_LEN * 0.35;
+    g.add(hull, base);
+    g.visible = false;
+    return g;
+  }
+
+  // Orientation of a node in the holder's frame.
+  _relQuat(node) {
+    return this.holder.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(node.getWorldQuaternion(new THREE.Quaternion()));
+  }
+
+  // Break-action shells at progress t: spent ones lifted by the extractor and flicked out, fresh ones
+  // carried to the chambers and left seated until the barrels shut. The shell axis follows the barrels.
+  _poseBreakShells(t, left) {
+    const barrels = this.parts.barrels.node;
+    this.holder.updateWorldMatrix(false, true);
+    const delta = this._relQuat(barrels).multiply(this.barrelRestRel.clone().invert());
+    const axis = delta.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2));
+    for (const s of this.breakShells) {
+      const [chamber, a, b, c, side] = s.row;
+      const m = s.mesh;
+      m.visible = false;
+      const home = this._anchor(chamber);
+      const far = this._anchor(chamber + "Far");
+      if (s.spent) {
+        if (t < a || t >= c) continue;
+        m.visible = true;
+        m.quaternion.copy(axis);
+        if (t < b) {
+          // extractor: slides out along the tube a little
+          m.position.copy(home).lerp(far, 0.35 * smooth((t - a) / (b - a)));
+        } else {
+          const u = (t - b) / (c - b);
+          const p0 = home.clone().lerp(far, 0.35);
+          m.position.set(p0.x + side * 0.5 * u, p0.y + 0.7 * u - 1.6 * u * u, p0.z + 0.45 * u);
+          m.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0.4, 0).normalize(), 9 * u * side));
+        }
+      } else {
+        // a: shell appears in hand; b: insertion begins; c: seated (the hand lets go)
+        if (t < a || t >= 0.8) continue;
+        m.visible = true;
+        m.quaternion.copy(axis);
+        if (t < b) m.position.copy(left.contact).add(new THREE.Vector3(0, 0.035, 0));
+        else if (t < c) m.position.copy(far).lerp(home, smooth((t - b) / (c - b)));
+        else m.position.copy(home);
+      }
     }
   }
 
@@ -394,6 +473,7 @@ export class ReloadRig {
       p.node.visible = true;
     }
     if (this.shell) this.shell.visible = false;
+    for (const s of this.breakShells) s.mesh.visible = false;
   }
 
   _posePart(part, { move = null, turnX = 0, turnZ = 0, show = 1 }) {
@@ -401,11 +481,15 @@ export class ReloadRig {
     node.position.copy(part.rest.p);
     node.quaternion.copy(part.rest.q);
     if (move) node.position.add(new THREE.Vector3(...move).applyMatrix3(part.toParent));
+    const turn = new THREE.Quaternion();
     for (const [angle, axis] of [[turnX, [1, 0, 0]], [turnZ, [0, 0, 1]]]) {
       if (!angle) continue;
       const a = new THREE.Vector3(...axis).applyMatrix3(part.toParent).normalize();
-      node.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(a, angle));
+      turn.premultiply(new THREE.Quaternion().setFromAxisAngle(a, angle));
     }
+    node.quaternion.premultiply(turn);
+    // T29 (B3): a part may hinge about a point other than its own origin (the barrels' hinge pin).
+    if (part.hinge) node.position.sub(part.hinge).applyQuaternion(turn).add(part.hinge);
     node.visible = show > 0.5;
   }
 
@@ -497,9 +581,13 @@ export class ReloadRig {
       const b = resolve(keys[i]);
       const span = keys[i][0] - keys[i - 1][0];
       const w = smooth(Math.min(1, Math.max(0, span > 0 ? (t - keys[i - 1][0]) / span : 1)));
+      // T29 (B6): slerp, not lerp. "up" -> "down" is a 180 degree flip; a straight lerp passes through
+      // zero length and snapped to the target mid-way (the Venom/pistol reload stutter). Opposite
+      // vectors turn about the gun's long axis (the hand rolls over).
       const mix = (u, v) => {
-        const r = u.clone().lerp(v, w);
-        return r.lengthSq() < 0.04 ? v.clone() : r.normalize();
+        const q = new THREE.Quaternion().setFromUnitVectors(u, v);
+        if (u.dot(v) < -0.999) q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
+        return u.clone().applyQuaternion(new THREE.Quaternion().slerp(q, w)).normalize();
       };
       return {
         kind: own?.kind,
@@ -515,6 +603,7 @@ export class ReloadRig {
       this.shell.visible = Boolean(on);
       if (on) this.shell.position.copy(left.contact).add(new THREE.Vector3(0, SHELL_LIFT, 0));
     }
+    if (k === this.kind && this.breakShells.length) this._poseBreakShells(t, left);
     const right = k.right ? track(k.right, "R") : null;
     return { gun, left, right };
   }
