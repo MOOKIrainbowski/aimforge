@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bocage Sweep (prototype) — AimonSite</title>
+  <link rel="stylesheet" href="bots.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../../vendor/three/build/three.module.js",
+        "three/addons/": "../../vendor/three/jsm/",
+        "@recast-navigation/core": "../../vendor/recast/core-0.44.0.mjs",
+        "@recast-navigation/generators": "../../vendor/recast/generators-0.44.0.mjs",
+        "@recast-navigation/wasm": "../../vendor/recast/wasm-compat-0.44.0.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="lowhp"></div>
+  <div id="crosshair"></div>
+  <div id="hitmarker"></div>
+  <div id="fprompt" hidden data-target=""><b>F</b><span></span></div>
+  <div id="hud">
+    <div id="hpbar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14a9 9 0 0 1 18 0v2H3z" fill="currentColor"/><rect x="2" y="16" width="20" height="2.5" rx="1" fill="currentColor"/></svg>
+      <div class="track"><div id="hpfill"></div></div>
+      <strong id="hpnum">100</strong>
+    </div>
+    <button id="bandage" type="button" title="Bandage (3)">+<span id="bandagecount">0</span><kbd>3</kbd></button>
+    <div id="ammo"></div>
+  </div>
+  <div id="overlay" hidden>
+    <h1>Bocage Sweep</h1>
+    <p>Click to play · WASD move · Shift sneak · Ctrl crouch · F interact · LMB/RMB fire/aim · R reload · 3 bandage · Esc pause</p>
+  </div>
+  <script type="module">
+    import { startGame } from "../../core/bots/game.js";
+    const $ = (id) => document.getElementById(id);
+    const q = new URLSearchParams(location.search);
+    startGame({
+      canvas: $("scene"),
+      debug: q.has("debug") && location.hostname === "localhost", // test hooks only on localhost
+      hud: {
+        prompt: $("fprompt"), overlay: $("overlay"), lowTint: $("lowhp"), hitmarker: $("hitmarker"),
+        hpBar: $("hpbar"), hpFill: $("hpfill"), hpNum: $("hpnum"), bandageBtn: $("bandage"), bandageCount: $("bandagecount"), ammo: $("ammo"),
+      },
+    }).catch((e) => {
+      console.error(e);
+      document.body.append(Object.assign(document.createElement("pre"), { textContent: String(e), className: "fatal" }));
+    });
+  </script>
+</body>
+</html>

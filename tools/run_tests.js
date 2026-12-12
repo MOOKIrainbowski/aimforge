@@ -20,11 +20,11 @@ const SUITE = [
   "debug_m4_flow", "debug_pause_and_edges", "debug_quality_desktop", "debug_quality_web",
   "debug_reaction_and_hits", "debug_recoil", "debug_sensitivity", "debug_session_lifecycle",
   "debug_settings", "debug_stats_persistence", "debug_suggestions", "debug_tracking_switching",
-  "debug_tutorial", "debug_weapons", "tune_weapons", "debug_models", "debug_audio", "debug_landing", "debug_hands", "debug_reload", "debug_skins", "debug_i18n", "debug_desktop_shell", "debug_viewmodel_fov", "debug_inspect", "debug_fire_timing",
+  "debug_tutorial", "debug_weapons", "tune_weapons", "debug_models", "debug_audio", "debug_landing", "debug_hands", "debug_reload", "debug_skins", "debug_i18n", "debug_desktop_shell", "debug_viewmodel_fov", "debug_inspect", "debug_fire_timing", "debug_bots_p4",
 ];
 
 const TYPES = {
-  ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
+  ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml",
   ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".json": "application/json",
   ".glb": "model/gltf-binary", ".ktx2": "image/ktx2", ".ogg": "audio/ogg", ".mp3": "audio/mpeg",
   ".wav": "audio/wav", ".woff2": "font/woff2",

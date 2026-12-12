@@ -7,6 +7,8 @@ listed here with its source and licence. Research and pick list: `docs/research/
 | path | source | licence |
 |------|--------|---------|
 | `vendor/three/**` | three.js — https://threejs.org | MIT |
+| `vendor/rapier/rapier-0.21.0.mjs` (+ `LICENSE-rapier-APACHE-2.0.txt`) | @dimforge/rapier3d-compat 0.21.0 (WASM inlined) — https://rapier.rs, `npm pack` (P4) | Apache-2.0 |
+| `vendor/recast/core-0.44.0.mjs`, `generators-0.44.0.mjs`, `wasm-compat-0.44.0.js` (+ `LICENSE-recast-navigation-MIT.txt`) | @recast-navigation/core, /generators, /wasm 0.44.0 (WASM inlined) — https://github.com/isaac-mason/recast-navigation-js, `npm pack` (P4); resolved through the import map in `app/bots/index.html` | MIT |
 
 ## Models (`vendor/models/`; the v1 sources below now live in `tools/blender/src/`, not shipped)
 All models are Quaternius low-poly guns from poly.pizza, CC0 (public domain). PBR surfaces, UVs and skin
