@@ -234,8 +234,11 @@ export class Viewmodel {
     const minZ = zs.reduce((a, z) => Math.min(a, z), Infinity);
     const sx = [], sy = [];
     zs.forEach((z, i) => { if (z < minZ + 0.02) { sx.push(xs[i]); sy.push(ys[i]); } });
-    const med = (a) => a.sort((p, q) => p - q)[a.length >> 1];
-    return new THREE.Vector3(med(sx), med(sy), minZ);
+    // x: mid-range of the front 1 cm (sights/fins sit on the centre line so they do not move it;
+    // the median was pulled 16 mm off the smg2 skin suppressor by a small nub, T27 r2). y: median.
+    const fx = xs.filter((_, i) => zs[i] < minZ + 0.01);
+    const x = (Math.min(...fx) + Math.max(...fx)) / 2;
+    return new THREE.Vector3(x, sy.sort((p, q) => p - q)[sy.length >> 1], minZ);
   }
 
   // F5: a skin with its own model swaps the mesh; one without keeps it (its

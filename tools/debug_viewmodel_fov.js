@@ -16,10 +16,12 @@ const path = require("path");
 // Writes tools/aimonsite_sizes.png (12 weapons at hip, 1280×720, FOV 96).
 
 // T27 r1: independent muzzle reference, holder space (x, y, z), one per weapon and per v4 skin.
+// Values were derived from the mesh and then hand-checked (front-face geometry / renders), so a 0.5 px result
+// shows the anchor is stable, not that the bore is measured to that accuracy. smg2:skin x = suppressor face centre (T27 r2).
 // Each value was checked by eye on a render (red dot at the tracer start on the barrel tip);
 // it is NOT computed by core/viewmodel.js, so a regression in the mesh-derived anchor fails here.
 // Regenerate only when a model file changes, and re-check the render.
-const MUZZLE_FIXTURE = {"pistol": [0, 0.166, -0.5], "pistol:skin": [0, 0.157, -0.5], "pistol2": [0.011, 0.234, -0.5], "pistol2:skin": [0, 0.229, -0.5], "revolver": [0, 0.147, -0.5], "revolver:skin": [0, 0.138, -0.5], "smg": [0.003, 0.125, -0.5], "smg:skin": [0, 0.121, -0.5], "smg2": [0, 0.175, -0.5], "smg2:skin": [-0.016, 0.166, -0.5], "rifle": [-0.002, 0.1, -0.5], "rifle:skin": [0, 0.112, -0.5], "carbine": [0, 0.089, -0.5], "carbine:skin": [0, 0.077, -0.5], "rifle2": [-0.011, 0.026, -0.5], "rifle2:skin": [-0.006, 0.023, -0.5], "lmg": [-0.025, 0.096, -0.5], "lmg:skin": [-0.021, 0.063, -0.5], "shotgun": [0, 0.053, -0.5], "shotgun:skin": [0, 0.049, -0.5], "breacher": [0, 0.095, -0.5], "breacher:skin": [0, 0.086, -0.5], "sniper": [-0.01, 0.043, -0.5], "sniper:skin": [-0.01, 0.04, -0.5]};
+const MUZZLE_FIXTURE = {"pistol": [0, 0.166, -0.5], "pistol:skin": [0, 0.157, -0.5], "pistol2": [0, 0.234, -0.5], "pistol2:skin": [0, 0.229, -0.5], "revolver": [0, 0.147, -0.5], "revolver:skin": [0, 0.138, -0.5], "smg": [0, 0.125, -0.5], "smg:skin": [0, 0.121, -0.5], "smg2": [0, 0.175, -0.5], "smg2:skin": [-0.001, 0.166, -0.5], "rifle": [0, 0.1, -0.5], "rifle:skin": [0, 0.112, -0.5], "carbine": [0, 0.089, -0.5], "carbine:skin": [0, 0.077, -0.5], "rifle2": [-0.011, 0.026, -0.5], "rifle2:skin": [-0.011, 0.023, -0.5], "lmg": [-0.025, 0.096, -0.5], "lmg:skin": [-0.021, 0.063, -0.5], "shotgun": [0, 0.053, -0.5], "shotgun:skin": [0, 0.049, -0.5], "breacher": [0, 0.095, -0.5], "breacher:skin": [0, 0.086, -0.5], "sniper": [-0.01, 0.043, -0.5], "sniper:skin": [-0.01, 0.04, -0.5]};
 
 const ORIGIN = process.env.AIMONSITE_ORIGIN || `http://localhost:${process.env.PORT || 8123}`;
 // Hip visible length (px, muzzle → right grip, clipped to the 1280×720 frame, user FOV
