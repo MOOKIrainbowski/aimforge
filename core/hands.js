@@ -119,6 +119,7 @@ const CLEAR_GROW = 0;
 const HAND_TRIES = [];
 for (const slide of [0, -0.03, 0.03, -0.06, 0.06, -0.1, 0.1]) for (let i = 0; i <= 14; i++) HAND_TRIES.push([slide, i * 0.01]);
 HAND_TRIES.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1])); // nearest to the grip first
+const TRY_REF_LENGTH = 1.1; // the handgun length (viewLength) HAND_TRIES were tuned at (T23); real scale since T30 shrank it
 const FRAME_TRIES = 8; // extra solves a moving frame may spend
 const SAMPLE_EVERY = 1; // finger skin vertices tested: every Nth
 
@@ -819,7 +820,7 @@ export class Hands {
       if (this.collider) g = this._smoothedG[s] ??= this._smoothed(s, g, dt);
       else g = this._smoothed(s, g, dt);
       const b = this.bones[s];
-      const [slide, lift] = this.collider ? HAND_TRIES[this._try[s]] : [0, 0];
+      const [slide, lift] = this.collider ? HAND_TRIES[this._try[s]].map((v) => v * (TRY_REF_LENGTH / this.weapon.viewLength)) : [0, 0]; // T30: tries are hand-sized, not gun-sized
       const handQ = frameQuaternion(g.normal, g.fingers, new THREE.Quaternion()).premultiply(holderQ);
       const contactW = (this.collider ? g.contact.clone().addScaledVector(g.normal, -lift).addScaledVector(g.fingers, slide) : g.contact.clone()).applyMatrix4(this.holder.matrixWorld);
       const wrist = contactW.sub(b.palm.clone().multiplyScalar(scale).applyQuaternion(handQ));
