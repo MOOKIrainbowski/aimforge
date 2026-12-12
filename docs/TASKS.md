@@ -27,7 +27,7 @@ claude_accounts: { lead: paid (lead only), helper: "abandoned 2026-11-30 (free p
 agents:                 # role → active provider/mode → Paseo agent id → workspace
   worker-core: { provider: claude/claude-sonnet-5-5 (paid; agy LOW), mode: auto, agent: "3e5436f2-38d3-4fbd-a1c4-4bfb74935f87", workspace: "wks_e656df67b6847dbb" }   # T29
   worker-a:    { provider: opencode (seaglass-alpha-free), mode: build, agent: "", workspace: "wks_e16766c06be0f29b" }   # T19
-  worker-b:    { provider: claude/claude-sonnet-5-5 (paid; opencode LOW), mode: auto, agent: "ec8ed06a-ab4a-4fc1-85d8-08d81d34d268", workspace: "wks_e48fe08c6d4c6b54" }   # T27
+  worker-b:    { provider: claude/claude-sonnet-5-5 (paid; opencode LOW), mode: auto, agent: "ccf0aeb1-1939-4ebe-ad9c-85aaea5fedf4", workspace: "wks_e48fe08c6d4c6b54" }   # T30
   worker-c:    { provider: claude/claude-sonnet-5-5 (paid), mode: auto, agent: "", workspace: "wks_bb0d7a39b475fd89" }   # P3 in review (reviewer 35edb907)
   worker-d:    { provider: claude/claude-sonnet-5-5 (paid), mode: auto, agent: "54258344-267a-4a3c-bdda-c1d8ccc7fda5", workspace: "wks_5f94dd053d758c7c" }   # P4
   reviewer:    { provider: paid claude/claude-sonnet-5-5 (core) | opencode (standard) — human H4 2026-11-30, mode: auto,  agent: "", workspace: "wks_6139d130c6a1a1a5" }   # Codex LOW → Sonnet 5.5 (human 2026-11-29); T18 r1 still on Opus (started before)
