@@ -57,7 +57,7 @@ STRICT_PARTS = {"revolver": ("cylinder",), "breacher": ("barrels",), "lmg": ("co
 BOOLEAN_MAGS = {
     "carbine": {"mag": (.40, .54, 0, .52, 0, 1)},
     "smg": {"mag": (.61, .72, 0, .62, 0, 1)},
-    "smg2": {"mag": (.45, .60, 0, .62, 0, 1)},
+    "smg2": {"mag": (.395, .635, 0, .62, 0, 1)},  # T29: was .45; the column reaches t=.40, the rest stayed in the body
 }
 # Pistols' "mag" box is the grip: add a closed magazine inside it instead of
 # cutting. Bolt rifles' "mag" box is the stock: add a closed box magazine just
@@ -68,6 +68,12 @@ GENERATED_MAGS = {
     "rifle2": (.37, .44, 0, 1, 0, 1),
     "sniper": (.37, .44, 0, 1, 0, 1),
 }
+
+# T29 (B5): the SMG sources are not manifold, so the Boolean-cut magazine came out with open edges
+# and non-manifold faces ("the mag mesh breaks during reload"). These weapons keep the Boolean cut of
+# the body but swap the moving magazine for a closed prism over the same bounds (like pistol2's).
+CLEAN_MAGS = {"smg", "smg2"}
+MODEL_SUFFIX = os.environ.get("MODEL_SUFFIX", "v3")
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -663,6 +669,28 @@ def grip_slice(h, fr, tlimit=.26):
     return (min(p[0] for p in sel), max(p[0] for p in sel),
             min(p[1] for p in sel), max(p[1] for p in sel))
 
+def clean_mag(part, cpts, fr, exclude):
+    """Replace the cut magazine pieces by one closed prism spanning the same canonical bounds."""
+    pivot_obj = bpy.data.objects[part]
+    for child in list(pivot_obj.children):
+        exclude.discard(child.name)
+        bpy.data.objects.remove(child, do_unlink=True)
+    ts, hs, ss = ([c[k] for c in cpts] for k in range(3))
+    t0, t1, h0, h1, s0, s1 = min(ts), max(ts), min(hs), max(hs), min(ss), max(ss)
+    tc, sc, dt, ds = (t0 + t1) / 2, (s0 + s1) / 2, t1 - t0, s1 - s0
+    base_h = min(0.02, (h1 - h0) * 0.08)
+    rings = [
+        rect_ring(tc - dt * .475, tc + dt * .475, h0, sc - ds * .475, sc + ds * .475),
+        rect_ring(tc - dt * .425, tc + dt * .425, h0 + base_h, sc - ds * .425, sc + ds * .425),
+        rect_ring(tc - dt * .425, tc + dt * .425, h1, sc - ds * .425, sc + ds * .425),
+    ]
+    ob = prism_from_rings("mag_src", rings, fr, dark_material())
+    ob.parent = pivot_obj
+    ob.matrix_parent_inverse = pivot_obj.matrix_world.inverted()
+    ob.name = part + "_mesh"
+    bpy.context.view_layer.update()
+    exclude.add(ob.name)
+
 def generate_mag(wid, fr, exclude, norm):
     """Add a purpose-built magazine where the source has only grip or stock."""
     mat = dark_material()
@@ -812,6 +840,8 @@ def run_parts():
             entries[part] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
         for part, box in BOOLEAN_MAGS.get(wid, {}).items():
             pivot, cpts = boolean_part(part, box, fr, exclude, claimed)
+            if wid in CLEAN_MAGS:
+                clean_mag(part, cpts, fr, exclude)
             entries[part] = {"pivot": list(norm(pivot)), "bounds": bounds_norm(cpts, fr, norm)}
         if wid in GENERATED_MAGS:
             pivot, cpts = generate_mag(wid, fr, exclude, norm)
@@ -821,7 +851,7 @@ def run_parts():
         manifest["parts"][wid] = entries
         # Keep node transforms instead of baking them: export_apply re-evaluates
         # the mesh and drops custom corner normals on split components.
-        bpy.ops.export_scene.gltf(filepath=os.path.join(out, wid + "-v3.glb"), export_format="GLB")
+        bpy.ops.export_scene.gltf(filepath=os.path.join(out, f"{wid}-{MODEL_SUFFIX}.glb"), export_format="GLB")
         report[wid] = {"parts": sorted(entries), "modelYaw": info["modelYaw"]}
     with open(os.path.join(out, "parts.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)

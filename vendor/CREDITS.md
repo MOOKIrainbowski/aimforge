@@ -33,6 +33,7 @@ Quaternius models listed above. The base meshes remain under CC0; all added geom
 | files | source | licence |
 |-------|--------|---------|
 | `rifle_ember-v3.glb`, `carbine_glacier-v3.glb`, `smg_neon-v3.glb`, `sniper_dune-v3.glb`, `shotgun_oak-v3.glb`, `breacher_rust-v3.glb`, `pistol_ivory-v3.glb`, `revolver_gilded-v3.glb`, `pistol2_venom-v3.glb`, `smg2_wasp-v3.glb`, `rifle2_slate-v3.glb`, `lmg_iron-v3.glb` | Matching CC0 base models above; generated kitbash (v3) | CC0 |
+| `smg-v5.glb`, `smg2-v5.glb`, `smg_neon-v5.glb`, `smg2_wasp-v5.glb` | same sources as the matching v3/v4 files | T29: closed prism magazine instead of the Boolean-cut (non-manifold) one (`tools/blender/build_models.py` CLEAN_MAGS, `build_skins.py`); v3/v4 files stay for the immutable cache | CC0 |
 | `rifle_ember-v4.glb`, `carbine_glacier-v4.glb`, `smg_neon-v4.glb`, `sniper_dune-v4.glb`, `shotgun_oak-v4.glb`, `breacher_rust-v4.glb`, `pistol_ivory-v4.glb`, `revolver_gilded-v4.glb`, `pistol2_venom-v4.glb`, `smg2_wasp-v4.glb`, `rifle2_slate-v4.glb`, `lmg_iron-v4.glb` | Matching CC0 base models above; themed v4 kitbash (`tools/blender/build_skins.py`, T25) | CC0 |
 
 ## Audio

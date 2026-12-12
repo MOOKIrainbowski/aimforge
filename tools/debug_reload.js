@@ -114,7 +114,7 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
       };
     }, { wid: id, mainParts: MAIN_PART });
     const moved = r.kind === "revolver" || r.kind === "breakOpen" ? r.maxTurn > 0.5 : r.maxMove > 0.05;
-    check(`${id}: v3 model with its "${r.partName}" part (${r.kind})`, /-v3$/.test(r.model) && r.hasPart, r.model);
+    check(`${id}: v3 model with its "${r.partName}" part (${r.kind})`, /-v[35]$/.test(r.model) && r.hasPart, r.model);
     check(`${id}: the ${r.partName} really moves mid-reload`, moved, `move ${(r.maxMove * 100).toFixed(1)}% of length, turn ${r.maxTurn.toFixed(2)} rad${r.hidden ? ", swapped out of sight" : ""}`);
     check(`${id}: every part back at rest after the reload`, r.back);
     check(`${id}: the support hand works the gun`, r.maxHand > 0.08, `${(r.maxHand * 100).toFixed(0)}% of length`);
@@ -215,6 +215,64 @@ const MAIN_CUES = { mag: ["magOut", "magIn"], boltMag: ["magOut", "magIn", "cycl
     check(`${id}: shell never leaves the gun's bounds`, r.outside === 0, `${r.outside} samples outside`);
     check(`${id}: shell hidden when not reloading`, r.restHidden);
   }
+
+  // T29: breacher shells reach the chambers; SMG mags stay one closed piece; Venom reload has no jumps.
+  console.log("\n3. T29 reload fixes");
+  const t29 = await page.evaluate(async () => {
+    const THREE = await import("three");
+    const { viewmodel: vm } = window.__aimonsiteDebug;
+    const out = {};
+    const step = async (wid, fn) => {
+      await vm.setWeapon(wid, null); await vm.hands.ready; vm.setReloadProgress(null);
+      for (let i = 0; i < 40; i++) vm.update(1 / 30);
+      return fn();
+    };
+    out.breacher = await step("breacher", () => {
+      const rig = vm.rig, inv = vm.holder.matrixWorld.clone().invert();
+      let seated = 0, worst = 0, spentGone = 0;
+      for (const [i, s] of rig.breakShells.entries()) {
+        if (s.spent) { vm.setReloadProgress(s.row[3] + 0.02); vm.update(0); if (!s.mesh.visible) spentGone++; continue; }
+        vm.setReloadProgress(s.row[3] + 0.01); vm.update(0);
+        const home = rig._anchor(s.row[0]);
+        const d = s.mesh.position.distanceTo(home); worst = Math.max(worst, d);
+        if (s.mesh.visible && d < 0.012) seated++;
+      }
+      vm.setReloadProgress(null); vm.update(0);
+      return { seated, worst, spentGone, spent: rig.breakShells.filter((s) => s.spent).length, fresh: rig.breakShells.filter((s) => !s.spent).length };
+    });
+    for (const wid of ["smg", "smg2"]) {
+      out[wid] = await step(wid, () => {
+        const mag = vm.currentMesh.getObjectByName("mag");
+        let open = 0;
+        // Weld by position (glTF splits vertices per normal/UV), then every edge must have two faces.
+        mag.traverse((o) => { if (o.isMesh && o.geometry.index) { const pos = o.geometry.attributes.position, id = new Map(), w = []; for (let i = 0; i < pos.count; i++) { const k = [pos.getX(i), pos.getY(i), pos.getZ(i)].map((n) => Math.round(n * 1e4)).join(","); if (!id.has(k)) id.set(k, id.size); w.push(id.get(k)); } const e = new Map(), ix = o.geometry.index.array; for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) { const a = w[ix[i + k]], b = w[ix[i + (k + 1) % 3]], key = a < b ? a + "_" + b : b + "_" + a; e.set(key, (e.get(key) || 0) + 1); } for (const c of e.values()) if (c !== 2) open++; } });
+        return { open };
+      });
+    }
+    out.venom = await (async () => {
+      await vm.setWeapon("pistol2", "pistol2_venom");
+      await vm.hands.ready; vm.setReloadProgress(null);
+      for (let i = 0; i < 40; i++) vm.update(1 / 30);
+      const jumps = []; let prev = null;
+      for (let t = 0; t <= 1.0001; t += 1 / 90) {
+        vm.setReloadProgress(Math.min(t, 0.9999)); vm.update(1 / 60);
+        const p = [vm.hands.bones.L.hand, vm.hands.bones.R.hand, vm.currentMesh].map((o) => o.getWorldPosition(new THREE.Vector3()));
+        if (prev) jumps.push(Math.max(...p.map((q, i) => q.distanceTo(prev[i]))));
+        prev = p;
+      }
+      vm.setReloadProgress(null); vm.update(0);
+      const sorted = [...jumps].sort((a, b) => a - b), med = sorted[sorted.length >> 1];
+      return { max: Math.max(...jumps), med, at: (jumps.indexOf(Math.max(...jumps)) + 1) * 0.005 };
+    })();
+    return out;
+  });
+  const b = t29.breacher;
+  check("breacher: both fresh shells sit in their chambers before the barrels shut", b.seated === b.fresh && b.fresh === 2, `${b.seated}/${b.fresh}, worst gap ${b.worst.toFixed(4)}`);
+  check("breacher: both spent shells are gone after the flick", b.spentGone === b.spent && b.spent === 2);
+  for (const w of ["smg", "smg2"]) {
+    check(`${w}: mag mesh is closed (every edge shared by 2 faces)`, t29[w].open === 0, `${t29[w].open} open edges`);
+  }
+  check("pistol2_venom: pose continuous (no step > max(0.05, 6x median))", t29.venom.max < Math.max(0.05, 6 * t29.venom.med), `max ${t29.venom.max.toFixed(4)} at t=${t29.venom.at.toFixed(3)}, median ${t29.venom.med.toFixed(4)}`);
 
   // Contact sheet: 12 weapons (rows) x 4 reload phases (columns).
   const sheet = await browser.newPage({ viewport: { width: 420 * SHEET_PHASES.length, height: 300 * rows.length } });
