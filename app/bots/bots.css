@@ -1,0 +1,25 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: system-ui, sans-serif; color: #eee; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#lowhp { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 40%, #b0141a 100%); }
+#crosshair { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 2px #000; pointer-events: none; }
+#hitmarker { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; border: 2px solid #fff; transform: rotate(45deg); opacity: 0; pointer-events: none; }
+#hitmarker.on { opacity: 0.9; }
+#fprompt { position: fixed; transform: translate(-50%, -50%); display: flex; gap: 6px; align-items: center; padding: 3px 10px 3px 4px; border-radius: 999px; background: rgba(20, 20, 16, 0.78); border: 1px solid #d8c88a; pointer-events: none; font-size: 13px; }
+#fprompt[hidden] { display: none; }
+#fprompt b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #d8c88a; color: #1a1a12; }
+#hud { position: fixed; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 10px; }
+#hpbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: rgba(34, 38, 26, 0.82); border: 1px solid #6b6a4a; border-radius: 6px; color: #b9bb8a; }
+#hpbar svg { width: 24px; height: 24px; }
+#hpbar .track { width: 180px; height: 12px; background: #1c1e14; border: 1px solid #55563a; }
+#hpfill { height: 100%; width: 100%; background: #8fa14a; }
+#hpbar.low #hpfill { background: #c0302a; }
+#hpbar.low strong { color: #e85a50; }
+#hpnum { min-width: 2.2em; text-align: right; color: #eee; }
+#bandage { padding: 6px 10px; background: rgba(34, 38, 26, 0.82); color: #eee; border: 1px solid #6b6a4a; border-radius: 6px; cursor: pointer; }
+#bandage.healing { border-color: #8fa14a; }
+#bandage kbd { margin-left: 6px; font-size: 11px; opacity: 0.7; }
+#ammo { margin-left: 8px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
+#overlay { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: rgba(8, 10, 6, 0.65); cursor: pointer; }
+#overlay[hidden] { display: none; }
+#overlay h1 { margin: 0 0 8px; }
+.fatal { position: fixed; inset: 0; margin: 0; padding: 20px; color: #f88; background: #000; }

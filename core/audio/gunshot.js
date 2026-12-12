@@ -5,6 +5,15 @@ import { getActiveSoundSpec, resolveSkinSpec } from "../skinFx.js";
 const busCache = new Map();
 let lastSkinFireId = null;
 
+// Recorded lmg_*.ogg files are 10-round full-auto strings (~110 ms apart)
+// and pistol_1/2.ogg carry a second bang at ~950 ms; slice each to one round
+// from its onset so one bullet never plays multiple gunshots (T28; smg is
+// already sliced in samples.js).
+const SINGLE_SHOT_SEC = Object.freeze({
+  lmg: 0.085,
+  pistol: 0.4,
+});
+
 function getWeaponBus(ctx, weapon, sound, fireSpec) {
   const filterSpec = fireSpec?.filter ?? null;
   const key = `${weapon.id}:${filterSpec ? `${filterSpec.type}_${filterSpec.freq}_${filterSpec.gain ?? 0}` : "base"}`;
@@ -60,10 +69,9 @@ function scaleLayer(layer, mod) {
 
 function playExtraLayer(ctx, now, extra, bus, send, p, level) {
   if (!extra) return;
-  const at = now + (extra.delayMs ?? 0) / 1000;
   const gain = extra.gain * level;
   if (extra.kind === "glass" || extra.kind === "blip" || extra.kind === "bell" || extra.kind === "gong" || extra.kind === "anvil") {
-    scheduleTone(ctx, at, extra.hz * p, extra.ms, gain, {
+    scheduleTone(ctx, now, extra.hz * p, extra.ms, gain, {
       freqEnd: extra.hzEnd ? extra.hzEnd * p : null,
       type: extra.kind === "blip" ? "triangle" : "sine",
       dest: bus,
@@ -71,7 +79,7 @@ function playExtraLayer(ctx, now, extra, bus, send, p, level) {
       send,
     });
     if (extra.kind === "glass" || extra.kind === "anvil") {
-      scheduleNoise(ctx, at, extra.ms * 0.6, gain * 0.65, {
+      scheduleNoise(ctx, now, extra.ms * 0.6, gain * 0.65, {
         type: "bandpass",
         freq: extra.hz * p,
         q: 2.2,
@@ -80,7 +88,7 @@ function playExtraLayer(ctx, now, extra, bus, send, p, level) {
       });
     }
   } else {
-    scheduleNoise(ctx, at, extra.ms, gain, {
+    scheduleNoise(ctx, now, extra.ms, gain, {
       type: extra.kind === "hiss" ? "highpass" : "bandpass",
       freq: extra.hz * p,
       freqEnd: extra.hzEnd ? extra.hzEnd * p : null,
@@ -116,26 +124,21 @@ export function playGunshot(weapon) {
   const p = vary(0.045);
   const level = vary(0.07);
 
+  // Recorded shot first: one sample source routed through the weapon bus (with
+  // any skin filter/rate) and into the shared reverb bus so tails overlap
+  // without layering synth bursts or extra onsets on top of the recording.
   if (playWeaponSample(weapon, {
     dest: bus,
     gain: s.gain * level * 0.9,
-    send: verb ? s.reverb * 0.4 : 0,
+    send: verb ? s.reverb * 0.45 : 0,
     rate: fireSpec?.rate ?? 1,
+    duration: SINGLE_SHOT_SEC[weapon?.id] ?? null,
   })) {
-    if (s.tail) {
-      scheduleNoise(ctx, now + 0.014, s.tail.ms * vary(0.12), s.tail.gain * level * 0.4, {
-        type: "lowpass",
-        freq: s.tail.hz * p,
-        freqEnd: s.tail.hzEnd,
-        q: 0.4,
-        dest: bus,
-        send: verb ? s.reverb : 0,
-      });
-    }
-    if (fireSpec?.extra) playExtraLayer(ctx, now, fireSpec.extra, bus, verb ? s.reverb * 0.35 : 0, p, level);
     return;
   }
 
+  // Synth fallback (before clips decode or on decode failure): schedule every
+  // layer at `now` so each shot produces exactly one onset on the audio graph.
   if (s.click) {
     scheduleNoise(ctx, now, s.click.ms, s.click.gain * level, {
       type: "highpass",
@@ -158,7 +161,7 @@ export function playGunshot(weapon) {
   }
 
   if (s.body) {
-    scheduleNoise(ctx, now + 0.002, s.body.ms * vary(0.08), s.body.gain * level, {
+    scheduleNoise(ctx, now, s.body.ms * vary(0.08), s.body.gain * level, {
       type: "lowpass",
       freq: s.body.hz * p,
       freqEnd: s.body.hzEnd,
@@ -179,18 +182,19 @@ export function playGunshot(weapon) {
   }
 
   if (s.tail) {
-    scheduleNoise(ctx, now + 0.014, s.tail.ms * vary(0.12), s.tail.gain * level, {
+    scheduleNoise(ctx, now, s.tail.ms * vary(0.12), s.tail.gain * level, {
       type: "lowpass",
       freq: s.tail.hz * p,
       freqEnd: s.tail.hzEnd,
       q: 0.4,
       dest: bus,
+      attack: 0.018,
       send: verb ? s.reverb : 0,
     });
   }
 
   if (s.mech) {
-    scheduleNoise(ctx, now + s.mech.delayMs / 1000, s.mech.ms, s.mech.gain * level, {
+    scheduleNoise(ctx, now, s.mech.ms, s.mech.gain * level, {
       type: "bandpass",
       freq: s.mech.hz * vary(0.12),
       q: 2.6,
