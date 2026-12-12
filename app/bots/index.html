@@ -42,7 +42,7 @@
     const q = new URLSearchParams(location.search);
     startGame({
       canvas: $("scene"),
-      debug: q.has("debug"),
+      debug: q.has("debug") && location.hostname === "localhost", // test hooks only on localhost
       hud: {
         prompt: $("fprompt"), overlay: $("overlay"), lowTint: $("lowhp"), hitmarker: $("hitmarker"),
         hpBar: $("hpbar"), hpFill: $("hpfill"), hpNum: $("hpnum"), bandageBtn: $("bandage"), bandageCount: $("bandagecount"), ammo: $("ammo"),

@@ -27,6 +27,30 @@ const near = (v, target, tol) => Math.abs(v - target) <= target * tol;
   const S = () => page.evaluate(() => window.__bots.state());
   const tp = (x, z, yaw) => page.evaluate(([x, z, yaw]) => window.__bots.teleport(x, z, yaw), [x, z, yaw]);
 
+  // ---- fresh spawn: the camera looks along the sim's yaw before any mouse movement (P4-r1 MF-1) ----
+  const fresh = await page.evaluate(() => {
+    const b = window.__bots, q = b.controls.camera.quaternion;
+    const fwd = { x: 0, y: 0, z: -1 };
+    const v = new (q.constructor)(q.x, q.y, q.z, q.w);
+    // rotate (0,0,-1) by q
+    const { x, y, z, w } = v, ix = w * fwd.x + y * fwd.z - z * fwd.y, iy = w * fwd.y + z * fwd.x - x * fwd.z, iz = w * fwd.z + x * fwd.y - y * fwd.x, iw = -x * fwd.x - y * fwd.y - z * fwd.z;
+    return { x: ix * w + iw * -x + iy * -z - iz * -y, z: iz * w + iw * -z + ix * -y - iy * -x };
+  });
+  await page.keyboard.down("KeyW");
+  const w0 = await S();
+  await page.waitForTimeout(400);
+  const w1 = await S();
+  await page.keyboard.up("KeyW");
+  const mx = w1.pos.x - w0.pos.x, mz = w1.pos.z - w0.pos.z;
+  check("fresh spawn: W moves along the camera's forward vector", (mx * fresh.x + mz * fresh.z) / Math.hypot(mx, mz) > 0.98, `fwd=(${fresh.x.toFixed(2)},${fresh.z.toFixed(2)}) move=(${mx.toFixed(2)},${mz.toFixed(2)})`);
+
+  // ---- crouch halves the hip spread ----
+  const spreadStand = await page.evaluate(() => window.__bots.meanSpread());
+  await page.keyboard.down("Control");
+  const spreadCrouch = await page.evaluate(() => window.__bots.meanSpread());
+  await page.keyboard.up("Control");
+  check("Ctrl: hip spread ≈ 0.55x", near(spreadCrouch / spreadStand, 0.55, 0.15), (spreadCrouch / spreadStand).toFixed(3));
+
   // ---- (2) movement speeds, measured against the sim clock over ~500 ms ----
   await page.evaluate(() => window.__bots.setBot(18, 18, false));
   async function speed(keys) {

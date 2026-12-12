@@ -18,6 +18,7 @@ import { Bot } from "./bot.js";
 
 const STEP = 1 / 60;
 const SPEED = { walk: 5.0, sneak: 2.6, crouch: 2.1 }; // GDD §4
+const CROUCH_SPREAD = 0.55;
 const LOW_HP = 35;
 const LOW_HP_MULT = 0.85;
 const EYE = { stand: 1.6, crouch: 1.05 };
@@ -39,6 +40,8 @@ export async function startGame({ canvas, hud, debug = false }) {
   const controls = new PointerLockCameraControls(camera, canvas, { onLockChange: onLock });
   controls.connect();
   controls.yaw = PLAYER_SPAWN.yaw;
+  // flush() only writes the quaternion when mouse input is pending, so apply the spawn yaw by hand (P4-r1 MF-1).
+  camera.quaternion.setFromEuler(new THREE.Euler(controls.pitch, controls.yaw, 0, "YXZ"));
 
   // ---------- player ----------
   const player = { x: PLAYER_SPAWN.x, y: 0, z: PLAYER_SPAWN.z, vy: 0, hp: 100, bandages: 0, heal: 0, eye: EYE.stand, dead: false };
@@ -150,7 +153,7 @@ export async function startGame({ canvas, hud, debug = false }) {
     if (e.button === 2) { zoomed = false; viewmodel.setAimed(false); }
   });
   hud.bandageBtn.addEventListener("click", () => startHeal());
-  hud.overlay.addEventListener("click", () => !player.dead && controls.requestLock());
+  hud.overlay.addEventListener("click", () => (player.dead ? location.reload() : controls.requestLock()));
 
   function onLock(locked) {
     hud.overlay.hidden = locked || player.dead;
@@ -167,11 +170,23 @@ export async function startGame({ canvas, hud, debug = false }) {
   const _dir = new THREE.Vector3();
   let hitmarkerAt = 0;
 
+  const isCrouched = () => keys.has("ControlLeft") || keys.has("ControlRight") || keys.has("KeyC");
+  // GDD §14.1 item 2: crouching halves the hip spread (0.55x), bloom included (P4-r1 MF-2).
+  function aimRays(now) {
+    let w = weapon;
+    let bloomDeg = runtime.getBloomDeg(now);
+    if (isCrouched() && w.accuracy) {
+      w = { ...w, accuracy: { ...w.accuracy, hipDeg: w.accuracy.hipDeg * CROUCH_SPREAD } };
+      bloomDeg *= CROUCH_SPREAD;
+    }
+    return buildShotRays(w, camera, { aimT: zoomT, bloomDeg });
+  }
+
   function tryFire(now) {
     if (!controls.locked || player.dead || !runtime.canFire(now)) return;
     controls.flush();
     camera.updateMatrixWorld();
-    const rays = buildShotRays(weapon, camera, { aimT: zoomT, bloomDeg: runtime.getBloomDeg(now) });
+    const rays = aimRays(now);
     viewmodel.getMuzzleWorld(_muzzle);
     const origin = camera.position;
     for (const ray of rays) {
@@ -222,7 +237,7 @@ export async function startGame({ canvas, hud, debug = false }) {
   // ---------- simulation ----------
   function step() {
     simTime += STEP;
-    const crouch = keys.has("ControlLeft") || keys.has("ControlRight") || keys.has("KeyC");
+    const crouch = isCrouched();
     const sneak = keys.has("ShiftLeft") || keys.has("ShiftRight");
     const f = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0);
     const r = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
@@ -359,6 +374,8 @@ export async function startGame({ canvas, hud, debug = false }) {
         controls.pitch = Math.atan2(dy, Math.hypot(dx, dz));
         controls.camera.quaternion.setFromEuler(new THREE.Euler(controls.pitch, controls.yaw, 0, "YXZ"));
       },
+      // Mean |NDC offset| of 300 shots at the current stance: the harness compares standing vs crouched.
+      meanSpread: () => { let t = 0; for (let i = 0; i < 300; i++) { const r = aimRays(0)[0]; t += Math.hypot(r.x, r.y); } return t / 300; },
       equip,
       giveRifle: () => { owned.add("rifle"); return equip("rifle"); },
     };
