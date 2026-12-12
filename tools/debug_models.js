@@ -32,7 +32,8 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
   // T14/T17: only the latest set (v3, capped) ships; the v1 sources moved to tools/blender/src/.
   const srcDir = path.join(__dirname, "blender", "src");
   const v1Files = fs.readdirSync(srcDir).filter((f) => f.endsWith(".glb"));
-  check("only v3 models ship in vendor/models", all.length === 12 && all.every((f) => f.endsWith("-v3.glb")), all.join(", "));
+  // T29: smg/smg2 also ship -v5 (closed magazine); their -v3 files stay (immutable /vendor/ cache).
+  check("only v3 models (+ T29 smg/smg2 v5) ship in vendor/models", all.length === 14 && all.every((f) => /^(smg2?-v5|[a-z0-9]+-v3)\.glb$/.test(f)), all.join(", "));
   check("v1 sources kept for the Blender pipeline", v1Files.length === 12, `${v1Files.length} in tools/blender/src`);
   check("v3 model set within budget", sumBytes(all, dir) <= MODEL_BUDGET_BYTES, `${kb(sumBytes(all, dir))} for ${all.length} files`);
   check("the CC-BY casing.glb is gone", !all.includes("casing.glb"));
