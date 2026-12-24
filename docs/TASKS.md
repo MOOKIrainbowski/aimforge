@@ -27,15 +27,15 @@ claude_accounts: { lead: paid (lead only), helper: "abandoned 2026-11-30 (free p
 agents:                 # role → active provider/mode → Paseo agent id → workspace
   worker-core: { provider: claude/claude-sonnet-5-5 (paid; agy LOW), mode: auto, agent: "3e5436f2-38d3-4fbd-a1c4-4bfb74935f87", workspace: "wks_e656df67b6847dbb" }   # T29
   worker-a:    { provider: opencode (seaglass-alpha-free), mode: build, agent: "", workspace: "wks_e16766c06be0f29b" }   # T19
-  worker-b:    { provider: claude/claude-sonnet-5-5 (paid; opencode LOW), mode: auto, agent: "ccf0aeb1-1939-4ebe-ad9c-85aaea5fedf4", workspace: "wks_e48fe08c6d4c6b54" }   # T30
+  worker-b:    { provider: antigravity/gemini-4-hydrogen (agy reset), mode: auto, agent: "70f1ceba-d500-4f14-8cb8-fb16a0be7f8e", workspace: "wks_e48fe08c6d4c6b54" }   # T30
   worker-c:    { provider: claude/claude-sonnet-5-5 (paid), mode: auto, agent: "", workspace: "wks_bb0d7a39b475fd89" }   # P3 in review (reviewer 35edb907)
   worker-d:    { provider: claude/claude-sonnet-5-5 (paid), mode: auto, agent: "54258344-267a-4a3c-bdda-c1d8ccc7fda5", workspace: "wks_5f94dd053d758c7c" }   # P4
   reviewer:    { provider: paid claude/claude-sonnet-5-5 (core) | opencode (standard) — human H4 2026-11-30, mode: auto,  agent: "", workspace: "wks_6139d130c6a1a1a5" }   # Codex LOW → Sonnet 5.5 (human 2026-11-29); T18 r1 still on Opus (started before)
   research:    { provider: antigravity (gemini-4-hydrogen / claude-opus-4-6-thinking), mode: auto, agent: "", workspace: "wks_757ba021c5993166" }   # R3; human opened agy 2026-11-29 → back to the default tool
 credits:                # AGENTS.md §1.3 — LOW when lowest window ≤ 15% (`paseo usage ls --refresh`)
-  claude:      { remaining_pct: 92, window: session (weekly 97%), resets: "-", read_at: "2026-12-12 23:03", low: false }   # weekly 10%; human approved reserve use 2026-12-02   # session 59%   # session 69%   # weekly 36%   # session 83%
+  claude:      { remaining_pct: 95, window: session (weekly 98%), resets: "-", read_at: "2026-12-24 23:48", low: false }   # weekly 10%; human approved reserve use 2026-12-02   # session 59%   # session 69%   # weekly 36%   # session 83%
   codex:       { remaining_pct: 1,  window: 30-day, resets: "", read_at: "2026-11-29 13:25", low: true }
-  antigravity: { remaining_pct: 0, window: individual weekly (gemini-4-hydrogen), resets: "~2026-12-18 17:30 KST", read_at: "2026-12-11", low: true }   # only gemini-4-hydrogen offered now   # Claude models AND Gemini exhausted    # not reported by Paseo; ask the human
+  antigravity: { remaining_pct: 100, read_at_new: "2026-12-24", was: window: individual weekly (gemini-4-hydrogen), resets: "~2026-12-18 17:30 KST", read_at: "2026-12-11", low: true }   # only gemini-4-hydrogen offered now   # Claude models AND Gemini exhausted    # not reported by Paseo; ask the human
   opencode:    { remaining_pct: 0, window: free usage, resets: "unknown", read_at: "2026-11-30", low: true }   # "Free usage limit reached"   # not reported; ask the human
 heartbeat: { id: 2aa05a0e, name: aimforge-lead-resume, cron: "5 * * * * Asia/Seoul", expires: "2026-12-07 00:03 KST", target: lead afdda42c }
 notes: >-
@@ -82,6 +82,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-24 | T30 | resume | Sonnet worker ccf0aeb1 died on the 5-hour limit mid-refit (uncommitted v6 grips in worktree). agy weekly reset (100 %) → per §1.5 T30 resumed on antigravity/gemini-4-hydrogen 70f1ceba. Paseo CLI now 0.22.4.
 2026-12-13 | T30 | BLOCKED→IN_PROGRESS | H2 human: rebuild handgun grip meshes in Blender at real proportions (thicker, longer; new file names), keep the 25 % wrap check. H3 human: push/deploy the 5 merged tasks together after T30. Files extended.
 2026-12-13 | T30 | →BLOCKED (H2) | c32f32b: hand tries scaled to real gun size (penetration fails 3→1). debug_hands 10 FAIL: real-size 0.19 m hand reaches only 19-22 % on the 3rd finger (need 25 %), pinky 0 % — handgun grip meshes too thin/short at real scale. Human decides: rebuild handgun grips in Blender vs keep a hand/handgun bonus vs change the check.
 2026-12-13 | T30 | BLOCKED→IN_PROGRESS | 9147d14 WIP: handgun bonus removed (3.0 u/m), hand scale 1; debug_hands 12 FAIL (wrap 22 % < 25 %), refit search stalls (suspected solver loop in core/hands.js). Lead decision: no lowering of the 25 % wrap check (rule 9); files += core/hands.js finger wrap/collision solver; if a real-size hand still cannot wrap, stop with NEEDS_LEAD (grip-mesh thickening = H2 for the human).
