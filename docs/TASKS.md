@@ -90,6 +90,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-25 | T30 | H2 APPROVED | human approved the test changes: RESHAPED (pistol, pistol2, revolver) skip only v1-likeness checks; fragment/open-edge checks run on the new mesh at the same strictness; debug_reload.js -v[356] regex.
 2026-12-25 | T30 | NEEDS_LEAD→IN_PROGRESS | fragment/open-edge checks compare against v1 coordinates, impossible after the H2 grip warp. Lead approves option (a): for RESHAPED guns the same checks run against the new mesh itself (0 fragments, open edges ≤ the v1 source count) — integrity kept, not loosened. Worker left a server on 8172.
 2026-12-25 | T30 | NEEDS_LEAD→IN_PROGRESS | 69fa2d9 v6 grips. Lead decision: H2 (human) reshaped pistol/pistol2/revolver grips on purpose, so only the "looks like v1" checks (bounds, rest-pose pixel diff, mag-floor position, grip-face retention) may skip those 3 via a RESHAPED list with a comment citing H2; mesh-integrity checks (fragments, open edges) stay and must pass (revolver open edges must be fixed). files += debug_reload.js regex.
 2026-12-25 | batch 8 | H1 APPROVED | UE 5.9; new repo C:/dev/bocage bootstrapped (own TASKS.md, role workspaces); G3 + G6 started there; G1/G2 wait for the human installs.
