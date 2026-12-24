@@ -90,6 +90,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-25 | batch 8 | H1 APPROVED | UE 5.9; new repo C:/dev/bocage bootstrapped (own TASKS.md, role workspaces); G3 + G6 started there; G1/G2 wait for the human installs.
 2026-12-25 | R5 | ANSWERED | UE 5.9 (C++ + editor Python + Unreal MCP, text source of truth), fallback Godot 4.8; Arc B390 below recommended spec → spike first; repo C:\devocage private (Fab licence). PLAN batch 8 drafted (G1–G12) → H1. Tasks live in the new repo after bootstrap.
 2026-12-25 | T30 | tool switch | agy worker 70f1ceba missed the STATUS line twice (edit failures on CRLF) and agy is at 17.6 % → stopped+archived; T30 on paid Sonnet (human: agy/codex credit small).
 2026-12-25 | batch 8 | pivot | human: build Bocage Sweep as a heavy native PC game (UE5-class), replan from current work per agent_rules; agy + codex have little credit. B0 worker stopped+archived (2 commits on feat/b0-bots-foundation kept); B0/M2–M5 →BLOCKED superseded. T30 (web range trainer fix) continues; no new agy turns for it. R5 decisive engine research on paid Claude Opus 2217138d. PC: Core Ultra X7 358H, Arc B390 iGPU, 31 GB RAM, 617 GB free, no VS/UE.

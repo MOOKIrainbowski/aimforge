@@ -1,6 +1,6 @@
 # PLAN — "Bocage Sweep native" (2026-12-25, eighth batch) — PRD
 
-Status: DRAFT → H1. Human 2026-12-25: not a browser game — a heavy native PC game with UE5-class tech, replanned from
+Status: APPROVED at H1 2026-12-25 (UE 5.9, C:/dev/bocage, CC0 + Fab, allocation §4; human doing §3 installs). Work continues in C:/dev/bocage (its own docs/TASKS.md). Human 2026-12-25: not a browser game — a heavy native PC game with UE5-class tech, replanned from
 the current work, roles per agent_rules; agy and codex have little credit. Decisive research: docs/research/native-engine.md (R5).
 Supersedes batch 7 (web bot mode; B0/M2–M5 parked). The web site (aim trainer) stays; T30 finishes there.
 
