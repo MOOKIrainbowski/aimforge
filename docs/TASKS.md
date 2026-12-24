@@ -84,12 +84,13 @@ notes: >-
 | P2 | Bot FPS GDD draft (docs/game/GDD.md) | ANSWERED | docs/game/GDD.md | PLAN batch 6 §2 |
 | R1 | FPS weapon inspect design + procedural build here | ANSWERED | docs/research/inspect-animation.md | T20 |
 | R4 | Premium FPS weapon-skin design (Valorant as reference): what makes skins feel distinct (silhouette, VFX, sound, animation, tiers) and a 12-skin original concept sheet for this repo | ANSWERED | docs/research/skins-v4.md | T25 |
-| R5 | Native PC engine + agent-driven pipeline for Bocage Sweep (UE5 vs Unity 6 vs Godot 4, this PC, installs, licences, porting) | OPEN | docs/research/native-engine.md | batch 8 plan |
+| R5 | Native PC engine + agent-driven pipeline for Bocage Sweep (UE5 vs Unity 6 vs Godot 4, this PC, installs, licences, porting) | ANSWERED | docs/research/native-engine.md | batch 8 plan |
 | R3 | Home/launcher patterns of aim trainers for the glass home (T19) | ANSWERED | docs/research/home-launcher-patterns.md | T19 |
 | R2 | Glassmorphism recipe + CSS scroll-driven animation + landing sections/theme | ANSWERED | docs/research/landing-glass-scroll.md | T18, T19 |
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-25 | R5 | ANSWERED | UE 5.9 (C++ + editor Python + Unreal MCP, text source of truth), fallback Godot 4.8; Arc B390 below recommended spec → spike first; repo C:\devocage private (Fab licence). PLAN batch 8 drafted (G1–G12) → H1. Tasks live in the new repo after bootstrap.
 2026-12-25 | T30 | tool switch | agy worker 70f1ceba missed the STATUS line twice (edit failures on CRLF) and agy is at 17.6 % → stopped+archived; T30 on paid Sonnet (human: agy/codex credit small).
 2026-12-25 | batch 8 | pivot | human: build Bocage Sweep as a heavy native PC game (UE5-class), replan from current work per agent_rules; agy + codex have little credit. B0 worker stopped+archived (2 commits on feat/b0-bots-foundation kept); B0/M2–M5 →BLOCKED superseded. T30 (web range trainer fix) continues; no new agy turns for it. R5 decisive engine research on paid Claude Opus 2217138d. PC: Core Ultra X7 358H, Arc B390 iGPU, 31 GB RAM, 617 GB free, no VS/UE.
 2026-12-24 | B0 | →IN_PROGRESS | files disjoint from T30 → depends_on dropped; worker-core on agy gemini-4-hydrogen.

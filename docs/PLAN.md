@@ -1,3 +1,71 @@
+# PLAN — "Bocage Sweep native" (2026-12-25, eighth batch) — PRD
+
+Status: DRAFT → H1. Human 2026-12-25: not a browser game — a heavy native PC game with UE5-class tech, replanned from
+the current work, roles per agent_rules; agy and codex have little credit. Decisive research: docs/research/native-engine.md (R5).
+Supersedes batch 7 (web bot mode; B0/M2–M5 parked). The web site (aim trainer) stays; T30 finishes there.
+
+## 1. Goal
+A packaged Windows game "Bocage Sweep" (GDD loop A): drop into Saint-Clair-des-Haies, loot 12 weapons / armour / heals /
+food, clear 6/9/12 bots of three tiers, victory summary. Realistic look: Nanite, Lumen, Megascans, PCG hedgerows.
+
+## 2. Decisions proposed (H1)
+- Engine: **Unreal Engine 5.9**, C++ gameplay + editor Python; text is the source of truth (Data/*.json → DataTables,
+  Scripts/*.py build levels/imports); Blueprints only as thin data-only subclasses. Fallback if the spike fails: Godot 4.8.
+- Repo: new private repo **C:\devocage** (outside OneDrive), git-lfs + lockable .uasset/.umap, World Partition +
+  One File Per Actor. Same kit (AGENTS.md, roles, TASKS) copied in at bootstrap, plus: UE_EDITOR lock (one live
+  editor on this PC), MCP port = task PORT, shared DDC, LFS lock rules.
+- Asset rule: CC0 **or Fab Standard License** (Megascans), logged in CREDITS; Fab assets never in a public repo.
+- Quality targets on this PC (Arc B390 iGPU): "Epic" 30–45 fps, "Performance" 60 fps at 1080p with TSR; verified by
+  the G2 spike before any art work.
+- Release = packaged Win64 Shipping build zip (later Steam/itch is a separate H3 decision).
+
+## 3. Human steps before work starts (agents cannot: GUI, accounts, EULA, global installs)
+1. Epic Games Launcher + Epic account → install UE 5.9, accept its EULA.
+2. Visual Studio 2026 Community: workloads "Desktop development with C++" and "Game development with C++"
+   (incl. Unreal Engine installer, Windows SDK 10.0.26100), .NET 10.
+3. Latest Intel Arc driver; laptop on AC + "Best performance" for shader compiles.
+4. Fab account (claim Megascans). 5. A private GitHub repo for bocage (only when we first push, H3).
+
+## 4. Allocation under the credit limits
+| role | tool | used for |
+|---|---|---|
+| lead | Claude Opus (this session) | plan, integrate, gates; implements nothing |
+| worker-core | Claude Opus 5.5 (paid, separate session) | core C++: character, weapons, AI, foundation |
+| worker-a / worker-b | Claude Sonnet 5.5 (paid) | data port, pipelines, UI, audio, tests |
+| reviewer | Claude Sonnet 5.5 fresh agent; **Codex only for core C++ reviews** (≤ 1 review per core task) | P2 independent review |
+| research | Claude (agy only for short lookups while > 15 %) | engine/licence questions |
+Antigravity: no implementation (17.6 %, near LOW). OpenCode: unused (free limit). Max 3 workers at once
+(31 GB RAM, C++ builds); only one task may drive the UE editor at a time.
+
+## 5. Tasks
+| ID | what | tier | owner | depends |
+|---|---|---|---|---|
+| G1 | Bootstrap C:\devocage: kit docs, LFS attrs, .gitignore, C++ project skeleton (Bocage.uproject, Source/Bocage, BocageTests), Build.bat + headless test command green | core | worker-core | human §3 |
+| G2 | Hardware spike: test map with Megascans hedgerow + Nanite/Lumen, automated `stat unit` capture at 1080p, Lumen on/off → quality presets decision (H2) | core | worker-core | G1 |
+| G3 | Data port: core/weapons.js + GDD §4–§8 tables → Data/*.json → DataTables; golden test vs JS export | standard | worker-a | G1 |
+| G4 | Player: Character Movement speeds (walk 5.0 / sneak 2.6 / crouch 2.1), eye heights, HP ≤ 35 rules, F interact (doors, crates); automation tests = GDD M1 | core | worker-core | G1, G3 |
+| G5 | Weapons: fire modes, RPM with frame-remainder carry (T21 lesson), spread/bloom, recoil patterns, ADS, reload; 1P arms + hands IK; tests per weapon | core | worker-core | G4 |
+| G6 | Weapon asset pipeline: Blender → FBX + baked PBR for 12 guns (+ skins later), editor-Python import with sockets from parts.json | standard | worker-b | G1 |
+| G7 | Combat + loot + inventory + armour/heal/food + HUD (UMG via C++) = GDD M2 tests | core | worker-a | G5 |
+| G8 | Village level from a text spec via editor Python + PCG + Megascans; Recast navmesh, door nav links (editor lock) | core | worker-core | G2 |
+| G9 | Bot AI Easy/Normal/Hard: perception, FSM, cover, doors, 6/9/12 clear = GDD M3 tests | core | worker-core | G4, G8 |
+| G10 | Audio: MetaSounds gunshots from the synth recipes, spatial + occlusion, footsteps silent on sneak | standard | worker-b | G5 |
+| G11 | Menus, settings (sensitivity, FOV, scalability presets), summary/stats, KO/EN | standard | worker-a | G7 |
+| G12 | Perf + QA: frame-time budget test on this PC, Shipping package via RunUAT, smoke test of the .exe → release zip (H3) | core | worker-core | all |
+Waves: G1 → G2 ∥ G3 ∥ G6 → G4 → G5 ∥ G8 → G7 ∥ G9 ∥ G10 → G11 → G12.
+
+## 6. Risks
+- iGPU below Epic's recommended spec (8 GB VRAM): G2 decides; fallback = Lumen off / lower targets / Godot.
+- Binary assets resist review: levels and imports are rebuilt from scripts; reviewers read the text.
+- UE MCP is Experimental: not on the critical path (headless Python + commandlets are).
+- Long first shader compile / large DDC: one shared DDC path; one editor at a time.
+
+## 7. Questions (H1)
+Q1 UE 5.9 (recommended) or Godot 4.8? Q2 Repo at C:\devocage, private? Q3 Asset rule CC0 + Fab Standard?
+Q4 Allocation in §4 (Claude carries almost all; Codex only for core reviews)? Q5 Will you do the §3 installs now?
+
+---
+
 # PLAN — "Bocage Sweep complete + release" (2026-12-24, sixth batch) — PRD
 
 Status: APPROVED at H1 2026-12-24 (human: approve; deploy twice — after T30 merges and after M5; both pushes pre-approved when lint + full suite are green). Human 2026-12-24: "finish everything and deploy". Scope = T30 (in flight) + Bot FPS mode
