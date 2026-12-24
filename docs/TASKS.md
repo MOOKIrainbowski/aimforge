@@ -27,7 +27,7 @@ claude_accounts: { lead: paid (lead only), helper: "abandoned 2026-11-30 (free p
 agents:                 # role → active provider/mode → Paseo agent id → workspace
   worker-core: { provider: antigravity/gemini-4-hydrogen, mode: auto, agent: "b71d753c-1a5a-4930-99a9-823fd5500fdf", workspace: "wks_e656df67b6847dbb" }   # B0
   worker-a:    { provider: opencode (seaglass-alpha-free), mode: build, agent: "", workspace: "wks_e16766c06be0f29b" }   # T19
-  worker-b:    { provider: antigravity/gemini-4-hydrogen (agy reset), mode: auto, agent: "70f1ceba-d500-4f14-8cb8-fb16a0be7f8e", workspace: "wks_e48fe08c6d4c6b54" }   # T30
+  worker-b:    { provider: claude/claude-sonnet-5-5 (paid; agy near LOW), mode: auto, agent: "eeff4a14-806c-4c0f-b31d-895138b88d19", workspace: "wks_e48fe08c6d4c6b54" }   # T30
   worker-c:    { provider: claude/claude-sonnet-5-5 (paid), mode: auto, agent: "", workspace: "wks_bb0d7a39b475fd89" }   # P3 in review (reviewer 35edb907)
   worker-d:    { provider: claude/claude-sonnet-5-5 (paid), mode: auto, agent: "54258344-267a-4a3c-bdda-c1d8ccc7fda5", workspace: "wks_5f94dd053d758c7c" }   # P4
   reviewer:    { provider: paid claude/claude-sonnet-5-5 (core) | opencode (standard) — human H4 2026-11-30, mode: auto,  agent: "", workspace: "wks_6139d130c6a1a1a5" }   # Codex LOW → Sonnet 5.5 (human 2026-11-29); T18 r1 still on Opus (started before)
@@ -90,6 +90,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-25 | T30 | tool switch | agy worker 70f1ceba missed the STATUS line twice (edit failures on CRLF) and agy is at 17.6 % → stopped+archived; T30 on paid Sonnet (human: agy/codex credit small).
 2026-12-25 | batch 8 | pivot | human: build Bocage Sweep as a heavy native PC game (UE5-class), replan from current work per agent_rules; agy + codex have little credit. B0 worker stopped+archived (2 commits on feat/b0-bots-foundation kept); B0/M2–M5 →BLOCKED superseded. T30 (web range trainer fix) continues; no new agy turns for it. R5 decisive engine research on paid Claude Opus 2217138d. PC: Core Ultra X7 358H, Arc B390 iGPU, 31 GB RAM, 617 GB free, no VS/UE.
 2026-12-24 | B0 | →IN_PROGRESS | files disjoint from T30 → depends_on dropped; worker-core on agy gemini-4-hydrogen.
 2026-12-24 | batch 7 | H1 APPROVED | human approved plan; H3 pre-approved for two pushes (after T30 merge, after M5) when lint + full suite green.
