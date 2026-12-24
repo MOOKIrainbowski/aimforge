@@ -1,6 +1,6 @@
 # PLAN — "Bocage Sweep complete + release" (2026-12-24, sixth batch) — PRD
 
-Status: DRAFT → H1. Human 2026-12-24: "finish everything and deploy". Scope = T30 (in flight) + Bot FPS mode
+Status: APPROVED at H1 2026-12-24 (human: approve; deploy twice — after T30 merges and after M5; both pushes pre-approved when lint + full suite are green). Human 2026-12-24: "finish everything and deploy". Scope = T30 (in flight) + Bot FPS mode
 milestones M2–M5 from docs/game/GDD.md §15, then one release. M1 = P4 (merged).
 
 ## 1. Goal

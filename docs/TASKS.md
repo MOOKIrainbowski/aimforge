@@ -89,6 +89,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-24 | batch 7 | H1 APPROVED | human approved plan; H3 pre-approved for two pushes (after T30 merge, after M5) when lint + full suite green.
 2026-12-24 | batch 7 | plan DRAFT → H1 | human: finish everything and deploy. PLAN batch 7: B0 foundation → M2 ∥ M3a ∥ M3b → M4a ∥ M4b → M5 → release. Rows added TODO.
 2026-12-24 | T30 | resume | Sonnet worker ccf0aeb1 died on the 5-hour limit mid-refit (uncommitted v6 grips in worktree). agy weekly reset (100 %) → per §1.5 T30 resumed on antigravity/gemini-4-hydrogen 70f1ceba. Paseo CLI now 0.22.4.
 2026-12-13 | T30 | BLOCKED→IN_PROGRESS | H2 human: rebuild handgun grip meshes in Blender at real proportions (thicker, longer; new file names), keep the 25 % wrap check. H3 human: push/deploy the 5 merged tasks together after T30. Files extended.
