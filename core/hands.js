@@ -464,6 +464,7 @@ export class Hands {
     this.collider = null;
     this._off = {};
     this._try = { R: 0, L: 0 };
+    this._tryOff = { R: [0, 0], L: [0, 0] };
     if (!this.root || !gunMesh || !grips) return;
     // Children too: a freshly cloned gun has no world matrix yet.
     holder.updateWorldMatrix(true, true);
@@ -806,12 +807,16 @@ export class Hands {
     // runs once per frame, on the first try.
     if (this.collider && retry === 0) {
       this._try ??= { R: 0, L: 0 };
+      this._tryOff ??= { R: [0, 0], L: [0, 0] };
       this._smoothedG = {};
+      const decay = dt > 0 ? Math.exp(-dt / HAND_SMOOTH_SEC) : 0;
       for (const k of ["R", "L"]) {
-        this._try[k] = dt > 0 ? Math.max(0, this._try[k] - 1) : 0;
-        this._start = { ...(this._start ?? {}), [k]: this._try[k] };
+        // On moving frames (dt > 0), relax the previous offset straight back toward [0, 0]
+        // and search only small steps around it instead of walking radially-sorted HAND_TRIES.
+        this._tryOff[k] = [this._tryOff[k][0] * decay, this._tryOff[k][1] * decay];
+        this._try[k] = dt > 0 ? -1 : 0;
       }
-      this._best = { R: { at: this._try.R, left: Infinity }, L: { at: this._try.L, left: Infinity } };
+      this._best = { R: { at: this._try.R, off: [...this._tryOff.R], left: Infinity }, L: { at: this._try.L, off: [...this._tryOff.L], left: Infinity } };
     }
     let again = false;
     for (const s of ["R", "L"]) {
@@ -820,7 +825,17 @@ export class Hands {
       if (this.collider) g = this._smoothedG[s] ??= this._smoothed(s, g, dt);
       else g = this._smoothed(s, g, dt);
       const b = this.bones[s];
-      const [slide, lift] = this.collider ? HAND_TRIES[this._try[s]].map((v) => v * (TRY_REF_LENGTH / this.weapon.viewLength)) : [0, 0]; // T30: tries are hand-sized, not gun-sized
+      let rawOff = [0, 0];
+      if (this.collider) {
+        if (dt > 0) {
+          const base = this._tryOff[s];
+          const step = this._try[s] <= 0 ? [0, 0] : HAND_TRIES[this._try[s]];
+          rawOff = [Math.max(-0.1, Math.min(0.1, base[0] + step[0])), Math.max(0, Math.min(0.14, base[1] + step[1]))];
+        } else {
+          rawOff = HAND_TRIES[this._try[s]];
+        }
+      }
+      const [slide, lift] = this.collider ? rawOff.map((v) => v * (TRY_REF_LENGTH / this.weapon.viewLength)) : [0, 0]; // T30: tries are hand-sized, not gun-sized
       const handQ = frameQuaternion(g.normal, g.fingers, new THREE.Quaternion()).premultiply(holderQ);
       const contactW = (this.collider ? g.contact.clone().addScaledVector(g.normal, -lift).addScaledVector(g.fingers, slide) : g.contact.clone()).applyMatrix4(this.holder.matrixWorld);
       const wrist = contactW.sub(b.palm.clone().multiplyScalar(scale).applyQuaternion(handQ));
@@ -888,9 +903,9 @@ export class Hands {
         this.root.updateMatrixWorld(true);
         this.collider.begin(this.holder);
         const left = this._clearFingers(s, curl, dt > 0 && retry === 0);
-        if (left < this._best[s].left) this._best[s] = { at: this._try[s], left };
+        if (left < this._best[s].left) this._best[s] = { at: this._try[s], off: [...rawOff], left };
         if (left > 0 && this._try[s] < HAND_TRIES.length - 1) {
-          this._try[s]++;
+          this._try[s] = this._try[s] < 0 ? 1 : this._try[s] + 1;
           again = true;
         }
       }
@@ -903,6 +918,7 @@ export class Hands {
       this._try = { R: this._best.R.at, L: this._best.L.at };
       this.pose(fovScale, override, dt, 99);
     }
+    this._tryOff = { R: [...this._best.R.off], L: [...this._best.L.off] };
   }
 
   // Eases a hand's target (holder space, so it stays attached to the gun)

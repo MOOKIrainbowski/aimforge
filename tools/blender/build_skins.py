@@ -380,43 +380,52 @@ def add_accessories(skin_id, objects, spec, base_measure):
 
         # Underbarrel gold rail + tactical weight block (below slide, ahead of mag)
         z0, _ = slice_z(0.76)
+        z0_tg, _ = slice_z(0.42)
+        _, z1_top = slice_z(0.28)
         bar("skin_ivory_rail_bot", make_pt_absz(0.74, 0.0, z0 - 0.04 * height), make_dims(0.38, 0.40, 0.22), accent_mat, 0.14)
-        bar("skin_ivory_triggerguard_spur", make_pt(0.42, 0.0, 0.34), make_dims(0.16, 0.26, 0.18), primary_mat, 0.14)
+        bar("skin_ivory_triggerguard_spur", make_pt_absz(0.42, 0.0, z0_tg), make_dims(0.16, 0.26, 0.14), primary_mat, 0.14)
         for s in (-1, 1):
             bar(f"skin_ivory_rail_{s}", make_pt_absz(0.70, s * 0.42, z0 + 0.05 * height), make_dims(0.30, 0.08, 0.08), accent_mat, 0.10)
 
         # Rear beaver-tail, ringed hammer & glowing rear sight housing (behind slide z>0.22 => t<=0.22)
-        bar("skin_ivory_beavertail", make_pt(0.11, 0.0, 0.68), make_dims(0.16, 0.26, 0.16), primary_mat, 0.14)
-        bar("skin_ivory_hammer", make_pt(0.12, 0.0, 0.86), make_dims(0.12, 0.20, 0.16), accent_mat, 0.18)
-        bar("skin_ivory_sights", make_pt(0.15, 0.0, 0.96), make_dims(0.06, 0.18, 0.07), glow_mat, 0.10)
+        bar("skin_ivory_beavertail", make_pt_absz(0.11, 0.0, z1_top - 0.20 * height), make_dims(0.16, 0.26, 0.14), primary_mat, 0.14)
+        bar("skin_ivory_hammer", make_pt_absz(0.12, 0.0, z1_top - 0.06 * height), make_dims(0.12, 0.20, 0.14), accent_mat, 0.18)
+        bar("skin_ivory_sights", make_pt_absz(0.15, 0.0, z1_top + 0.01 * height), make_dims(0.06, 0.18, 0.06), glow_mat, 0.10)
 
     elif skin_id == "revolver_gilded":
         depth = 0.024 * length
         m_at[axis] = muzzle + direction * (depth * 0.4)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.18, barrel_r * 0.93, depth, primary_mat, segments=8)
 
-        bar("skin_gilded_rib_top", make_pt(0.72, 0.0, 0.94), make_dims(0.36, 0.30, 0.09), primary_mat, 0.14)
-        bar("skin_gilded_underlug", make_pt(0.74, 0.0, 0.52), make_dims(0.30, 0.26, 0.10), primary_mat, 0.14)
-        bar("skin_gilded_sight", make_pt(0.92, 0.0, 1.01), make_dims(0.06, 0.14, 0.07), glow_mat, 0.10)
+        z0_brl, z1_brl = slice_z(0.74)
+        _, z1_tip = slice_z(0.92)
+        _, z1_rear = slice_z(0.24)
+        z0_grip, z1_grip = slice_z(0.12)
+        bar("skin_gilded_rib_top", make_pt_absz(0.72, 0.0, z1_brl + 0.01 * height), make_dims(0.38, 0.30, 0.11), primary_mat, 0.14)
+        bar("skin_gilded_underlug", make_pt_absz(0.74, 0.0, z0_brl - 0.01 * height), make_dims(0.32, 0.26, 0.12), primary_mat, 0.14)
+        bar("skin_gilded_sight", make_pt_absz(0.92, 0.0, z1_tip + 0.02 * height), make_dims(0.07, 0.14, 0.08), glow_mat, 0.10)
         for s in (-1, 1):
-            bar(f"skin_gilded_grip_{s}", make_pt(0.12, s * 0.36, 0.28), make_dims(0.16, 0.10, 0.24), primary_mat, 0.14)
-        bar("skin_gilded_hammer", make_pt(0.19, 0.0, 0.88), make_dims(0.07, 0.16, 0.11), primary_mat, 0.18)
+            bar(f"skin_gilded_grip_{s}", make_pt_absz(0.12, s * 0.38, (z0_grip + z1_grip) * 0.5), make_dims(0.18, 0.10, 0.26), primary_mat, 0.14)
+        bar("skin_gilded_hammer", make_pt_absz(0.19, 0.0, z1_rear), make_dims(0.08, 0.16, 0.12), primary_mat, 0.18)
 
     elif skin_id == "pistol2_venom":
         depth = 0.020 * length
         m_at[axis] = muzzle + direction * (depth * 0.28)
         muzzle_ring("skin_muzzle_brake", axis, m_at, barrel_r * 1.16, barrel_r * 0.93, depth, primary_mat, slots=2, prong_len=direction * 0.006 * length)
 
-        # Lower fang shroud under dust cover (strictly below slide z_norm < 0.74, ahead of mag t > 0.36)
-        bar("skin_venom_underfang", make_pt(0.74, 0.0, 0.58), make_dims(0.34, 0.34, 0.22), primary_mat, 0.14)
-        bar("skin_venom_guard_wing", make_pt(0.47, 0.0, 0.42), make_dims(0.18, 0.28, 0.16), dark_mat, 0.14)
+        # Lower fang shroud under dust cover (strictly below slide, ahead of mag)
+        z0_uf, _ = slice_z(0.74)
+        z0_gw, _ = slice_z(0.50)
+        z0_sp, _ = slice_z(0.08)
+        bar("skin_venom_underfang", make_pt_absz(0.74, 0.0, z0_uf - 0.03 * height), make_dims(0.35, 0.34, 0.22), primary_mat, 0.14)
+        bar("skin_venom_guard_wing", make_pt_absz(0.50, 0.0, z0_gw + 0.01 * height), make_dims(0.15, 0.28, 0.17), dark_mat, 0.14)
         for s in (-1, 1):
-            bar(f"skin_venom_hex_{s}", make_pt(0.72, s * 0.40, 0.63), make_dims(0.26, 0.09, 0.10), primary_mat, 0.14)
-            bar(f"skin_venom_line_{s}", make_pt(0.72, s * 0.44, 0.64), make_dims(0.22, 0.04, 0.04), glow_mat, 0.05)
+            bar(f"skin_venom_hex_{s}", make_pt_absz(0.72, s * 0.40, z0_uf + 0.02 * height), make_dims(0.26, 0.09, 0.10), primary_mat, 0.14)
+            bar(f"skin_venom_line_{s}", make_pt_absz(0.72, s * 0.44, z0_uf + 0.03 * height), make_dims(0.22, 0.04, 0.04), glow_mat, 0.05)
 
-        # Hooked grip spur strictly behind mag (mag is t=0.16..0.34 => stay t <= 0.14)
-        bar("skin_venom_spur_1", make_pt(0.08, 0.0, 0.16), make_dims(0.09, 0.32, 0.16), dark_mat, 0.14)
-        bar("skin_venom_spur_2", make_pt(0.05, 0.0, 0.07), make_dims(0.07, 0.26, 0.12), glow_mat, 0.12)
+        # Hooked grip spur strictly behind mag
+        bar("skin_venom_spur_1", make_pt_absz(0.08, 0.0, z0_sp + 0.04 * height), make_dims(0.10, 0.32, 0.16), dark_mat, 0.14)
+        bar("skin_venom_spur_2", make_pt_absz(0.05, 0.0, z0_sp + 0.01 * height), make_dims(0.08, 0.26, 0.12), glow_mat, 0.12)
 
     elif skin_id == "smg2_wasp":
         depth = 0.022 * length

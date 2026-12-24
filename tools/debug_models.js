@@ -33,7 +33,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
   const srcDir = path.join(__dirname, "blender", "src");
   const v1Files = fs.readdirSync(srcDir).filter((f) => f.endsWith(".glb"));
   // T29: smg/smg2 also ship -v5 (closed magazine); their -v3 files stay (immutable /vendor/ cache).
-  check("only v3 models (+ T29 smg/smg2 v5) ship in vendor/models", all.length === 14 && all.every((f) => /^(smg2?-v5|[a-z0-9]+-v3)\.glb$/.test(f)), all.join(", "));
+  check("only v3 models (+ T29 smg/smg2 v5, T30 handgun v6) ship in vendor/models", all.length === 17 && all.every((f) => /^(smg2?-v5|(pistol2?|revolver)-v6|[a-z0-9]+-v3)\.glb$/.test(f)), all.join(", "));
   check("v1 sources kept for the Blender pipeline", v1Files.length === 12, `${v1Files.length} in tools/blender/src`);
   check("v3 model set within budget", sumBytes(all, dir) <= MODEL_BUDGET_BYTES, `${kb(sumBytes(all, dir))} for ${all.length} files`);
   check("the CC-BY casing.glb is gone", !all.includes("casing.glb"));
@@ -146,7 +146,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
     // widened v1 with a raw v2 failed after F4 landed (rifle 0.022, smg 0.006).
     const loadNormalized = async (id, fileName) => {
       const weapon = WEAPONS[id];
-      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/${fileName.endsWith("-v3.glb") ? "vendor/models" : "tools/blender/src"}/${fileName}`);
+      const gltf = await new GLTFLoader().loadAsync(`${location.origin}/${/-v[356]\.glb$/.test(fileName) ? "vendor/models" : "tools/blender/src"}/${fileName}`);
       const root = gltf.scene;
       unsquash(root); // T17: normalise node scales before measuring (v1 reference + v3 split alike)
       const oriented = new THREE.Group();
@@ -367,7 +367,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       const gripVerts = new Set(gripTris.flatMap((tr) => tr.vs.map(coarseKey)));
       const gripArea = gripTris.reduce((n, tr) => n + tr.area, 0);
       const v0 = performance.now();
-      const v2 = await loadNormalized(id, `${id}-v3.glb`); // T17: the shipped split (name kept from T11)
+      const v2 = await loadNormalized(id, `${id}-${/^(pistol2?|revolver)$/.test(id) ? "v6" : "v3"}.glb`); // T17: the shipped split (name kept from T11)
       v2.updateMatrixWorld(true);
       // Round 4 measures generated magazines in the game's view frame: F4's
       // `viewWidth` only scales x, so apply its factor to the v2 bounds here.
