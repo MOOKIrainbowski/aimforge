@@ -1,3 +1,50 @@
+# PLAN — "Bocage Sweep complete + release" (2026-12-24, sixth batch) — PRD
+
+Status: DRAFT → H1. Human 2026-12-24: "finish everything and deploy". Scope = T30 (in flight) + Bot FPS mode
+milestones M2–M5 from docs/game/GDD.md §15, then one release. M1 = P4 (merged).
+
+## 1. Goal
+Bocage Sweep playable end to end: drop in, loot 12 weapons / armour / heals / food, clear 6/9/12 bots of three
+tiers in the 140 × 140 m village Saint-Clair-des-Haies, victory/defeat summary with stats, entered from the Home
+as the 5th mode, same on desktop. Existing range modes unchanged. Then deploy (Vercel via push, H3).
+
+## 2. Non-goals
+Multiplayer/PvP, jumping (GDD §4 default off), new weapons, real insignia, paid assets, package.json changes.
+
+## 3. Design (decided here; workers do not change these interfaces)
+- B0 foundation splits `core/bots/game.js` (387 lines, everything inline) into modules with fixed APIs, wired with
+  minimal stubs so M2/M3 tasks never edit the same file:
+  - `player.js` `createPlayer(cfg)` → { hp, armour, eye, speedMult(), damage(amount, zone), heal(n), update(dt) }
+  - `inventory.js` `createInventory()` → { primary, sidearm, armour, heals[], food[], ammo{caliber:n}, pick(item), use(slot) }
+  - `weaponStats.js` `statsFor(weaponId)` → { torso, head, legs, falloff:[m0,m1,minMult], caliber }
+  - `loot.js` `rollLoot(spawnKind, rng)` → item[]; item = { kind: weapon|ammo|armour|heal|food, id, n }
+  - `interact.js` `createInteract(world)` → { target(camera), use(target) } (F prompt, doors, shutters, crates, pickups)
+  - `hud.js` `createHud(root)` → { hp(), slots(), prompt(), killfeed(), summary() }
+  - `botManager.js` `createBots({ scene, physics, nav, map, tier, count })` → { update(dt, player), hit(ray), alive() }
+  - `map/` data: `map/village.js` exports { SOLIDS, HINGED, BUSHES, SPAWNS, LOOT_POINTS, ZONES, HALF } — same shape as
+    today's `arena.js`, so physics/nav/world read either.
+  - `core/audio/spatial.js` `createSpatial(ctx, camera)` → { play(name, pos, opts), footstep(surface, pos) } (stub: no-op).
+- Deterministic test hooks stay behind `?debug` on localhost (P4-r1 S-2).
+- Assets: CC0 only, new file names under /vendor (immutable), lazy-loaded only in Bocage Sweep.
+
+## 4. Tasks (files disjoint inside each wave)
+Wave 0: T30 (in flight) → merge → B0.
+Wave 1 (parallel after B0): M2 combat ∥ M3a village map ∥ M3b bot AI.
+Wave 2 (parallel after M3a, M3b): M4a art pass ∥ M4b spatial audio.
+Wave 3: M5 integration + QA → release (H3).
+
+## 5. Risks
+- Download size (GDD §16.2): budget 12 MB lazy for the mode; harness checks total transferred bytes.
+- WASM init freeze: preload during loading screen (M5).
+- Bot AI fairness tuning needs human play feel → contact video/screens at M3b review.
+- Credits: Codex LOW (1 %) → reviews on agy / paid Sonnet; same-family reviews noted.
+
+## 6. Questions (H1)
+- Q1 Approve the wave plan and file split?
+- Q2 Deploy: once at the very end (after M5), or also now right after T30 (6 merged fixes waiting)? Recommendation: both.
+
+---
+
 # PLAN — "Fixes 6 + Bot FPS mode pre-production" (2026-12-11, fifth batch) — PRD
 
 Status: APPROVED at H1 2026-12-11 (human: go with every recommendation → engine three.js + Rapier + recast-navigation-js; map A Normandy bocage village motif; start T28–T30 and P1–P2 now).
