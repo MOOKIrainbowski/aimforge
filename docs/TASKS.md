@@ -25,7 +25,7 @@ workspaces:
   reviewer2:   { id: wks_0f561e60bfda5f12, path: /c/Users/hanse/.paseo/worktrees/06iadgdw/aimforge-reviewer2 }   # second reviewer worktree (2026-12-11, reviews were queueing)
 claude_accounts: { lead: paid (lead only), helper: "abandoned 2026-11-30 (free plan cannot use Claude Code) → Antigravity takes worker-core + fallbacks (human H4)" }
 agents:                 # role → active provider/mode → Paseo agent id → workspace
-  worker-core: { provider: claude/claude-sonnet-5-5 (paid; agy LOW), mode: auto, agent: "3e5436f2-38d3-4fbd-a1c4-4bfb74935f87", workspace: "wks_e656df67b6847dbb" }   # T29
+  worker-core: { provider: antigravity/gemini-4-hydrogen, mode: auto, agent: "b71d753c-1a5a-4930-99a9-823fd5500fdf", workspace: "wks_e656df67b6847dbb" }   # B0
   worker-a:    { provider: opencode (seaglass-alpha-free), mode: build, agent: "", workspace: "wks_e16766c06be0f29b" }   # T19
   worker-b:    { provider: antigravity/gemini-4-hydrogen (agy reset), mode: auto, agent: "70f1ceba-d500-4f14-8cb8-fb16a0be7f8e", workspace: "wks_e48fe08c6d4c6b54" }   # T30
   worker-c:    { provider: claude/claude-sonnet-5-5 (paid), mode: auto, agent: "", workspace: "wks_bb0d7a39b475fd89" }   # P3 in review (reviewer 35edb907)
