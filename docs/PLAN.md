@@ -11,7 +11,7 @@ food, clear 6/9/12 bots of three tiers, victory summary. Realistic look: Nanite,
 ## 2. Decisions proposed (H1)
 - Engine: **Unreal Engine 5.9**, C++ gameplay + editor Python; text is the source of truth (Data/*.json → DataTables,
   Scripts/*.py build levels/imports); Blueprints only as thin data-only subclasses. Fallback if the spike fails: Godot 4.8.
-- Repo: new private repo **C:\devocage** (outside OneDrive), git-lfs + lockable .uasset/.umap, World Partition +
+- Repo: new private repo **C:/dev/bocage** (outside OneDrive), git-lfs + lockable .uasset/.umap, World Partition +
   One File Per Actor. Same kit (AGENTS.md, roles, TASKS) copied in at bootstrap, plus: UE_EDITOR lock (one live
   editor on this PC), MCP port = task PORT, shared DDC, LFS lock rules.
 - Asset rule: CC0 **or Fab Standard License** (Megascans), logged in CREDITS; Fab assets never in a public repo.
@@ -40,7 +40,7 @@ Antigravity: no implementation (17.6 %, near LOW). OpenCode: unused (free limit)
 ## 5. Tasks
 | ID | what | tier | owner | depends |
 |---|---|---|---|---|
-| G1 | Bootstrap C:\devocage: kit docs, LFS attrs, .gitignore, C++ project skeleton (Bocage.uproject, Source/Bocage, BocageTests), Build.bat + headless test command green | core | worker-core | human §3 |
+| G1 | Bootstrap C:/dev/bocage: kit docs, LFS attrs, .gitignore, C++ project skeleton (Bocage.uproject, Source/Bocage, BocageTests), Build.bat + headless test command green | core | worker-core | human §3 |
 | G2 | Hardware spike: test map with Megascans hedgerow + Nanite/Lumen, automated `stat unit` capture at 1080p, Lumen on/off → quality presets decision (H2) | core | worker-core | G1 |
 | G3 | Data port: core/weapons.js + GDD §4–§8 tables → Data/*.json → DataTables; golden test vs JS export | standard | worker-a | G1 |
 | G4 | Player: Character Movement speeds (walk 5.0 / sneak 2.6 / crouch 2.1), eye heights, HP ≤ 35 rules, F interact (doors, crates); automation tests = GDD M1 | core | worker-core | G1, G3 |
@@ -61,7 +61,7 @@ Waves: G1 → G2 ∥ G3 ∥ G6 → G4 → G5 ∥ G8 → G7 ∥ G9 ∥ G10 → G1
 - Long first shader compile / large DDC: one shared DDC path; one editor at a time.
 
 ## 7. Questions (H1)
-Q1 UE 5.9 (recommended) or Godot 4.8? Q2 Repo at C:\devocage, private? Q3 Asset rule CC0 + Fab Standard?
+Q1 UE 5.9 (recommended) or Godot 4.8? Q2 Repo at C:/dev/bocage, private? Q3 Asset rule CC0 + Fab Standard?
 Q4 Allocation in §4 (Claude carries almost all; Codex only for core reviews)? Q5 Will you do the §3 installs now?
 
 ---
