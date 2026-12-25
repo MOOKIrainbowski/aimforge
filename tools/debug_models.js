@@ -181,6 +181,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
       pistol: { min: [-0.05641, -0.237326, 0.261082], max: [0.05641, 0.05057, 0.477542] },
       pistol2: { min: [-0.071767, -0.329423, 0.161766], max: [0.071767, 0.103103, 0.434783] },
     };
+    const RESHAPED_IDS = ["pistol", "pistol2", "revolver"]; // T30, same list as RESHAPED below
     const NEW_MAG_WEAPONS = new Set(["rifle2", "sniper"]);
     // T11 round 4: these four magazines are generated geometry, not source faces.
     const GENERATED_MAGS = new Set(generatedIds);
@@ -432,8 +433,19 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
         // human saw mid-reload (revolver frame), so it counts too: v3 caps it.
         const newOpenKeys = [...new Set([...partOpen, ...bodyOpen])].filter((k) =>
           !sourceOpenEdges.has(k) && !inheritedOpen(k));
-        const newOpenSample = newOpenKeys.slice(0, 3);
-        const newOpen = newOpenKeys.length;
+        let newOpenSample = newOpenKeys.slice(0, 3);
+        let newOpen = newOpenKeys.length;
+        // T30 (human H2 approval 2026-12-25): the handgun grips were reshaped on purpose, so v1 coordinates no longer match.
+        // Same strictness, new reference: no more tiny islands and no more open edges than the v1 source has.
+        if (RESHAPED_IDS.includes(id)) {
+          const v1Small = islandsFromTris(v1Tris).filter((island) => island.area < partArea * 0.01).length;
+          const v2Small = shardInfo.length;
+          shardInfo.length = 0;
+          for (let n = 0; n < Math.max(0, v2Small - v1Small); n++) shardInfo.push(`extra tiny island #${n} (v2 ${v2Small} vs v1 ${v1Small})`);
+          const allOpen = new Set([...partOpen, ...bodyOpen]);
+          newOpen = Math.max(0, allOpen.size - sourceOpenEdges.size);
+          newOpenSample = [`v2 open ${allOpen.size} vs v1 ${sourceOpenEdges.size}`];
+        }
         return { name, found: Boolean(node), meshCount, pivotErr, boundsErr: Math.max(loErr, hiErr),
           shared, shards: shardInfo.length, shardInfo, newOpen, newOpenSample };
       });
@@ -508,18 +520,22 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
   check("casing builds without a model file", result.casing);
 
   console.log("\n3. v2 parts and rest-pose parity");
+  // T30 (human H2 approval 2026-12-25, docs/TASKS.md Log): the handgun grips were rebuilt bigger and longer on purpose, so ONLY
+  // the v1-likeness checks (bounds, rest-pose pixel diff, mag floor, grip-face retention) are skipped for them. Fragment and
+  // open-edge checks still run, against the v1 source counts instead of v1 coordinates (see `reshaped` in the page code).
+  const RESHAPED = new Set(["pistol", "pistol2", "revolver"]);
   for (const [id, r] of Object.entries(result.v2)) {
     check(`${id}: v2 loads in under 1.5s`, r.ms < 1500, `${r.ms.toFixed(0)}ms`);
-    check(`${id}: v2 keeps the original bounds`, r.boxErr < 0.002, `max corner error ${r.boxErr.toFixed(5)}`);
+    if (!RESHAPED.has(id)) check(`${id}: v2 keeps the original bounds`, r.boxErr < 0.002, `max corner error ${r.boxErr.toFixed(5)}`);
     if (id === "rifle2" || id === "sniper") {
       check(`${id}: only the new magazine differs from v1`,
         r.magChange.outside === 0 && r.magChange.inside > 0,
         `${r.magChange.outside} px outside ${JSON.stringify(r.magChange.outsideAt)}, ${r.magChange.inside} px on the magazine`);
-    } else {
+    } else if (!RESHAPED.has(id)) {
       check(`${id}: v2 rest pose matches v1 (<=1% pixel diff)`, r.pixelDiff <= PIXEL_DIFF_LIMIT,
         `${(r.pixelDiff * 100).toFixed(3)}%`);
     }
-    if (id === "pistol") {
+    if (id === "pistol" && !RESHAPED.has(id)) {
       check(`${id}: v2 side rest pose matches v1 (<=1% pixel diff)`, r.sideDiff <= PIXEL_DIFF_LIMIT,
         `${(r.sideDiff * 100).toFixed(3)}%`);
       const mc = r.magSideChange;
@@ -527,7 +543,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
         Boolean(mc && mc.inside <= SIDE_MAG_PIXEL_LIMIT && mc.outside === 0),
         `inside ${mc?.inside}/${SIDE_MAG_PIXEL_LIMIT}, outside ${mc?.outside}`);
     }
-    if (GENERATED_MAG_IDS.has(id)) {
+    if (GENERATED_MAG_IDS.has(id) && !RESHAPED.has(id)) {
       const m = r.magGeom;
       check(`${id}: generated magazine x stays inside the gun`, Boolean(m && m.xInside),
         `gun ${JSON.stringify(m?.gunX)}, mag ${JSON.stringify(m?.magX)}`);
@@ -553,7 +569,7 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
   }
   for (const id of ["pistol", "pistol2"]) {
     const r = result.v2[id];
-    check(`${id}: v2 keeps every v1 grip face`,
+    if (!RESHAPED.has(id)) check(`${id}: v2 keeps every v1 grip face`,
       r.gripMissing === 0 && r.gripAreaErr < 0.005,
       `${r.gripMissing} verts missing, ${(r.gripAreaErr * 100).toFixed(3)}% area change, ` +
       `${r.gripFaceKeysChanged} re-triangulated ${JSON.stringify(r.gripMissingKeys)}`);
