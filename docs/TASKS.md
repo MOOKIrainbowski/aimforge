@@ -90,6 +90,7 @@ notes: >-
 
 ## Log
 <!-- one line per event, newest first: YYYY-MM-DD HH:MM | ID | from→to | note -->
+2026-12-25 | T26-T30,P3,P4 | H3 deployed | pushed caa0162..ce8a83a (pre-approved); live: v6/v5 models, app/bots, core/bots 200; live debug_landing 0 FAIL.
 2026-12-25 | T30 | →MERGED | d398be1 on AC power; suite 36/37 + debug_bots_p4 2/2 alone. H3 push pre-approved by human 2026-12-24 (first deploy after T30): pushing main.
 2026-12-25 | T30 | →APPROVED, merge aborted | r2 APPROVE (Sonnet, r1 disputes upheld). Merge suite 36/37: debug_weapons timing checks fail on pre-T30 main too; laptop on battery at 5 % (discharging) → throttled timers. Merge aborted, main untouched; redo merge + suite + push once on AC.
 2026-12-25 | T30 | r1 CR (codex, 2 MF) → disputed by lead → r2 | MF-1 wrong: tools/debug_viewmodel_fov.js is in the T30 files column since the row was written (only MUZZLE_FIXTURE for the 3 v6 handguns changed, as its own comment requires on model change). MF-2: codex sandbox had ERR_NETWORK_ACCESS_DENIED; lead full suite 37/37 at port 8180 on 0eef7ca. All acceptance rows PROVEN in r1. r2 = fresh paid Sonnet must rule on both disputes and rerun the suite.
