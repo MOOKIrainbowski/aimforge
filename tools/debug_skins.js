@@ -468,7 +468,7 @@ function check(label, condition, detail) {
         .filter((k) => k.split(".").reduce((o, p) => o?.[p], s) == null).map((k) => `${WEAPON_ORDER[i]}:${k}`)),
       flashes: new Set(specs.map((s) => s.vfx?.flash?.color)).size,
       tracers: new Set(specs.map((s) => s.vfx?.tracer?.color)).size,
-      v4: WEAPON_ORDER.every((id) => /-v4$|^skins\/smg2?_\w+-v5$/.test(WEAPONS[id].skin.model)),
+      v4: WEAPON_ORDER.every((id) => /-v4$|^skins\/smg2?_\w+-v5$|^skins\/(pistol_ivory|pistol2_venom|revolver_gilded)-v6$/.test(WEAPONS[id].skin.model)),
     };
   });
   check("all 12 skins have tier, vfx, sound and flourish data", specInfo.n === 12 && specInfo.missing.length === 0, specInfo.missing.join(", "));

@@ -699,18 +699,20 @@ def generate_mag(wid, fr, exclude, norm):
         # T11 r5: the grip is raked, so a vertical prism pokes through its front
         # face. Trace the source outline at several heights and inset each ring
         # by 85%; the slightly wider foot is part of the same closed mesh.
-        levels = [.02, .10, .20, .30, .40]
-        slices = [grip_slice(h, fr) for h in levels]
+        levels = [-.28, -.18, -.08, .04, .14, .24, .32] if os.environ.get("GRIP_WIDEN") else [.02, .10, .20, .30, .40]
+        slices = [grip_slice(h, fr, .36 if os.environ.get("GRIP_WIDEN") else .26) for h in levels]
         def ring(slice_h, out_h, scale):
             tlo, thi, slo, shi = slices[levels.index(slice_h)]
             tc, sc = (tlo + thi) / 2, (slo + shi) / 2
             dt, ds = (thi - tlo) * scale, (shi - slo) * scale
             return rect_ring(tc - dt / 2, tc + dt / 2, out_h,
                              sc - ds / 2, sc + ds / 2)
-        rings = [ring(.02, 0.0, .95)]  # baseplate: flush with the grip bottom
+        rings = [ring(levels[0], levels[0] - .02 if os.environ.get("GRIP_WIDEN") else 0.0, .95)]  # baseplate: flush with the grip bottom
         rings += [ring(h, h, .85) for h in levels]
         objs = [prism_from_rings("mag_src", rings, fr, mat)]
     elif wid == "pistol2":
+        if os.environ.get("GRIP_WIDEN"):
+            box = (box[0], box[1] + .02, -.5, box[3], box[4], box[5])  # T30: the widened grip reaches below h=0 and slightly forward
         (t0, t1), (h0, h1), (s0, s1) = canonical_bounds_in_box(box, fr)
         tc, sc = (t0 + t1) / 2, (s0 + s1) / 2
         dt, ds, h = t1 - t0, s1 - s0, h1 - h0
@@ -801,6 +803,39 @@ def bounds_norm(cpts, fr, norm):
     return {"min": [round(min(p[k] for p in pts), 6) for k in range(3)],
             "max": [round(max(p[k] for p in pts), 6) for k in range(3)]}
 
+# T30 (B4): at real scale a 0.19 m hand cannot wrap the thin, short source grips. With GRIP_WIDEN=1 the grip region of the
+# three handguns is warped before the parts are split: wider (s), deeper front-to-back (t, rear stays flush) and longer
+# downward (h). Region = canonical box below/behind (t1..t2, h1..h2) with smooth falloff; k* are the growth factors.
+GRIP_WIDEN = {
+    "pistol": {"t": (.22, .42), "h": (.40, .55), "kt": .30, "ks": .35, "ext": .30},
+    "pistol2": {"t": (.28, .45), "h": (.50, .66), "kt": .18, "ks": .26, "ext": .14},
+    "revolver": {"t": (.20, .38), "h": (.30, .45), "kt": .30, "ks": .40, "ext": .30},
+}
+
+def _smooth_fall(x, a, b):
+    """1 for x <= a, 0 for x >= b, smoothstep between."""
+    if x <= a: return 1.0
+    if x >= b: return 0.0
+    u = (x - a) / (b - a)
+    return 1 - u * u * (3 - 2 * u)
+
+def widen_grip(wid, fr):
+    spec = GRIP_WIDEN[wid]
+    for o in meshes():
+        m, mi = o.matrix_world, o.matrix_world.inverted()
+        for v in o.data.vertices:
+            t, h, sd = fr["canonical"](m @ v.co)
+            w = _smooth_fall(t, *spec["t"]) * _smooth_fall(h, *spec["h"])
+            if w <= 0:
+                continue
+            # t grows from the rear (t=0 stays flush); h drops the bottom by up to `ext`, tapering to 0 at the grip top
+            t2 = t * (1 + spec["kt"] * w)
+            s2 = .5 + (sd - .5) * (1 + spec["ks"] * w)
+            h2 = h - spec["ext"] * w * (1 - h / spec["h"][1]) if h < spec["h"][1] else h
+            v.co = mi @ fr["from_canonical"](t2, h2, s2)
+        o.data.update()
+    bpy.context.view_layer.update()
+
 def run_parts():
     os.makedirs(out, exist_ok=True)
     manifest = {"frame": "length 1, muzzle -Z, centred on the model bounds", "parts": {}}
@@ -817,6 +852,8 @@ def run_parts():
         unsquash(wid)
         info = measure()
         fr = frame(info)
+        if os.environ.get("GRIP_WIDEN") and wid in GRIP_WIDEN:
+            widen_grip(wid, fr)  # the frame stays the ORIGINAL one: part boxes keep their meaning; the grip now reaches below h=0
         fr["wid"] = wid
         all_v = list(world_verts())
         before = set().union(*(boundary_keys(o) for o in meshes()))

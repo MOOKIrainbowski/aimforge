@@ -435,18 +435,18 @@ export const WEAPONS = {
     id: "pistol",
     class: "pistol",
     anim: "standard",
-    skin: { id: "pistol_ivory", model: "skins/pistol_ivory-v4", material: { albedoTint: "#e8e2d4", pattern: "solid", metalness: 0.3, roughness: 0.4 }, anim: "flourish" },
+    skin: { id: "pistol_ivory", model: "skins/pistol_ivory-v6", material: { albedoTint: "#e8e2d4", pattern: "solid", metalness: 0.3, roughness: 0.4 }, anim: "flourish" },
     burst: null,
     spinUpMs: 0,
-    model: "pistol-v3",
+    model: "pistol-v6",
     modelYaw: 90 * DEG,
-    viewLength: 1.1,
+    viewLength: 0.6,
     // Handguns are short enough to sit below the frame at the shared hold
     // height — they read as dropped rather than carried without this.
     viewOffsetY: 0.11,
     viewWidth: 1,
     reload: { kind: "mag" },
-    grips: { scale: 0.75, right: { kind: "trigger", y: -0.06, z: 0.37, dy: -0.045, dz: 0.037, rake: -8.235, yaw: -22.755, gap: 0.063, roll: 11.872, thumb: { curl: [0.427, -0.001, 0.059], out: -0.775 } }, left: { kind: "side", y: -0.135, z: 0.413, rake: 13.434, yaw: 6.165, roll: -13.899, gap: 0.055, thumb: { curl: [1.308, -0.132, 0.909], out: -0.973 } } }, // T23: hand scale + placement fitted to the grip (contact, no penetration); thumb lies along the frame; right y/z stay the hold anchor (viewmodel.js), dy/dz move the hand only
+    grips: { scale: 1, right: { kind: "trigger", y: -0.06, z: 0.37, dy: -0.037, dz: 0.067, rake: -16.235, yaw: -14.755, gap: 0.083, roll: 17.872, thumb: { curl: [0.427, -0.001, 0.059], out: -0.775 } }, left: { kind: "side", y: 0.029, z: 0.333, rake: 2.42, yaw: -24.67, roll: -14.294, gap: 0.155, thumb: { curl: [1.308, -0.132, 0.909], out: -0.973 } } }, // T23: hand scale + placement fitted to the grip (contact, no penetration); thumb lies along the frame; right y/z stay the hold anchor (viewmodel.js), dy/dz move the hand only
     fireMode: "semi",
     rpm: 420,
     pellets: 1,
@@ -479,19 +479,19 @@ export const WEAPONS = {
     id: "revolver",
     class: "pistol",
     anim: "standard",
-    skin: { id: "revolver_gilded", model: "skins/revolver_gilded-v4", material: { albedoTint: "#c9a24a", pattern: "engraved", metalness: 0.9, roughness: 0.25 }, anim: "flourish" },
+    skin: { id: "revolver_gilded", model: "skins/revolver_gilded-v6", material: { albedoTint: "#c9a24a", pattern: "engraved", metalness: 0.9, roughness: 0.25 }, anim: "flourish" },
     burst: null,
     spinUpMs: 0,
     // New file name, not the old one: /vendor/ is served immutable for a year (vercel.json),
     // so a model replaced under its old name would never reach returning players.
-    model: "revolver-v3",
+    model: "revolver-v6",
     modelYaw: 90 * DEG,
-    viewLength: 1.51,
+    viewLength: 0.84,
     // Raised in T4 so the hand on its rear grip shows at hip (it sat below the frame).
     viewOffsetY: 0.24,
     viewWidth: 1,
     reload: { kind: "revolver" },
-    grips: { scale: 0.75, right: { kind: "trigger", y: -0.09, z: 0.4, dy: 0.017, dz: 0.02, rake: 13.392, yaw: -14.457, roll: 12.5, gap: 0.033, thumb: { curl: [1.533, -0.481, -0.206], out: -0.748 } }, left: { kind: "side", y: -0.178, z: 0.427, rake: -10, yaw: -0.406, roll: -28.265, gap: 0.04, thumb: { curl: [-1.198, 0.911, 0.087], out: -0.833 } } }, // T23: hand scale + placement fitted to the grip (contact, no penetration); thumb lies along the frame; right y/z stay the hold anchor (viewmodel.js), dy/dz move the hand only
+    grips: { scale: 1, right: { kind: "trigger", y: -0.075, z: 0.4, dy: 0.038, dz: -0.039, rake: 7.507, yaw: 16.633, roll: 24.951, gap: 0.135, thumb: { curl: [1.533, -0.481, -0.206], out: -0.748 } }, left: { kind: "side", y: -0.141, z: 0.397, rake: -10, yaw: -0.406, roll: -36.265, gap: 0.04, thumb: { curl: [-1.198, 0.911, 0.087], out: -0.833 } } }, // T23: hand scale + placement fitted to the grip (contact, no penetration); thumb lies along the frame; right y/z stay the hold anchor (viewmodel.js), dy/dz move the hand only
     fireMode: "semi",
     rpm: 190,
     pellets: 1,
@@ -528,14 +528,14 @@ export const WEAPONS = {
     id: "pistol2",
     class: "pistol",
     anim: "standard",
-    skin: { id: "pistol2_venom", model: "skins/pistol2_venom-v4", material: { albedoTint: "#5fbf3a", pattern: "hex", metalness: 0.4, roughness: 0.4 }, anim: "speed" },
-    model: "pistol2-v3",
+    skin: { id: "pistol2_venom", model: "skins/pistol2_venom-v6", material: { albedoTint: "#5fbf3a", pattern: "hex", metalness: 0.4, roughness: 0.4 }, anim: "speed" },
+    model: "pistol2-v6",
     modelYaw: 90 * DEG,
-    viewLength: 1.08,
+    viewLength: 0.59,
     viewOffsetY: 0.11,
     viewWidth: 1,
     reload: { kind: "mag" },
-    grips: { scale: 0.75, right: { kind: "trigger", y: -0.08, z: 0.31, dy: -0.029, dz: -0.038, rake: -20.008, yaw: -17.262, roll: 13.387, gap: 0.053, thumb: { curl: [-0.385, 0.079, 0.025], out: -1.818 } }, left: { kind: "side", y: -0.254, z: 0.284, rake: -2.452, gap: 0.044, yaw: 14.805, roll: -12.995, thumb: { curl: [-0.009, 1.64, -0.138], out: -1.697 } } }, // T23: hand scale + placement fitted to the grip (contact, no penetration); thumb lies along the frame; right y/z stay the hold anchor (viewmodel.js), dy/dz move the hand only
+    grips: { scale: 1, right: { kind: "trigger", y: -0.05, z: 0.31, dy: -0.029, dz: -0.053, rake: -25.008, yaw: -9.262, roll: 33.387, gap: 0.093, thumb: { curl: [-0.385, 0.079, 0.025], out: -1.818 } }, left: { kind: "side", y: -0.206, z: 0.271, rake: -8.452, gap: 0.094, yaw: 15.305, roll: -20.495, thumb: { curl: [-0.009, 1.64, -0.138], out: -1.697 } } }, // T23: hand scale + placement fitted to the grip (contact, no penetration); thumb lies along the frame; right y/z stay the hold anchor (viewmodel.js), dy/dz move the hand only
     fireMode: "burst",
     burst: { count: 3, intervalMs: 60 },
     spinUpMs: 0,
